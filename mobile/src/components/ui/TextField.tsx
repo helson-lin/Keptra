@@ -11,6 +11,7 @@ import {
 } from 'react-native';
 
 import { CONTROL_HEIGHT, RADIUS, SPACE, TYPE } from '../../design/tokens';
+import { useI18n } from '../../i18n';
 import type { Palette } from '../../theme';
 import { Icon, type IconName } from './Icon';
 
@@ -51,6 +52,7 @@ export function TextField({
   borderless?: boolean;
   style?: TextStyle;
 }) {
+  const { t } = useI18n();
   const [focused, setFocused] = useState(false);
   const showClear = clearable && Boolean(value);
 
@@ -127,7 +129,7 @@ export function TextField({
               else onChangeText?.('');
             }}
             hitSlop={8}
-            accessibilityLabel="清空输入"
+            accessibilityLabel={t('common.clearInputA11y')}
           >
             <Icon name="close-circle" size={16} color={palette.subtle} />
           </Pressable>

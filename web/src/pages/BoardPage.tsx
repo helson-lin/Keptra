@@ -5,6 +5,7 @@ import { MasonryGrid } from '@/components/board/MasonryGrid'
 import { PostCard } from '@/components/board/PostCard'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
+import { useI18n } from '@/lib/i18n'
 import type { Post } from '@/lib/types'
 
 const SKELETON_HEIGHTS = [
@@ -43,6 +44,7 @@ export function BoardPage({
   onAdd: () => void
   onLoadMore?: () => void
 }) {
+  const { t } = useI18n()
   const sentinelRef = useRef<HTMLDivElement | null>(null)
 
   useEffect(() => {
@@ -60,7 +62,7 @@ export function BoardPage({
 
   return (
     <div>
-      <h1 className="sr-only">推文归档看板</h1>
+      <h1 className="sr-only">{t('board.srHeading')}</h1>
       {error ? (
         <div className="mb-4 flex items-start gap-2 rounded-xl border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive">
           <AlertTriangle className="mt-0.5 size-4 shrink-0" />
@@ -82,13 +84,13 @@ export function BoardPage({
         <div className="flex flex-col items-center justify-center gap-3 rounded-2xl border border-dashed border-border py-24 text-center">
           <Inbox className="size-8 text-muted-foreground" />
           <div>
-            <p className="text-sm font-medium">还没有推文</p>
+            <p className="text-sm font-medium">{t('board.emptyTitle')}</p>
             <p className="mt-1 text-xs text-muted-foreground">
-              粘贴 X 链接开始归档你的视觉灵感库
+              {t('board.emptyDesc')}
             </p>
           </div>
           <Button size="sm" onClick={onAdd} className="mt-1 rounded-full px-4">
-            添加推文
+            {t('nav.addPost')}
           </Button>
         </div>
       ) : view === 'grid' ? (
@@ -125,11 +127,11 @@ export function BoardPage({
       {loadingMore ? (
         <div className="mt-8 flex items-center justify-center gap-2 py-4 text-sm text-muted-foreground">
           <Loader2 className="size-4 animate-spin" />
-          加载中…
+          {t('common.loading')}
         </div>
       ) : !hasMore && posts.length > 0 ? (
         <p className="mt-8 pb-4 text-center font-mono text-xs text-subtle">
-          已加载全部 {posts.length} 条归档
+          {t('board.allLoaded', { count: posts.length })}
         </p>
       ) : null}
     </div>

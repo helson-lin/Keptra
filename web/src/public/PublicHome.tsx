@@ -18,6 +18,7 @@ import { motion } from 'motion/react'
 
 import { XBoardLogo } from '@/components/agndex/logo'
 import { useTheme } from '@/components/agndex/theme-provider'
+import { LanguageSwitcher } from '@/components/layout/LanguageSwitcher'
 import { MasonryGrid } from '@/components/board/MasonryGrid'
 import {
   Select,
@@ -28,7 +29,8 @@ import {
 } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useToast } from '@/components/ui/toast'
-import { DEFAULT_SORT, SORT_OPTIONS } from '@/lib/format'
+import { DEFAULT_SORT, getSortOptions } from '@/lib/format'
+import { getStoredLocale, tFor, useI18n, type TranslationKey } from '@/lib/i18n'
 import { publicApi } from '@/lib/publicApi'
 import type { Post, SortKey, Tag } from '@/lib/types'
 import { cn } from '@/lib/utils'
@@ -38,10 +40,10 @@ import { PublicSearchModal } from './PublicSearchModal'
 
 const PAGE = 24
 
-const MEDIA_LENS: { value: string | null; label: string }[] = [
-  { value: null, label: '全部' },
-  { value: 'image', label: '图片' },
-  { value: 'video', label: '视频' },
+const MEDIA_LENS: { value: string | null; labelKey: TranslationKey }[] = [
+  { value: null, labelKey: 'common.all' },
+  { value: 'image', labelKey: 'kind.image' },
+  { value: 'video', labelKey: 'kind.video' },
 ]
 
 const SKELETON_HEIGHTS = [
@@ -57,8 +59,14 @@ const SKELETON_HEIGHTS = [
 
 export default function PublicHome() {
   const { resolvedTheme, setTheme } = useTheme()
+  const { locale, t, formatTagName } = useI18n()
   const toast = useToast()
   const isDark = resolvedTheme === 'dark'
+  const sortOptions = useMemo(() => getSortOptions(locale), [locale])
+
+  useEffect(() => {
+    document.title = t('title.public')
+  }, [locale, t])
 
   const [posts, setPosts] = useState<Post[]>([])
   const [total, setTotal] = useState(0)
@@ -95,12 +103,12 @@ export default function PublicHome() {
   const toggleMode = useCallback(() => {
     setMode((prev) => {
       const next = prev === 'gallery' ? 'wall' : 'gallery'
-      toast.info(next === 'wall' ? '已切换至纯图模式' : '已切换至画廊模式', {
+      toast.info(next === 'wall' ? t('public.switchedToWall') : t('public.switchedToGallery'), {
         id: 'mode-switch',
       })
       return next
     })
-  }, [toast])
+  }, [toast, t])
 
   // Global keyboard shortcuts: Cmd/Ctrl+K or '/' for search, 'W' for Wall Mode.
   useEffect(() => {
@@ -157,7 +165,11 @@ export default function PublicHome() {
       })
       .catch((err) => {
         if (!alive) return
-        setError(err instanceof Error ? err.message : '加载失败')
+        setError(
+          err instanceof Error
+            ? err.message
+            : tFor(getStoredLocale(), 'error.loadFailed'),
+        )
       })
       .finally(() => {
         if (!alive) return
@@ -259,7 +271,7 @@ export default function PublicHome() {
 
   return (
     <div className="public-gallery agndex-dashboard relative flex min-h-svh flex-col bg-background text-foreground">
-      <h1 className="sr-only">XBoard 设计灵感画廊</h1>
+      <h1 className="sr-only">{t('public.srHeading')}</h1>
       {/* 1. Clean 3-Column Glass Topbar */}
       <header className="sticky top-0 z-30 shrink-0 border-b border-border/80 bg-white/85 backdrop-blur-xl dark:bg-[#0d0d0f]/82">
         <div className="mx-auto grid h-16 w-full max-w-[1680px] grid-cols-[auto_1fr_auto] items-center gap-3 px-4 sm:px-6 lg:grid-cols-[1fr_minmax(0,440px)_1fr] lg:px-10">
@@ -274,11 +286,11 @@ export default function PublicHome() {
                 }
               }}
               className="flex shrink-0 items-center gap-2 rounded-lg text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring/20 focus-visible:ring-offset-2 focus-visible:ring-offset-background"
-              aria-label="XBoard 灵感画廊"
+              aria-label={t('public.brandAria')}
             >
               <XBoardLogo className="size-5 shrink-0" />
               <span className="text-[17px] font-semibold leading-none tracking-[-0.025em]">
-                XBoard
+                Keptra
               </span>
             </a>
             {total > 0 ? (
@@ -293,12 +305,12 @@ export default function PublicHome() {
             <button
               type="button"
               onClick={() => setSearchOpen(true)}
-              aria-label="搜索藏品"
+              aria-label={t('public.searchAria')}
               className="flex h-10 w-full max-w-[420px] items-center gap-2.5 rounded-full bg-secondary/90 px-4 text-left text-[13px] text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/20"
             >
               <Search className="size-4 shrink-0 text-subtle" />
               <span className={cn('min-w-0 flex-1 truncate', q.trim() && 'font-medium text-foreground')}>
-                {q.trim() || '搜索设计、动效、作者…'}
+                {q.trim() || t('public.searchPlaceholder')}
               </span>
               <kbd className="shrink-0 rounded-md bg-white px-1.5 py-0.5 font-mono text-[10px] text-subtle ring-1 ring-black/[0.06] dark:bg-white/[0.08] dark:ring-white/[0.08]">
                 {shortcutLabel}
@@ -306,13 +318,13 @@ export default function PublicHome() {
             </button>
           </div>
 
-          {/* Right: Mobile Search + Random + Gallery/Wall Toggle + Theme + Admin */}
+          {/* Right: Mobile Search + Random + Gallery/Wall Toggle + Language + Theme + Admin */}
           <div className="flex shrink-0 items-center justify-self-end gap-1 sm:gap-1.5">
             <button
               type="button"
               onClick={() => setSearchOpen(true)}
-              aria-label="搜索藏品"
-              title={`搜索 (${shortcutLabel})`}
+              aria-label={t('public.searchAria')}
+              title={t('public.searchTitle', { shortcut: shortcutLabel })}
               className="flex size-9 items-center justify-center rounded-full bg-secondary/80 text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/20 lg:hidden"
             >
               <Search className="size-4" />
@@ -322,8 +334,8 @@ export default function PublicHome() {
               type="button"
               onClick={openRandom}
               disabled={!posts.length}
-              aria-label="随机灵感"
-              title="随机灵感"
+              aria-label={t('public.random')}
+              title={t('public.random')}
               className="hidden size-9 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/20 disabled:pointer-events-none disabled:opacity-35 sm:flex"
             >
               <Shuffle className="size-4" />
@@ -332,8 +344,8 @@ export default function PublicHome() {
             <button
               type="button"
               onClick={toggleMode}
-              aria-label={mode === 'gallery' ? '切换纯图模式' : '切换画廊模式'}
-              title={mode === 'gallery' ? '纯图模式 (W)' : '画廊模式 (W)'}
+              aria-label={mode === 'gallery' ? t('public.switchToWall') : t('public.switchToGallery')}
+              title={mode === 'gallery' ? t('public.wallModeShortcut') : t('public.galleryModeShortcut')}
               className={cn(
                 'flex h-9 items-center gap-1.5 rounded-full px-2.5 text-[12.5px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/20 sm:px-3',
                 mode === 'wall'
@@ -347,15 +359,17 @@ export default function PublicHome() {
                 <Columns3 className="size-3.5" />
               )}
               <span className="hidden sm:inline">
-                {mode === 'wall' ? '画廊' : '纯图'}
+                {mode === 'wall' ? t('public.modeGalleryShort') : t('public.modeWallShort')}
               </span>
             </button>
+
+            <LanguageSwitcher variant="ghost" />
 
             <button
               type="button"
               onClick={() => setTheme(isDark ? 'light' : 'dark')}
-              aria-label={isDark ? '切换到浅色模式' : '切换到深色模式'}
-              title={isDark ? '切换到浅色模式' : '切换到深色模式'}
+              aria-label={isDark ? t('common.switchToLight') : t('common.switchToDark')}
+              title={isDark ? t('common.switchToLight') : t('common.switchToDark')}
               className="flex size-9 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/20"
             >
               {isDark ? <Sun className="size-4" /> : <Moon className="size-4" />}
@@ -363,8 +377,8 @@ export default function PublicHome() {
 
             <a
               href="/admin"
-              aria-label="进入管理台"
-              title="管理台"
+              aria-label={t('public.openAdmin')}
+              title={t('public.admin')}
               className="flex size-9 items-center justify-center rounded-full text-subtle transition-colors hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/20"
             >
               <Lock className="size-3.5" />
@@ -380,14 +394,14 @@ export default function PublicHome() {
             {/* Row 1 (always visible): Media Lens Pills + Mobile Sort */}
             <div className="flex shrink-0 items-center justify-between gap-2 md:justify-start">
               <nav
-                aria-label="媒介筛选"
+                aria-label={t('public.mediaFilterAria')}
                 className="flex items-center rounded-full bg-secondary/90 p-1"
               >
                 {MEDIA_LENS.map((lens) => {
                   const active = kind === lens.value
                   return (
                     <button
-                      key={lens.label}
+                      key={lens.labelKey}
                       type="button"
                       onClick={() => setKind(lens.value)}
                       className={cn(
@@ -404,7 +418,7 @@ export default function PublicHome() {
                           className="absolute inset-0 rounded-full bg-card shadow-[0_1px_3px_rgba(0,0,0,0.08)] ring-1 ring-black/[0.04] dark:ring-white/[0.06]"
                         />
                       ) : null}
-                      <span className="relative z-10">{lens.label}</span>
+                      <span className="relative z-10">{t(lens.labelKey)}</span>
                     </button>
                   )
                 })}
@@ -414,12 +428,12 @@ export default function PublicHome() {
                 <Select value={sort} onValueChange={(v) => setSort(v as SortKey)}>
                   <SelectTrigger
                     className="h-8.5 w-auto min-w-[112px] shrink-0 rounded-full border-border bg-card text-xs"
-                    aria-label="排序"
+                    aria-label={t('sort.label')}
                   >
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent className="agndex-dashboard public-gallery">
-                    {SORT_OPTIONS.map((s) => (
+                    {sortOptions.map((s) => (
                       <SelectItem key={s.value} value={s.value}>
                         {s.label}
                       </SelectItem>
@@ -435,7 +449,7 @@ export default function PublicHome() {
                 <span className="hidden h-4 w-px shrink-0 bg-border md:block" aria-hidden="true" />
                 <div
                   className="no-scrollbar scroll-fade-x flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto pr-7"
-                  aria-label="主题筛选"
+                  aria-label={t('public.topicFilterAria')}
                 >
                   {topicTags.length > 0 ? (
                     <>
@@ -449,16 +463,16 @@ export default function PublicHome() {
                             : 'bg-secondary/65 text-muted-foreground hover:bg-secondary hover:text-foreground',
                         )}
                       >
-                        全部主题
+                        {t('public.allTopics')}
                       </button>
 
-                      {topicTags.map((t) => {
-                        const active = tag === t.name
+                      {topicTags.map((tagItem) => {
+                        const active = tag === tagItem.name
                         return (
                           <button
-                            key={t.name}
+                            key={tagItem.name}
                             type="button"
-                            onClick={() => setTag(active ? null : t.name)}
+                            onClick={() => setTag(active ? null : tagItem.name)}
                             className={cn(
                               'inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full px-3 text-[12.5px] transition-colors',
                               active
@@ -471,17 +485,17 @@ export default function PublicHome() {
                               style={{
                                 backgroundColor: active
                                   ? 'currentColor'
-                                  : (t.color ?? 'var(--foreground)'),
+                                  : (tagItem.color ?? 'var(--foreground)'),
                               }}
                             />
-                            <span>{t.name}</span>
+                            <span>{formatTagName(tagItem.name)}</span>
                             <span
                               className={cn(
                                 'text-[11px] tabular-nums',
                                 active ? 'opacity-75' : 'text-subtle',
                               )}
                             >
-                              {t.count}
+                              {tagItem.count}
                             </span>
                           </button>
                         )
@@ -529,19 +543,19 @@ export default function PublicHome() {
                   className="inline-flex h-8 items-center gap-1 rounded-full px-2.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
                 >
                   <RotateCcw className="size-3" />
-                  重置
+                  {t('common.reset')}
                 </button>
               ) : null}
 
               <Select value={sort} onValueChange={(v) => setSort(v as SortKey)}>
                 <SelectTrigger
                   className="h-8.5 w-auto min-w-[116px] rounded-full border-border bg-card text-xs"
-                  aria-label="排序"
+                  aria-label={t('sort.label')}
                 >
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent className="agndex-dashboard public-gallery">
-                  {SORT_OPTIONS.map((s) => (
+                  {sortOptions.map((s) => (
                     <SelectItem key={s.value} value={s.value}>
                       {s.label}
                     </SelectItem>
@@ -588,12 +602,12 @@ export default function PublicHome() {
             <Inbox className="size-8 text-subtle" />
             <div>
               <p className="text-sm font-medium text-foreground">
-                {hasFilters ? '没有匹配的收藏' : '这里还没有公开的收藏'}
+                {hasFilters ? t('public.emptyFilteredTitle') : t('public.emptyTitle')}
               </p>
               <p className="mt-1 text-xs text-muted-foreground">
                 {hasFilters
-                  ? '试试切换筛选条件或清空关键词'
-                  : '在管理台归档推文后会自动展示在这里'}
+                  ? t('public.emptyFilteredDesc')
+                  : t('public.emptyDesc')}
               </p>
             </div>
             {hasFilters ? (
@@ -603,7 +617,7 @@ export default function PublicHome() {
                 className="mt-1 inline-flex h-9 items-center gap-1.5 rounded-full bg-primary px-4 text-xs font-medium text-primary-foreground transition-opacity hover:opacity-90"
               >
                 <RotateCcw className="size-3.5" />
-                重置筛选
+                {t('public.resetFilters')}
               </button>
             ) : null}
           </div>
@@ -617,7 +631,7 @@ export default function PublicHome() {
                 mode={mode}
                 onOpen={openPost}
                 onFilterAuthor={(h) => setAuthor(h)}
-                onFilterTag={(t) => setTag((prev) => (prev === t ? null : t))}
+                onFilterTag={(tagName) => setTag((prev) => (prev === tagName ? null : tagName))}
                 tagColor={tagColor}
               />
             ))}
@@ -629,7 +643,7 @@ export default function PublicHome() {
         {loadingMore ? (
           <div className="mt-10 flex items-center justify-center gap-2 py-4 text-xs text-muted-foreground">
             <Loader2 className="size-4 animate-spin" />
-            正在加载更多收藏…
+            {t('public.loadingMore')}
           </div>
         ) : null}
       </main>
@@ -638,7 +652,7 @@ export default function PublicHome() {
       <footer className="relative z-10 border-t border-border/70 bg-background">
         <div className="mx-auto flex w-full max-w-[1680px] flex-wrap items-center justify-between gap-3 px-4 py-5 text-xs text-muted-foreground sm:px-6 lg:px-10">
           <span className="tabular-nums">
-            <span className="font-semibold text-foreground">XBoard</span> · 共 {total} 件收藏
+            <span className="font-semibold text-foreground">Keptra</span> · {t('public.totalItems', { count: total })}
           </span>
 
           <div className="flex items-center gap-4">
@@ -648,13 +662,13 @@ export default function PublicHome() {
               className="inline-flex items-center gap-1 transition-colors hover:text-foreground"
             >
               <ArrowUp className="size-3.5" />
-              回到顶部
+              {t('public.backToTop')}
             </button>
             <a
               href="/admin"
               className="transition-colors hover:text-foreground"
             >
-              管理台
+              {t('public.admin')}
             </a>
           </div>
         </div>

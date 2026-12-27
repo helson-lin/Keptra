@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Maximize, Pause, Play, Volume2, VolumeX } from 'lucide-react'
 import type { MediaItem } from '@/lib/types'
 import { formatDuration } from '@/lib/format'
+import { useI18n } from '@/lib/i18n'
 
 /**
  * Stable-size video player for the fullscreen lightbox.
@@ -29,6 +30,7 @@ export function VideoPlayer({
   muted?: boolean
   onMutedChange?: (muted: boolean) => void
 }) {
+  const { t } = useI18n()
   const videoRef = useRef<HTMLVideoElement>(null)
   const wrapRef = useRef<HTMLDivElement>(null)
   const seekRef = useRef<HTMLDivElement>(null)
@@ -206,7 +208,7 @@ export function VideoPlayer({
         <button
           type="button"
           onClick={togglePlay}
-          aria-label="播放"
+          aria-label={t('media.play')}
           className="absolute left-1/2 top-1/2 flex size-16 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-black/45 text-white ring-1 ring-white/20 backdrop-blur-md transition hover:bg-black/60"
         >
           <Play className="size-8 fill-current" />
@@ -217,7 +219,7 @@ export function VideoPlayer({
         <button
           type="button"
           onClick={togglePlay}
-          aria-label={playing ? '暂停' : '播放'}
+          aria-label={playing ? t('media.pause') : t('media.play')}
           className="text-white/90 transition hover:text-white"
         >
           {playing ? <Pause className="size-5 fill-current" /> : <Play className="size-5 fill-current" />}
@@ -253,7 +255,7 @@ export function VideoPlayer({
         <button
           type="button"
           onClick={toggleMute}
-          aria-label={isMuted ? '取消静音' : '静音'}
+          aria-label={isMuted ? t('media.unmute') : t('media.mute')}
           className="text-white/90 transition hover:text-white"
         >
           {isMuted ? <VolumeX className="size-5" /> : <Volume2 className="size-5" />}
@@ -262,7 +264,7 @@ export function VideoPlayer({
         <button
           type="button"
           onClick={toggleFullscreen}
-          aria-label="全屏"
+          aria-label={t('media.fullscreen')}
           className="text-white/90 transition hover:text-white"
         >
           <Maximize className="size-5" />

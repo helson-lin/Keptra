@@ -6,6 +6,7 @@ import * as Sharing from 'expo-sharing';
 
 import { getPostDownloadUrl } from './api';
 import { isVideoMedia } from './format';
+import { tCurrent } from './i18n';
 import type { MediaItem, Post } from './types';
 
 function guessExtension(item: MediaItem): string {
@@ -27,19 +28,19 @@ export async function saveMediaItem(
       a.href = item.url;
       a.target = '_blank';
       a.rel = 'noreferrer';
-      a.download = `xboard-${postId}.${guessExtension(item)}`;
+      a.download = `keptra-${postId}.${guessExtension(item)}`;
       document.body.appendChild(a);
       a.click();
       a.remove();
-      return { ok: true, message: '已开始下载素材' };
+      return { ok: true, message: tCurrent('save.downloadStarted') };
     } catch {
       await Linking.openURL(item.url);
-      return { ok: true, message: '已打开素材链接' };
+      return { ok: true, message: tCurrent('save.linkOpened') };
     }
   }
 
   const ext = guessExtension(item);
-  const filename = `xboard_${postId}_${Date.now()}.${ext}`;
+  const filename = `keptra_${postId}_${Date.now()}.${ext}`;
   const target = new File(Paths.cache, filename);
 
   let localUri: string;
@@ -51,7 +52,10 @@ export async function saveMediaItem(
   } catch (err) {
     return {
       ok: false,
-      message: err instanceof Error ? `下载失败：${err.message}` : '下载失败',
+      message:
+        err instanceof Error
+          ? tCurrent('save.downloadFailedDetail', { detail: err.message })
+          : tCurrent('save.downloadFailed'),
     };
   }
 
@@ -62,7 +66,7 @@ export async function saveMediaItem(
       await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(
         () => {},
       );
-      return { ok: true, message: '已保存到系统相册' };
+      return { ok: true, message: tCurrent('save.savedToPhotos') };
     }
   } catch {
     /* fallback to share sheet */
@@ -71,13 +75,13 @@ export async function saveMediaItem(
   try {
     if (await Sharing.isAvailableAsync()) {
       await Sharing.shareAsync(localUri);
-      return { ok: true, message: '已打开系统分享菜单' };
+      return { ok: true, message: tCurrent('save.shareSheetOpened') };
     }
   } catch {
     /* fall through */
   }
 
-  return { ok: false, message: '未授予相册权限，无法保存素材' };
+  return { ok: false, message: tCurrent('save.photosPermissionDenied') };
 }
 
 export async function downloadPostBundle(
@@ -90,15 +94,15 @@ export async function downloadPostBundle(
     if (Platform.OS === 'web') {
       const a = document.createElement('a');
       a.href = url;
-      a.download = `xboard-${post.id}.zip`;
+      a.download = `keptra-${post.id}.zip`;
       document.body.appendChild(a);
       a.click();
       a.remove();
-      return { ok: true, message: '已开始打包下载' };
+      return { ok: true, message: tCurrent('save.bundleStarted') };
     }
     await Linking.openURL(url);
-    return { ok: true, message: '已跳转浏览器下载压缩包' };
+    return { ok: true, message: tCurrent('save.bundleOpenedBrowser') };
   } catch {
-    return { ok: false, message: '无法发起下载，请检查服务地址' };
+    return { ok: false, message: tCurrent('save.bundleFailed') };
   }
 }

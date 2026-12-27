@@ -3,14 +3,15 @@ import { FileText, Film, Image as ImageIcon, Layers, Play, Search, X } from 'luc
 import { AnimatePresence, motion } from 'motion/react'
 
 import { isVideoMedia } from '@/lib/format'
+import { useI18n, type TranslationKey } from '@/lib/i18n'
 import type { Post, Tag } from '@/lib/types'
 import { useScrollLock } from '@/lib/useScrollLock'
 import { cn } from '@/lib/utils'
 
-const KINDS: { value: string | null; label: string; icon: typeof Layers }[] = [
-  { value: null, label: '全部媒介', icon: Layers },
-  { value: 'image', label: '仅图片', icon: ImageIcon },
-  { value: 'video', label: '仅视频', icon: Film },
+const KINDS: { value: string | null; labelKey: TranslationKey; icon: typeof Layers }[] = [
+  { value: null, labelKey: 'public.allMedia', icon: Layers },
+  { value: 'image', labelKey: 'kind.imageOnly', icon: ImageIcon },
+  { value: 'video', labelKey: 'kind.videoOnly', icon: Film },
 ]
 
 export function PublicSearchModal({
@@ -38,6 +39,7 @@ export function PublicSearchModal({
   matchCount?: number
   onOpenPost?: (post: Post) => void
 }) {
+  const { t, formatTagName } = useI18n()
   const inputRef = useRef<HTMLInputElement>(null)
 
   useScrollLock(open)
@@ -68,7 +70,7 @@ export function PublicSearchModal({
           onClick={onClose}
           role="dialog"
           aria-modal="true"
-          aria-label="搜索藏品"
+          aria-label={t('public.searchAria')}
         >
           <motion.div
             initial={{ opacity: 0, scale: 0.97, y: -8 }}
@@ -92,15 +94,15 @@ export function PublicSearchModal({
                     onClose()
                   }
                 }}
-                placeholder="搜索设计、动效、作者 @handle 或推文 ID…"
-                aria-label="搜索藏品"
+                placeholder={t('public.searchModalPlaceholder')}
+                aria-label={t('public.searchAria')}
                 className="h-14 min-w-0 flex-1 bg-transparent text-[15px] text-foreground outline-none placeholder:text-subtle"
               />
               {value ? (
                 <button
                   type="button"
                   onClick={() => onChange('')}
-                  aria-label="清空搜索"
+                  aria-label={t('nav.clearSearch')}
                   className="flex size-7 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
                 >
                   <X className="size-4" />
@@ -113,7 +115,7 @@ export function PublicSearchModal({
               {/* Media Type */}
               <div>
                 <p className="mb-2.5 text-[11.5px] font-medium text-subtle">
-                  媒介类型
+                  {t('public.mediaTypeHeading')}
                 </p>
                 <div className="flex flex-wrap gap-2">
                   {KINDS.map((k) => {
@@ -121,7 +123,7 @@ export function PublicSearchModal({
                     const active = kind === k.value
                     return (
                       <button
-                        key={k.label}
+                        key={k.labelKey}
                         type="button"
                         onClick={() => {
                           onKind(k.value)
@@ -135,7 +137,7 @@ export function PublicSearchModal({
                         )}
                       >
                         <Icon className="size-3.5" />
-                        {k.label}
+                        {t(k.labelKey)}
                       </button>
                     )
                   })}
@@ -146,26 +148,26 @@ export function PublicSearchModal({
               {tags.length > 0 ? (
                 <div>
                   <p className="mb-2.5 text-[11.5px] font-medium text-subtle">
-                    内容主题
+                    {t('public.topicsHeading')}
                   </p>
                   <div className="flex flex-wrap gap-1.5">
-                    {tags.map((t) => (
+                    {tags.map((tagItem) => (
                       <button
-                        key={t.name}
+                        key={tagItem.name}
                         type="button"
                         onClick={() => {
-                          onPickTag(t.name)
+                          onPickTag(tagItem.name)
                           onClose()
                         }}
                         className="inline-flex h-8 items-center gap-1.5 rounded-full bg-secondary px-3 text-[12.5px] text-foreground transition-colors hover:bg-border"
                       >
                         <span
                           className="size-1.5 rounded-full"
-                          style={{ backgroundColor: t.color ?? 'var(--foreground)' }}
+                          style={{ backgroundColor: tagItem.color ?? 'var(--foreground)' }}
                         />
-                        <span>{t.name}</span>
+                        <span>{formatTagName(tagItem.name)}</span>
                         <span className="text-[11px] tabular-nums text-subtle">
-                          {t.count}
+                          {tagItem.count}
                         </span>
                       </button>
                     ))}
@@ -177,7 +179,7 @@ export function PublicSearchModal({
               {recentPosts.length > 0 && onOpenPost ? (
                 <div>
                   <p className="mb-2.5 text-[11.5px] font-medium text-subtle">
-                    最新收藏
+                    {t('public.recentHeading')}
                   </p>
                   <div className="grid grid-cols-4 gap-2">
                     {recentPosts.slice(0, 4).map((p) => {
@@ -192,7 +194,7 @@ export function PublicSearchModal({
                             onOpenPost(p)
                             onClose()
                           }}
-                          title={p.text || p.author_handle || '查看作品'}
+                          title={p.text || p.author_handle || t('post.viewDetails')}
                           className="group/thumb relative aspect-[4/3] overflow-hidden rounded-xl bg-secondary transition-transform after:pointer-events-none after:absolute after:inset-0 after:rounded-[inherit] after:ring-1 after:ring-inset after:ring-black/[0.08] hover:scale-[1.02] dark:after:ring-white/[0.10]"
                         >
                           {thumb ? (
@@ -223,10 +225,10 @@ export function PublicSearchModal({
             <div className="flex items-center justify-between border-t border-border bg-secondary/50 px-4 py-2.5 text-[11.5px] text-subtle sm:px-5">
               <span>
                 {value.trim() && matchCount !== undefined
-                  ? `已匹配 ${matchCount} 件收藏`
-                  : '输入关键词实时筛选画廊'}
+                  ? t('public.matchedCount', { count: matchCount })
+                  : t('public.searchHint')}
               </span>
-              <span>Enter 确认 · Esc 关闭</span>
+              <span>{t('public.keyboardHint')}</span>
             </div>
           </motion.div>
         </motion.div>

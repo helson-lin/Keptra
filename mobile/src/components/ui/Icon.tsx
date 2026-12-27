@@ -1,6 +1,7 @@
 import type { ComponentType } from 'react';
 import Svg, { Circle, Polyline } from 'react-native-svg';
 import Activity from 'lucide-react-native/icons/activity';
+import Check from 'lucide-react-native/icons/check';
 import ChevronLeft from 'lucide-react-native/icons/chevron-left';
 import ChevronRight from 'lucide-react-native/icons/chevron-right';
 import CircleAlert from 'lucide-react-native/icons/circle-alert';
@@ -16,6 +17,7 @@ import Ellipsis from 'lucide-react-native/icons/ellipsis';
 import ExternalLink from 'lucide-react-native/icons/external-link';
 import Eye from 'lucide-react-native/icons/eye';
 import EyeOff from 'lucide-react-native/icons/eye-off';
+import Globe from 'lucide-react-native/icons/globe';
 import Heart from 'lucide-react-native/icons/heart';
 import Images from 'lucide-react-native/icons/images';
 import KeyRound from 'lucide-react-native/icons/key-round';
@@ -58,6 +60,7 @@ export type IconName =
   | 'close'
   | 'close-circle'
   | 'check-circle'
+  | 'check'
   | 'circle-outline'
   | 'alert-circle'
   | 'chevron-left'
@@ -75,6 +78,7 @@ export type IconName =
   | 'sun'
   | 'moon'
   | 'contrast'
+  | 'globe'
   | 'wifi-off'
   | 'gallery';
 
@@ -113,6 +117,7 @@ const LUCIDE_MAP: Record<
   'volume-on': Volume2,
   'volume-off': VolumeX,
   close: X,
+  check: Check,
   'close-circle': CircleX,
   'circle-outline': CircleIcon,
   'alert-circle': CircleAlert,
@@ -131,6 +136,7 @@ const LUCIDE_MAP: Record<
   sun: Sun,
   moon: Moon,
   contrast: Contrast,
+  globe: Globe,
   'wifi-off': CloudOff,
   gallery: Images,
 };

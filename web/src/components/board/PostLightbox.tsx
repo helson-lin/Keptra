@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { RefObject, TouchEvent, WheelEvent } from 'react'
+import { useCallback, useMemo, useState } from 'react'
+import type { RefObject } from 'react'
 import {
   AlertTriangle,
   BadgeCheck,
@@ -9,12 +9,9 @@ import {
   ExternalLink,
   Heart,
   MessageCircle,
-  Minus,
   PanelRightClose,
   PanelRightOpen,
-  Plus,
   RefreshCw,
-  RotateCcw,
   Sparkles,
   Trash2,
   X,
@@ -25,10 +22,12 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Separator } from '@/components/ui/separator'
 import { Textarea } from '@/components/ui/textarea'
+import { LightboxZoomControls } from '@/components/board/LightboxZoomControls'
 import { MediaShelfStrip } from '@/components/board/MediaShelfStrip'
 import { VideoPlayer } from '@/components/board/VideoPlayer'
 import { ZoomableImage, type ImageZoomHandle } from '@/components/board/ZoomableImage'
 import { PostTagEditor } from '@/components/board/PostTagEditor'
+import { useLightboxMedia } from '@/hooks/useLightboxMedia'
 import type { MediaItem, Post, Tag } from '@/lib/types'
 import {
   formatCount,
@@ -40,15 +39,9 @@ import {
   isVideoMedia,
   tagInk,
 } from '@/lib/format'
-import { useScrollLock } from '@/lib/useScrollLock'
+import { useI18n } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 import { triggerDownload, triggerPublicDownload } from '@/lib/api'
-
-function sortMedia(post: Post): MediaItem[] {
-  return post.media?.length
-    ? [...post.media].sort((a, b) => (a.position ?? 0) - (b.position ?? 0))
-    : [...(post.videos ?? []), ...(post.images ?? [])]
-}
 
 function MediaView({
   item,
@@ -105,37 +98,26 @@ export function PostLightbox({
   busy: boolean
   readOnly?: boolean
 }) {
+  const { locale, t, formatTagName } = useI18n()
   const post = index >= 0 && index < posts.length ? posts[index] : null
-  const [note, setNote] = useState('')
-  const [mediaIndex, setMediaIndex] = useState(0)
-  const [collapsed, setCollapsed] = useState(false)
-  const zoomRef = useRef<ImageZoomHandle>(null)
-  const [zoomScale, setZoomScale] = useState(1)
-  const touchRef = useRef<{ x: number; y: number; onMedia: boolean } | null>(null)
-  const lastWheelNav = useRef(0)
+  const noteKey = `${post?.id ?? ''}:${post?.note ?? ''}`
+  const [noteDraft, setNoteDraft] = useState<{ key: string; value: string }>({
+    key: '',
+    value: '',
+  })
+  const note = noteDraft.key === noteKey ? noteDraft.value : (post?.note ?? '')
+  const setNote = (value: string) => setNoteDraft({ key: noteKey, value })
 
-  const media = useMemo(() => (post ? sortMedia(post) : []), [post])
-  const errInfo = useMemo(
-    () => (post?.error ? humanizeError(post.error) : null),
-    [post?.error],
-  )
-
-  useEffect(() => {
-    setNote(post?.note ?? '')
-    setMediaIndex(0)
-    setZoomScale(1)
-  }, [post?.id, post?.note])
-
-  useEffect(() => {
-    setZoomScale(1)
-  }, [mediaIndex])
-
-  useEffect(() => {
-    if (open) setCollapsed(false)
-  }, [open])
-
-  // Lock background page scroll while the lightbox is open without shifting scrollbars.
-  useScrollLock(open)
+  const [collapsedState, setCollapsedState] = useState<{ open: boolean; value: boolean }>({
+    open: false,
+    value: false,
+  })
+  const collapsed = collapsedState.open === open ? collapsedState.value : false
+  const toggleCollapsed = () =>
+    setCollapsedState((prev) => ({
+      open,
+      value: prev.open === open ? !prev.value : true,
+    }))
 
   const prev = useCallback(() => {
     if (index > 0) onNavigate(index - 1)
@@ -145,94 +127,51 @@ export function PostLightbox({
     if (index >= 0 && index < posts.length - 1) onNavigate(index + 1)
   }, [index, posts.length, onNavigate])
 
-  useEffect(() => {
-    if (!open) return
-    const onKey = (e: KeyboardEvent) => {
-      const target = e.target as HTMLElement | null
-      const editing = Boolean(
-        target?.closest('input, textarea, select, [contenteditable="true"]'),
-      )
-      if (e.key === 'Escape') {
-        if (editing && target) {
-          target.blur()
-          return
-        }
-        onClose()
-        return
-      }
-      if (editing || e.metaKey || e.ctrlKey || e.altKey) return
-      if (e.key === 'ArrowLeft') prev()
-      else if (e.key === 'ArrowRight') next()
-      else if (e.key === '[' && media.length > 1) {
-        setMediaIndex((i) => (i - 1 + media.length) % media.length)
-      } else if (e.key === ']' && media.length > 1) {
-        setMediaIndex((i) => (i + 1) % media.length)
-      } else if (e.key >= '1' && e.key <= '9' && media.length > 1) {
-        const idx = Number(e.key) - 1
-        if (idx < media.length) setMediaIndex(idx)
-      }
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [open, prev, next, onClose, media.length])
+  const {
+    media,
+    mediaIndex,
+    setMediaIndex,
+    currentMedia,
+    currentIsImage,
+    zoomRef,
+    zoomScale,
+    setZoomScale,
+    handleTouchStart,
+    handleTouchEnd,
+    handleWheel,
+  } = useLightboxMedia({
+    post,
+    open,
+    onPrev: prev,
+    onNext: next,
+    onEscape: onClose,
+  })
+
+  const postError = post?.error
+  const errInfo = useMemo(
+    () => (postError ? humanizeError(postError, locale) : null),
+    [postError, locale],
+  )
 
   if (!open || !post) return null
 
   const dirty = note !== (post.note ?? '')
-  const currentMedia = media.length
-    ? media[Math.min(mediaIndex, media.length - 1)]
-    : null
-  const currentIsImage = Boolean(currentMedia && !isVideoMedia(currentMedia))
 
   const mediaKindLabel =
     post.media_kind === 'video'
-      ? '视频'
+      ? t('kind.video')
       : post.media_kind === 'image'
-        ? '图片'
-        : '文字'
+        ? t('kind.image')
+        : t('kind.text')
   const hasKindTag = Boolean(
     post.tags?.some(
-      (t) =>
-        t === mediaKindLabel ||
-        (post.media_kind === 'video' && (t === '短视频' || t === '长视频')) ||
-        (post.media_kind === 'text' && t === '纯文字'),
+      (tagName) =>
+        (post.media_kind === 'video' &&
+          (tagName === '视频' || tagName === '短视频' || tagName === '长视频')) ||
+        (post.media_kind === 'image' && tagName === '图片') ||
+        (post.media_kind === 'text' && (tagName === '文字' || tagName === '纯文字')),
     ),
   )
-
-  const handleTouchStart = (e: TouchEvent<HTMLDivElement>) => {
-    const t = e.touches[0]
-    if (!t) return
-    const el = e.target as HTMLElement | null
-    touchRef.current = {
-      x: t.clientX,
-      y: t.clientY,
-      onMedia: !!el?.closest('video, [data-zoomable-image]'),
-    }
-  }
-
-  const handleTouchEnd = (e: TouchEvent<HTMLDivElement>) => {
-    const start = touchRef.current
-    touchRef.current = null
-    if (!start || start.onMedia) return
-    const t = e.changedTouches[0]
-    if (!t) return
-    const dx = t.clientX - start.x
-    const dy = t.clientY - start.y
-    if (Math.abs(dx) < 64) return
-    if (Math.abs(dx) < Math.abs(dy) * 1.25) return
-    if (dx > 0) prev()
-    else next()
-  }
-
-  const handleWheel = (e: WheelEvent<HTMLDivElement>) => {
-    if (Math.abs(e.deltaX) < Math.abs(e.deltaY)) return
-    if (Math.abs(e.deltaX) < 40) return
-    const now = Date.now()
-    if (now - lastWheelNav.current < 400) return
-    lastWheelNav.current = now
-    if (e.deltaX > 0) next()
-    else prev()
-  }
 
   return (
     <div
@@ -240,52 +179,16 @@ export function PostLightbox({
       className="fixed inset-0 z-[60] flex flex-col bg-background text-foreground"
       role="dialog"
       aria-modal="true"
-      aria-label="推文详情"
+      aria-label={t('post.detailTitle')}
     >
       {/* Toolbar */}
       <div
         className="flex h-14 shrink-0 items-center justify-start gap-1 border-b border-border/80 px-3 sm:px-4"
         role="toolbar"
-        aria-label="详情工具栏"
+        aria-label={t('post.toolbarAria')}
       >
         {currentIsImage ? (
-          <>
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label="缩小图片"
-              title="缩小图片"
-              disabled={zoomScale <= 1}
-              onClick={() => zoomRef.current?.zoomOut()}
-            >
-              <Minus />
-            </Button>
-            <span
-              className="min-w-12 text-center font-mono text-xs tabular-nums text-muted-foreground"
-              aria-live="polite"
-            >
-              {Math.round(zoomScale * 100)}%
-            </span>
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label="放大图片"
-              title="放大图片"
-              disabled={zoomScale >= 8}
-              onClick={() => zoomRef.current?.zoomIn()}
-            >
-              <Plus />
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label="复位图片"
-              title="复位图片"
-              onClick={() => zoomRef.current?.reset()}
-            >
-              <RotateCcw />
-            </Button>
-          </>
+          <LightboxZoomControls zoomRef={zoomRef} zoomScale={zoomScale} />
         ) : null}
 
         <div className="ml-auto flex items-center gap-1">
@@ -297,9 +200,9 @@ export function PostLightbox({
           <Button
             variant="ghost"
             size="icon"
-            onClick={() => setCollapsed((v) => !v)}
-            aria-label={collapsed ? '展开详情' : '收起详情'}
-            title={collapsed ? '展开详情面板' : '收起详情面板'}
+            onClick={toggleCollapsed}
+            aria-label={collapsed ? t('post.expandPanel') : t('post.collapsePanel')}
+            title={collapsed ? t('post.expandPanelTitle') : t('post.collapsePanelTitle')}
           >
             {collapsed ? <PanelRightOpen /> : <PanelRightClose />}
           </Button>
@@ -307,8 +210,8 @@ export function PostLightbox({
             variant="ghost"
             size="icon"
             onClick={() => window.open(post.url, '_blank', 'noreferrer')}
-            aria-label="在原站打开"
-            title="在 X 打开"
+            aria-label={t('post.openOriginal')}
+            title={t('post.openOnX')}
           >
             <ExternalLink />
           </Button>
@@ -320,8 +223,8 @@ export function PostLightbox({
                 ? triggerPublicDownload(post.id)
                 : triggerDownload(post.id)
             }
-            aria-label="下载素材"
-            title="下载素材"
+            aria-label={t('post.downloadMedia')}
+            title={t('post.downloadMedia')}
             disabled={post.status === 'failed' && media.length === 0}
           >
             <Download />
@@ -330,8 +233,8 @@ export function PostLightbox({
             variant="ghost"
             size="icon"
             onClick={onClose}
-            aria-label="关闭"
-            title="关闭 (Esc)"
+            aria-label={t('common.close')}
+            title={t('common.closeEsc')}
           >
             <X />
           </Button>
@@ -364,10 +267,10 @@ export function PostLightbox({
                   <AlertTriangle className="size-5" />
                 </span>
                 <p className="mt-4 text-sm font-semibold text-[#7f1d1d] dark:text-[#fca5a5]">
-                  下载失败
+                  {t('post.downloadFailedBadge')}
                 </p>
                 <p className="mt-1.5 text-xs leading-relaxed text-[#a91d22] dark:text-[#ff948e]">
-                  {errInfo?.summary || '无法解析或抓取该链接'}
+                  {errInfo?.summary || t('post.cannotParseLink')}
                 </p>
                 {!readOnly && onRetryPost ? (
                   <Button
@@ -378,14 +281,14 @@ export function PostLightbox({
                     onClick={() => onRetryPost(post)}
                   >
                     <RefreshCw className="size-3.5" />
-                    重试下载
+                    {t('post.retryDownload')}
                   </Button>
                 ) : null}
               </div>
             ) : (
               <div className="w-full max-w-lg rounded-2xl border border-border bg-[#f7f7f9] p-6 dark:bg-[#161618] sm:p-10">
                 <p className="whitespace-pre-wrap break-words text-[16px] leading-[1.75] text-foreground sm:text-[18px]">
-                  {post.text || '（纯文字推文）'}
+                  {post.text || t('post.textPostPlaceholder')}
                 </p>
                 {post.created_at ? (
                   <p className="mt-5 font-mono text-xs text-subtle">
@@ -412,8 +315,8 @@ export function PostLightbox({
             type="button"
             onClick={prev}
             disabled={index <= 0}
-            aria-label="上一条推文"
-            title="上一条 (←)"
+            aria-label={t('post.prevPost')}
+            title={t('post.prevPostTitle')}
             className="absolute left-2 top-1/2 z-20 flex size-10 -translate-y-1/2 items-center justify-center rounded-full border border-border bg-card/92 text-foreground shadow-sm backdrop-blur-sm hover:bg-card disabled:pointer-events-none disabled:opacity-40 sm:left-4"
           >
             <ChevronLeft className="size-5" />
@@ -422,8 +325,8 @@ export function PostLightbox({
             type="button"
             onClick={next}
             disabled={index >= posts.length - 1}
-            aria-label="下一条推文"
-            title="下一条 (→)"
+            aria-label={t('post.nextPost')}
+            title={t('post.nextPostTitle')}
             className={cn(
               'absolute right-2 top-1/2 z-20 flex size-10 -translate-y-1/2 items-center justify-center rounded-full border border-border bg-card/92 text-foreground shadow-sm backdrop-blur-sm hover:bg-card disabled:pointer-events-none disabled:opacity-40 sm:right-4',
               !collapsed && 'md:right-[25.5rem]',
@@ -449,7 +352,7 @@ export function PostLightbox({
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-1">
                   <span className="truncate text-sm font-semibold">
-                    {post.author_name || post.author_handle || '未知作者'}
+                    {post.author_name || post.author_handle || t('common.unknownAuthor')}
                   </span>
                   {post.author_verified ? (
                     <BadgeCheck className="size-4 shrink-0 text-info" />
@@ -467,11 +370,11 @@ export function PostLightbox({
             {/* Tags row with inline compact tag editor */}
             <div className="flex flex-wrap items-center gap-1.5 px-4 pb-3">
               {post.tags?.length ? (
-                post.tags.map((t) => {
-                  const c = tagColor(t)
+                post.tags.map((tagName) => {
+                  const c = tagColor(tagName)
                   return (
                     <Badge
-                      key={t}
+                      key={tagName}
                       variant="outline"
                       className={c ? 'tag-ink' : undefined}
                       style={
@@ -480,13 +383,13 @@ export function PostLightbox({
                           : undefined
                       }
                     >
-                      {t}
+                      {formatTagName(tagName)}
                     </Badge>
                   )
                 })
               ) : (
                 <Badge variant="outline" className="text-muted-foreground">
-                  未归类
+                  {t('common.untagged')}
                 </Badge>
               )}
               {!hasKindTag ? (
@@ -498,7 +401,7 @@ export function PostLightbox({
                     post.status === 'failed' ? 'destructiveSoft' : 'secondary'
                   }
                 >
-                  {post.status === 'failed' ? '失败' : '处理中'}
+                  {post.status === 'failed' ? t('post.statusFailed') : t('post.statusProcessing')}
                 </Badge>
               ) : null}
               {!readOnly && onSaveTags ? (
@@ -535,7 +438,7 @@ export function PostLightbox({
                   </span>
                 ) : null}
                 {post.added_at ? (
-                  <span>入库 {formatDate(post.added_at)}</span>
+                  <span>{t('post.addedOn', { date: formatDate(post.added_at) })}</span>
                 ) : null}
               </div>
 
@@ -555,14 +458,14 @@ export function PostLightbox({
                         onClick={() => onRetryPost(post)}
                       >
                         <RefreshCw className="size-3" />
-                        重试
+                        {t('common.retry')}
                       </Button>
                     ) : null}
                   </div>
                   {errInfo.detail !== errInfo.summary ? (
                     <details className="text-[11px] opacity-85">
                       <summary className="cursor-pointer select-none">
-                        查看原始日志
+                        {t('post.viewRawLog')}
                       </summary>
                       <pre className="mt-1.5 max-h-28 overflow-auto whitespace-pre-wrap break-all font-mono text-[10.5px]">
                         {errInfo.detail}
@@ -578,7 +481,7 @@ export function PostLightbox({
                     <Separator />
                     <div className="space-y-2">
                       <div className="text-xs font-medium text-muted-foreground">
-                        备注
+                        {t('post.noteLabel')}
                       </div>
                       <p className="whitespace-pre-wrap text-sm">{post.note}</p>
                     </div>
@@ -589,12 +492,12 @@ export function PostLightbox({
                   <Separator />
                   <div className="space-y-2">
                     <div className="text-xs font-medium text-muted-foreground">
-                      备注
+                      {t('post.noteLabel')}
                     </div>
                     <Textarea
                       value={note}
                       onChange={(e) => setNote(e.target.value)}
-                      placeholder="给这条推文加个备注…"
+                      placeholder={t('post.notePlaceholder')}
                       rows={3}
                     />
                   </div>
@@ -611,7 +514,7 @@ export function PostLightbox({
                   disabled={!dirty || busy}
                 >
                   <RefreshCw />
-                  {dirty ? '保存备注' : '备注已同步'}
+                  {dirty ? t('post.saveNote') : t('post.noteSynced')}
                 </Button>
                 <Button
                   variant="outline"
@@ -620,7 +523,7 @@ export function PostLightbox({
                   disabled={busy}
                 >
                   <Sparkles />
-                  重新归类
+                  {t('post.retag')}
                 </Button>
                 <Button
                   variant="ghost"
@@ -629,7 +532,7 @@ export function PostLightbox({
                   disabled={busy}
                 >
                   <Trash2 />
-                  删除
+                  {t('common.delete')}
                 </Button>
               </div>
             )}

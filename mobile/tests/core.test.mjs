@@ -1,0 +1,296 @@
+import assert from 'node:assert/strict'
+import { describe, it, afterEach } from 'node:test'
+
+import {
+  extractHostLabel,
+  fetchJobs,
+  fetchPosts,
+  fetchTags,
+  getPostDownloadUrl,
+  invalidateRouteCache,
+  normalizeBaseUrl,
+  resolveMediaUrl,
+  resolveServerEndpoint,
+  retryJob,
+  submitDownload,
+  testConnection,
+  testDualConnection,
+} from '../src/api'
+import {
+  extractTweetUrls,
+  formatCompactDate,
+  formatCount,
+  formatDate,
+  formatDuration,
+  formatSize,
+  getMetaParts,
+  getSortOptions,
+  humanizeError,
+  isValidTweetUrl,
+  isVideoMedia,
+  parseJobMeta,
+  shortJobUrl,
+  sortMedia,
+  timeAgo,
+} from '../src/format'
+import { parsePairingPayload } from '../src/pairing'
+
+const origFetch = globalThis.fetch
+
+afterEach(() => {
+  globalThis.fetch = origFetch
+  invalidateRouteCache()
+})
+
+describe('mobile/src/format', () => {
+  it('extracts and deduplicates tweet URLs from mixed share text and raw IDs', () => {
+    const raw = `
+      Check this out: https://fxtwitter.com/alice/status/123456789012?s=20
+      and duplicate https://x.com/alice/status/123456789012
+      plus https://vxtwitter.com/bob/statuses/987654321098
+      111222333444555
+    `
+    assert.deepEqual(extractTweetUrls(raw), [
+      'https://x.com/alice/status/123456789012',
+      'https://x.com/bob/status/987654321098',
+      'https://x.com/i/status/111222333444555',
+    ])
+    assert.deepEqual(extractTweetUrls('   '), [])
+    assert.equal(isValidTweetUrl('https://fixupx.com/u/status/1234567890'), true)
+    assert.equal(isValidTweetUrl('123456789012'), true)
+    assert.equal(isValidTweetUrl(''), false)
+    assert.equal(isValidTweetUrl('not-a-link'), false)
+    assert.equal(getSortOptions('en').length, 5)
+  })
+
+  it('sorts media, parses job metadata, formats values and humanizes errors', () => {
+    const post = {
+      id: '1',
+      url: 'https://x.com/alice/status/12345678',
+      status: 'ready',
+      tags: [],
+      width: 1920,
+      height: 1080,
+      total_size: 2048,
+      duration: 15,
+      created_at: '2025-02-03T00:00:00Z',
+      media: [
+        { kind: 'image', url: 'b.jpg', position: 2 },
+        { kind: 'image', url: 'a.jpg', position: 0 },
+      ],
+    }
+    assert.deepEqual(
+      sortMedia(post).map((m) => m.url),
+      ['a.jpg', 'b.jpg'],
+    )
+    assert.equal(isVideoMedia({ kind: 'video' }), true)
+    assert.equal(isVideoMedia({ kind: 'gif', mime: 'video/mp4' }), true)
+    assert.equal(isVideoMedia({ kind: 'image' }), false)
+    assert.equal(isVideoMedia(null), false)
+
+    const meta = parseJobMeta('https://x.com/alice/status/1234567890', 'en')
+    assert.equal(meta.author, '@alice')
+    assert.equal(meta.shortId, '#567890')
+    assert.equal(parseJobMeta('https://x.com/i/status/1234', 'en').author, null)
+    assert.equal(parseJobMeta('https://example.com/a/b', 'en').fallback, 'example.com/a/b')
+    assert.equal(parseJobMeta('not-url', 'en').fallback, 'not-url')
+    assert.equal(shortJobUrl('https://x.com/alice/status/123'), '@alice / status/123')
+    assert.equal(shortJobUrl('https://x.com/i/status/123'), 'x.com / status/123')
+    assert.equal(shortJobUrl('not-url'), 'not-url')
+
+    assert.equal(formatSize(0), '')
+    assert.equal(formatSize(512), '512 B')
+    assert.equal(formatSize(1024), '1.0 KB')
+    assert.equal(formatCount(null), '0')
+    assert.equal(formatCount(12_000), '12.0K')
+    assert.equal(formatCount(3_000_000), '3.0M')
+    assert.equal(formatDuration(0), '')
+    assert.equal(formatDuration(125), '2:05')
+    assert.equal(formatDuration(3665), '1:01:05')
+    assert.match(formatDate('2025-02-03T00:00:00Z'), /^2025\/\d{2}\/\d{2}$/)
+    assert.equal(formatDate('invalid'), 'invalid')
+    assert.match(formatCompactDate(new Date().toISOString()), /^\d{2}\/\d{2}$/)
+    assert.match(formatCompactDate('2020-02-03T00:00:00Z'), /^2020\/\d{2}\/\d{2}$/)
+
+    assert.equal(timeAgo('', 'en'), '')
+    assert.equal(timeAgo('bad', 'en'), '')
+    assert.ok(timeAgo(new Date().toISOString(), 'en').length > 0)
+    assert.ok(timeAgo(new Date(Date.now() - 3 * 60_000).toISOString(), 'en').includes('3'))
+    assert.ok(timeAgo(new Date(Date.now() - 2 * 3600_000).toISOString(), 'en').includes('2'))
+    assert.ok(timeAgo(new Date(Date.now() - 5 * 86400_000).toISOString(), 'en').includes('5'))
+    assert.match(timeAgo('2020-01-01T00:00:00Z', 'en'), /^2020\//)
+
+    assert.ok(humanizeError('', 'en').length > 0)
+    assert.ok(humanizeError('Unsupported URL', 'en').length > 0)
+    assert.ok(humanizeError('age-restricted tweet', 'en').length > 0)
+    assert.ok(humanizeError('timeout occurred', 'en').length > 0)
+    assert.ok(humanizeError('404 deleted', 'en').length > 0)
+    assert.equal(humanizeError('a'.repeat(100), 'en').endsWith('…'), true)
+
+    assert.ok(getMetaParts(post, post.media, post.media[0], 'en').length >= 2)
+    assert.ok(
+      getMetaParts({ ...post, width: null, height: null, media_kind: 'video' }, [], null, 'en').length >= 1,
+    )
+  })
+})
+
+describe('mobile/src/pairing', () => {
+  it('parses keptra://, xboard:// and JSON pairing payloads', () => {
+    const uri =
+      'keptra://connect?name=NAS&url=http%3A%2F%2F192.168.1.10%3A8765&remote=https%3A%2F%2Fxb.example.com&token=xb_abc'
+    const p1 = parsePairingPayload(`Scan result: ${uri}`)
+    assert.deepEqual(p1, {
+      name: 'NAS',
+      baseUrl: 'http://192.168.1.10:8765',
+      remoteUrl: 'https://xb.example.com',
+      apiToken: 'xb_abc',
+    })
+
+    const p2 = parsePairingPayload('xboard://connect?url=192.168.1.20:8765&remote=http://192.168.1.20:8765')
+    assert.equal(p2?.baseUrl, 'http://192.168.1.20:8765')
+    assert.equal(p2?.remoteUrl, undefined)
+
+    const p3 = parsePairingPayload(
+      JSON.stringify({ url: 'https://my.nas.dev/', remote: 'https://alt.nas.dev', token: 'xb_json' }),
+    )
+    assert.equal(p3?.baseUrl, 'https://my.nas.dev')
+    assert.equal(p3?.remoteUrl, 'https://alt.nas.dev')
+    assert.equal(p3?.apiToken, 'xb_json')
+
+    assert.equal(parsePairingPayload(''), null)
+    assert.equal(parsePairingPayload('not valid'), null)
+    assert.equal(parsePairingPayload('{bad json}'), null)
+    assert.equal(parsePairingPayload('{}'), null)
+  })
+})
+
+describe('mobile/src/api', () => {
+  it('normalizes URLs, resolves endpoints, tests connections and calls REST endpoints', async () => {
+    assert.equal(normalizeBaseUrl('192.168.1.2:8765/'), 'http://192.168.1.2:8765')
+    assert.equal(normalizeBaseUrl('https://demo.dev///'), 'https://demo.dev')
+    assert.equal(normalizeBaseUrl(''), '')
+    assert.equal(extractHostLabel('https://demo.dev:8443/app'), 'demo.dev:8443')
+    assert.equal(
+      getPostDownloadUrl('http://nas:8765', '99', 'xb_tok'),
+      'http://nas:8765/public/posts/99/download?token=xb_tok',
+    )
+    assert.equal(
+      getPostDownloadUrl('http://nas:8765', '99'),
+      'http://nas:8765/public/posts/99/download',
+    )
+
+    assert.equal(
+      resolveMediaUrl('http://nas:8765', '/media/1/a.jpg', 'xb_tok'),
+      'http://nas:8765/media/1/a.jpg?token=xb_tok',
+    )
+    assert.equal(
+      resolveMediaUrl('http://nas:8765', 'https://r2.example/a.jpg', 'xb_tok'),
+      'https://r2.example/a.jpg',
+    )
+    assert.equal(resolveMediaUrl('http://nas:8765', null), null)
+
+    let probeCalls = 0
+    globalThis.fetch = async (url, init) => {
+      probeCalls += 1
+      const s = String(url)
+      if (s.startsWith('http://lan:8765/healthz')) {
+        throw new Error('LAN unreachable')
+      }
+      if (s.startsWith('https://remote.dev/healthz') || s.startsWith('http://ok.lan/healthz')) {
+        return new Response(JSON.stringify({ ok: true }), { status: 200 })
+      }
+      if (s.includes('/api/auth/me')) {
+        const auth = init?.headers?.Authorization || ''
+        if (auth === 'Bearer xb_secret') {
+          return new Response(JSON.stringify({ authenticated: true }), { status: 200 })
+        }
+        return new Response(JSON.stringify({ authenticated: false }), { status: 401 })
+      }
+      if (s.includes('/public/posts')) {
+        return new Response(
+          JSON.stringify({
+            items: [
+              {
+                id: '1',
+                url: 'https://x.com/u/status/1',
+                status: 'ready',
+                tags: [],
+                poster_url: '/media/1/poster.jpg',
+                media: [{ kind: 'image', url: '/media/1/a.jpg' }],
+              },
+            ],
+            total: 1,
+            limit: 24,
+            offset: 0,
+          }),
+          { status: 200 },
+        )
+      }
+      if (s.includes('/public/tags')) {
+        return new Response(JSON.stringify({ items: [{ id: 1, name: 'AI', count: 1 }] }), { status: 200 })
+      }
+      if (s.includes('/api/download')) {
+        return new Response(JSON.stringify({ queued: 1, job_ids: ['j1'], rejected: [] }), { status: 200 })
+      }
+      if (s.includes('/api/jobs?')) {
+        return new Response(
+          JSON.stringify({ items: [{ id: 'j1', url: 'https://x.com/u/status/1', status: 'done' }] }),
+          { status: 200 },
+        )
+      }
+      if (s.includes('/api/jobs/j1/retry')) {
+        return new Response(JSON.stringify({ job_id: 'j2' }), { status: 200 })
+      }
+      return new Response(JSON.stringify({ detail: 'bad' }), { status: 500 })
+    }
+
+    const server = {
+      id: 'srv1',
+      name: 'Home',
+      baseUrl: 'http://lan:8765',
+      remoteUrl: 'https://remote.dev',
+      apiToken: 'xb_secret',
+    }
+    const ep1 = await resolveServerEndpoint(server)
+    assert.deepEqual(ep1, { url: 'https://remote.dev', route: 'remote' })
+    const callsAfterFirst = probeCalls
+    const ep2 = await resolveServerEndpoint(server)
+    assert.deepEqual(ep2, ep1)
+    assert.equal(probeCalls, callsAfterFirst)
+
+    // testConnection & testDualConnection branches
+    assert.equal((await testConnection('')).ok, false)
+    assert.equal((await testConnection('https://remote.dev')).tokenStatus, 'none')
+    assert.equal((await testConnection('https://remote.dev', 'xb_secret')).tokenStatus, 'valid')
+    assert.equal((await testConnection('https://remote.dev', 'xb_wrong')).tokenStatus, 'invalid')
+    assert.equal((await testConnection('http://lan:8765')).ok, false)
+
+    const dualRemoteOnly = await testDualConnection('http://lan:8765', 'https://remote.dev', 'xb_secret')
+    assert.equal(dualRemoteOnly.ok, true)
+    assert.equal(dualRemoteOnly.tokenStatus, 'valid')
+
+    const dualBoth = await testDualConnection('http://ok.lan', 'https://remote.dev', 'xb_secret')
+    assert.equal(dualBoth.ok, true)
+
+    const page = await fetchPosts(
+      ep1.url,
+      { tag: 'AI', kind: null, q: '', author: null, sort: 'new' },
+      24,
+      0,
+      'xb_secret',
+    )
+    assert.equal(page.items[0].media[0].url, 'https://remote.dev/media/1/a.jpg?token=xb_secret')
+
+    const tags = await fetchTags(ep1.url, 'xb_secret')
+    assert.equal(tags[0].name, 'AI')
+
+    const dl = await submitDownload(ep1.url, 'xb_secret', ['https://x.com/u/status/1'], true)
+    assert.equal(dl.queued, 1)
+
+    const jobsList = await fetchJobs(ep1.url, 'xb_secret', 10)
+    assert.equal(jobsList[0].id, 'j1')
+
+    const retried = await retryJob(ep1.url, 'xb_secret', 'j1')
+    assert.equal(retried.job_id, 'j2')
+  })
+})

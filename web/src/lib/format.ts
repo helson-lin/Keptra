@@ -2,17 +2,24 @@
 
 import type { CSSProperties } from 'react'
 
+import { getStoredLocale, tFor, type Locale } from './i18n'
 import type { SortKey } from './types'
 
 export const DEFAULT_SORT: SortKey = 'added'
 
-export const SORT_OPTIONS: { value: SortKey; label: string }[] = [
-  { value: 'added', label: '最近入库' },
-  { value: 'new', label: '发布时间 ↓' },
-  { value: 'old', label: '发布时间 ↑' },
-  { value: 'size', label: '体积 ↓' },
-  { value: 'duration', label: '时长 ↓' },
-]
+export function getSortOptions(
+  locale: Locale = getStoredLocale(),
+): { value: SortKey; label: string }[] {
+  return [
+    { value: 'added', label: tFor(locale, 'sort.added') },
+    { value: 'new', label: tFor(locale, 'sort.new') },
+    { value: 'old', label: tFor(locale, 'sort.old') },
+    { value: 'size', label: tFor(locale, 'sort.size') },
+    { value: 'duration', label: tFor(locale, 'sort.duration') },
+  ]
+}
+
+export const SORT_OPTIONS: { value: SortKey; label: string }[] = getSortOptions('en')
 
 export function isVideoMedia(
   item?: { kind?: string | null; mime?: string | null } | null,
@@ -48,23 +55,26 @@ export function shortJobUrl(url: string): string {
   }
 }
 
-export function humanizeError(raw?: string | null): {
+export function humanizeError(
+  raw?: string | null,
+  locale: Locale = getStoredLocale(),
+): {
   summary: string
   detail: string
 } {
   const detail = (raw ?? '').trim()
-  if (!detail) return { summary: '下载失败，请重试', detail: '' }
+  if (!detail) return { summary: tFor(locale, 'error.downloadFailed'), detail: '' }
   if (/unsupported url/i.test(detail)) {
-    return { summary: '暂不支持该链接来源', detail }
+    return { summary: tFor(locale, 'error.unsupportedUrl'), detail }
   }
   if (/private|protected|login|cookie|nsfw|age[- ]restricted/i.test(detail)) {
-    return { summary: '内容受限，可能需要配置 X 登录 Cookie', detail }
+    return { summary: tFor(locale, 'error.restricted'), detail }
   }
   if (/timeout|timed out|connection|network|urlopen|ssl/i.test(detail)) {
-    return { summary: '网络超时或连接失败，请重试', detail }
+    return { summary: tFor(locale, 'error.networkTimeout'), detail }
   }
   if (/404|deleted|not found|suspended|no status found/i.test(detail)) {
-    return { summary: '推文已删除或不可访问', detail }
+    return { summary: tFor(locale, 'error.deletedOrUnavailable'), detail }
   }
   const firstLine = detail.split(/\r?\n/)[0].trim()
   const summary =
@@ -143,19 +153,22 @@ export function formatDateTime(iso?: string | null): string {
   return `${formatDate(iso)} ${hh}:${mm}`
 }
 
-/** Relative time in Chinese, used for "最近入库" style labels. */
-export function timeAgo(iso?: string | null): string {
+/** Relative time localized for the active locale. */
+export function timeAgo(
+  iso?: string | null,
+  locale: Locale = getStoredLocale(),
+): string {
   if (!iso) return ''
   const t = new Date(iso).getTime()
   if (Number.isNaN(t)) return ''
   const diff = Date.now() - t
   const min = Math.floor(diff / 60000)
-  if (min < 1) return '刚刚'
-  if (min < 60) return `${min} 分钟前`
+  if (min < 1) return tFor(locale, 'time.justNow')
+  if (min < 60) return tFor(locale, 'time.minutesAgo', { n: min })
   const h = Math.floor(min / 60)
-  if (h < 24) return `${h} 小时前`
+  if (h < 24) return tFor(locale, 'time.hoursAgo', { n: h })
   const d = Math.floor(h / 24)
-  if (d < 30) return `${d} 天前`
+  if (d < 30) return tFor(locale, 'time.daysAgo', { n: d })
   return formatDate(iso)
 }
 

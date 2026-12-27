@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import Svg, { G, Path } from 'react-native-svg';
 
 export type DuotoneIconName =
@@ -88,7 +89,7 @@ const DUOTONE_ICONS: Record<DuotoneIconName, DuoSpec> = {
  * Official Kubai Duotone (kubai-icons-react/duotone) native SVG renderer on 16x16 grid.
  * Primary layers draw in `color`; `tone: 'b'` layers draw in soft 40% tint (or custom `secondaryColor`).
  */
-export function DuotoneIcon({
+export const DuotoneIcon = memo(function DuotoneIcon({
   name,
   size = 22,
   color,
@@ -126,4 +127,4 @@ export function DuotoneIcon({
       )}
     </Svg>
   );
-}
+});

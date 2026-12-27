@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import { Alert, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import * as Updates from 'expo-updates';
 
 import { testDualConnection } from '../api';
 import {
@@ -9,6 +10,7 @@ import {
   SPACE,
   TYPE,
 } from '../design/tokens';
+import { getLocaleOption, useI18n } from '../i18n';
 import type { Palette } from '../theme';
 import type {
   ActiveRouteKind,
@@ -17,7 +19,7 @@ import type {
   ServerProfile,
   ThemeMode,
 } from '../types';
-import { BrandMark } from './BrandMark';
+import { LanguagePickerSheet } from './LanguagePickerSheet';
 import { ServerForm } from './ServerForm';
 import {
   BottomGlassScrim,
@@ -31,13 +33,7 @@ import {
   ToggleSwitch,
 } from './ui';
 
-const THEME_OPTIONS: { value: ThemeMode; label: string }[] = [
-  { value: 'system', label: '跟随系统' },
-  { value: 'light', label: '浅色' },
-  { value: 'dark', label: '深色' },
-];
-
-export function ProfileTab({
+export const ProfileTab = memo(function ProfileTab({
   palette,
   topInset,
   config,
@@ -81,10 +77,69 @@ export function ProfileTab({
   onChangeVideoMutedDefault: (muted: boolean) => void;
   bottomClearance?: number;
 }) {
+  const { locale, t } = useI18n();
   const [adding, setAdding] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [langPickerOpen, setLangPickerOpen] = useState(false);
   const [testing, setTesting] = useState(false);
   const [testResult, setTestResult] = useState<ConnectionTestResult | null>(null);
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [updateNotice, setUpdateNotice] = useState<string | null>(null);
+  const [updateReady, setUpdateReady] = useState(false);
+
+  const themeOptions = useMemo<{ value: ThemeMode; label: string }[]>(
+    () => [
+      { value: 'system', label: t('theme.system') },
+      { value: 'light', label: t('theme.light') },
+      { value: 'dark', label: t('theme.dark') },
+    ],
+    [t],
+  );
+
+  const handleCheckUpdate = useCallback(async () => {
+    if (Platform.OS === 'web' || !Updates.isEnabled) {
+      setUpdateNotice(t('profile.otaStandaloneOnly'));
+      return;
+    }
+    if (updateReady) {
+      try {
+        await Updates.reloadAsync();
+      } catch {
+        setUpdateNotice(t('profile.otaReloadFailed'));
+      }
+      return;
+    }
+    setCheckingUpdate(true);
+    setUpdateNotice(null);
+    try {
+      const res = await Updates.checkForUpdateAsync();
+      if (!res.isAvailable) {
+        setUpdateNotice(t('profile.otaUpToDate'));
+        return;
+      }
+      setUpdateNotice(t('profile.otaDownloading'));
+      await Updates.fetchUpdateAsync();
+      setUpdateReady(true);
+      setUpdateNotice(t('profile.otaReadyDesc'));
+      Alert.alert(t('profile.otaReadyTitle'), t('profile.otaReadyMessage'), [
+        { text: t('profile.otaLater'), style: 'cancel' },
+        {
+          text: t('profile.otaRestartNow'),
+          onPress: () => {
+            void Updates.reloadAsync().catch(() => {});
+          },
+        },
+      ]);
+    } catch (err) {
+      setUpdateNotice(
+        err instanceof Error
+          ? t('profile.otaCheckFailedDetail', { msg: err.message })
+          : t('profile.otaCheckFailed'),
+      );
+    } finally {
+      setCheckingUpdate(false);
+    }
+  }, [updateReady, t]);
 
   useEffect(() => {
     if (initialEditServerId) {
@@ -125,19 +180,19 @@ export function ProfileTab({
     if (Platform.OS === 'web') {
       if (
         typeof window === 'undefined' ||
-        window.confirm(`确定删除服务器「${srv.name}」吗？本地保存的地址与 Token 将被移除。`)
+        window.confirm(t('profile.deleteConfirmWeb', { name: srv.name }))
       ) {
         onDeleteServer(srv.id);
       }
       return;
     }
     Alert.alert(
-      '删除服务器',
-      `将移除本地保存的「${srv.name}」地址与 API Token，确认删除？`,
+      t('profile.deleteTitle'),
+      t('profile.deleteMessage', { name: srv.name }),
       [
-        { text: '取消', style: 'cancel' },
+        { text: t('common.cancel'), style: 'cancel' },
         {
-          text: '删除',
+          text: t('common.delete'),
           style: 'destructive',
           onPress: () => onDeleteServer(srv.id),
         },
@@ -167,12 +222,15 @@ export function ProfileTab({
             >
               <Icon name="chevron-left" size={20} color={palette.text} />
               <Text style={[TYPE.headline, { color: palette.text }]}>
-                {adding ? '添加服务器' : '编辑服务器'}
+                {adding ? t('profile.addServer') : t('profile.editServer')}
               </Text>
             </ScalePressable>
           ) : (
             <Text style={[TYPE.caption, { color: palette.subtle }]}>
-              <Text style={MONO_FONT}>{config.servers.length}</Text> 台服务器
+              <Text style={MONO_FONT}>{config.servers.length}</Text>
+              {config.servers.length === 1
+                ? t('profile.serverCountOne')
+                : t('profile.serverCountMany')}
             </Text>
           )}
 
@@ -182,7 +240,7 @@ export function ProfileTab({
                 icon="plus-circle"
                 iconSize={22}
                 palette={palette}
-                accessibilityLabel="添加服务器"
+                accessibilityLabel={t('profile.addServer')}
                 onPress={() => setAdding(true)}
               />
             </View>
@@ -201,7 +259,7 @@ export function ProfileTab({
           <View style={styles.formWrap}>
             <ServerForm
               palette={palette}
-              submitLabel="添加并切换"
+              submitLabel={t('profile.addAndSwitch')}
               onSubmit={(data) => {
                 onAddServer(data);
                 setAdding(false);
@@ -214,7 +272,7 @@ export function ProfileTab({
             <ServerForm
               palette={palette}
               initial={editingServer}
-              submitLabel="保存修改"
+              submitLabel={t('profile.saveChanges')}
               onSubmit={(data) => {
                 onUpdateServer(editingServer.id, data);
                 setEditingId(null);
@@ -245,7 +303,7 @@ export function ProfileTab({
                       numberOfLines={1}
                       style={[TYPE.micro, MONO_FONT, { color: palette.subtle }]}
                     >
-                      穿透 · {activeServer.remoteUrl}
+                      {t('profile.tunnelLine', { url: activeServer.remoteUrl })}
                     </Text>
                   ) : null}
                   <View style={styles.statusRow}>
@@ -280,7 +338,9 @@ export function ProfileTab({
                           },
                         ]}
                       >
-                        {activeServer.apiToken ? 'Token 已连接' : '只读模式'}
+                        {activeServer.apiToken
+                          ? t('profile.tokenConnected')
+                          : t('profile.readOnlyMode')}
                       </Text>
                     </View>
                     {activeServer.remoteUrl ? (
@@ -302,14 +362,14 @@ export function ProfileTab({
                             },
                           ]}
                         >
-                          {activeRoute === 'remote' ? '当前走穿透' : '当前走局域网'}
+                          {activeRoute === 'remote'
+                            ? t('profile.routeRemote')
+                            : t('profile.routeLan')}
                         </Text>
                       </View>
                     ) : null}
                   </View>
                 </View>
-
-                <BrandMark size={56} palette={palette} circle variant="subtle" />
               </View>
 
               {testResult ? (
@@ -357,8 +417,8 @@ export function ProfileTab({
               {/* Twin Equal-Width Secondary Pill Buttons */}
               <View style={styles.twinButtons}>
                 <Button
-                  label="测试连接"
-                  accessibilityLabel="测试连接"
+                  label={t('profile.testConnection')}
+                  accessibilityLabel={t('profile.testConnection')}
                   palette={palette}
                   variant="secondary"
                   size="md"
@@ -367,8 +427,8 @@ export function ProfileTab({
                   onPress={() => void handleQuickTest()}
                 />
                 <Button
-                  label="编辑服务器"
-                  accessibilityLabel="编辑服务器"
+                  label={t('profile.editServer')}
+                  accessibilityLabel={t('profile.editServer')}
                   palette={palette}
                   variant="secondary"
                   size="md"
@@ -383,7 +443,10 @@ export function ProfileTab({
               {/* Group 1: Saved Servers (omit redundant heading when only 1 server exists — P2-4) */}
               <View style={styles.groupSection}>
                 {config.servers.length > 1 ? (
-                  <SectionHeader title="已保存服务器" palette={palette} />
+                  <SectionHeader
+                    title={t('profile.savedServers')}
+                    palette={palette}
+                  />
                 ) : null}
                 <View
                   style={[
@@ -436,7 +499,10 @@ export function ProfileTab({
                                   size={32}
                                   color={palette.muted}
                                   palette={palette}
-                                  accessibilityLabel={`编辑 ${srv.name}`}
+                                  accessibilityLabel={t(
+                                    'profile.editServerA11y',
+                                    { name: srv.name },
+                                  )}
                                   onPress={() => setEditingId(srv.id)}
                                 />
                                 <IconButton
@@ -445,7 +511,10 @@ export function ProfileTab({
                                   size={32}
                                   color={palette.muted}
                                   palette={palette}
-                                  accessibilityLabel={`删除 ${srv.name}`}
+                                  accessibilityLabel={t(
+                                    'profile.deleteServerA11y',
+                                    { name: srv.name },
+                                  )}
                                   onPress={() => confirmDeleteServer(srv)}
                                 />
                               </View>
@@ -464,7 +533,7 @@ export function ProfileTab({
                     haptic="selection"
                     onPress={() => setAdding(true)}
                     accessibilityRole="button"
-                    accessibilityLabel="添加另一台服务器"
+                    accessibilityLabel={t('profile.addAnotherServer')}
                     contentStyle={styles.addServerRow}
                   >
                     <Icon
@@ -479,7 +548,7 @@ export function ProfileTab({
                         { color: palette.text },
                       ]}
                     >
-                      添加另一台服务器
+                      {t('profile.addAnotherServer')}
                     </Text>
                     <Icon
                       name="chevron-right"
@@ -492,39 +561,98 @@ export function ProfileTab({
 
               {/* Group 2: Appearance */}
               <View style={styles.groupSection}>
-                <SectionHeader title="外观主题" palette={palette} />
+                <SectionHeader
+                  title={t('profile.appearance')}
+                  palette={palette}
+                />
                 <SegmentedControl
-                  options={THEME_OPTIONS}
+                  options={themeOptions}
                   value={config.themeMode}
                   onChange={onChangeTheme}
                   palette={palette}
                   size="md"
-                  accessibilityLabelPrefix="主题"
+                  accessibilityLabelPrefix={t('profile.themePrefix')}
                 />
               </View>
 
-              {/* Group 3: Playback */}
+              {/* Group 3: Preferences (Language Picker, Playback & OTA Updates) */}
               <View
                 style={[
                   styles.groupCard,
-                  styles.toggleRow,
                   { backgroundColor: palette.groupSurface },
                 ]}
               >
-                <View style={styles.toggleInfo}>
+                <ScalePressable
+                  pressScale={0.985}
+                  haptic="selection"
+                  onPress={() => setLangPickerOpen(true)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${t('profile.language')}: ${getLocaleOption(locale).label}`}
+                  contentStyle={styles.pickerRow}
+                >
                   <Text style={[TYPE.callout, { color: palette.text }]}>
-                    刷视频默认静音
+                    {t('profile.language')}
                   </Text>
-                  <Text style={[TYPE.caption, { color: palette.subtle }]}>
-                    点击视频右下角可随时开启声音
-                  </Text>
+                  <View style={styles.pickerValueWrap}>
+                    <Text style={[TYPE.subhead, { color: palette.muted }]}>
+                      {getLocaleOption(locale).label}
+                    </Text>
+                    <Icon
+                      name="chevron-right"
+                      size={16}
+                      color={palette.subtle}
+                    />
+                  </View>
+                </ScalePressable>
+
+                <Divider palette={palette} variant="subtle" inset="content" />
+
+                <View style={styles.toggleRow}>
+                  <View style={styles.toggleInfo}>
+                    <Text style={[TYPE.callout, { color: palette.text }]}>
+                      {t('profile.muteByDefault')}
+                    </Text>
+                    <Text style={[TYPE.caption, { color: palette.subtle }]}>
+                      {t('profile.muteByDefaultDesc')}
+                    </Text>
+                  </View>
+                  <ToggleSwitch
+                    value={config.videoMutedDefault}
+                    onValueChange={onChangeVideoMutedDefault}
+                    palette={palette}
+                    accessibilityLabel={t('profile.muteByDefault')}
+                  />
                 </View>
-                <ToggleSwitch
-                  value={config.videoMutedDefault}
-                  onValueChange={onChangeVideoMutedDefault}
-                  palette={palette}
-                  accessibilityLabel="刷视频默认静音"
-                />
+
+                <Divider palette={palette} variant="subtle" inset="content" />
+
+                <View style={styles.toggleRow}>
+                  <View style={styles.toggleInfo}>
+                    <Text style={[TYPE.callout, { color: palette.text }]}>
+                      {t('profile.otaTitle')}
+                    </Text>
+                    <Text style={[TYPE.caption, { color: palette.subtle }]}>
+                      {updateNotice ??
+                        (Updates.isEnabled
+                          ? t('profile.otaChannelDesc', {
+                              channel: Updates.channel || 'preview',
+                            })
+                          : t('profile.otaFallbackDesc'))}
+                    </Text>
+                  </View>
+                  <Button
+                    label={
+                      updateReady
+                        ? t('profile.otaRestartNow')
+                        : t('profile.checkUpdate')
+                    }
+                    palette={palette}
+                    variant={updateReady ? 'primary' : 'secondary'}
+                    size="sm"
+                    loading={checkingUpdate}
+                    onPress={() => void handleCheckUpdate()}
+                  />
+                </View>
               </View>
             </View>
 
@@ -536,16 +664,24 @@ export function ProfileTab({
                 { color: palette.subtle },
               ]}
             >
-              XBoard Mobile v1.0.0
+              {Updates.updateId
+                ? `Keptra v1.0.0 · ${Updates.updateId.slice(0, 7)}`
+                : 'Keptra v1.0.0'}
             </Text>
           </>
         )}
       </ScrollView>
 
       <BottomGlassScrim palette={palette} height={bottomClearance + 14} />
+
+      <LanguagePickerSheet
+        visible={langPickerOpen}
+        palette={palette}
+        onClose={() => setLangPickerOpen(false)}
+      />
     </View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   root: {
@@ -676,6 +812,19 @@ const styles = StyleSheet.create({
   addServerText: {
     flex: 1,
     fontWeight: '500',
+  },
+  pickerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: SPACE.md,
+    paddingHorizontal: SPACE.lg,
+    paddingVertical: 15,
+  },
+  pickerValueWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
   },
   toggleRow: {
     flexDirection: 'row',

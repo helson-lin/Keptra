@@ -1,48 +1,65 @@
-XBoard Saver 安装与使用
-======================
+Keptra Saver Setup & Usage
+==========================
 
-这个扩展做的事：在你浏览 X / Twitter 时，给每条推文的操作栏（回复 / 转发 /
-点赞 / 分享 那一行）末尾加一个「归档」图标，点一下就把这条推文推进 XBoard 的
-下载队列，不需要复制链接、也不用打开弹窗。
+Keptra Saver adds a Liquid K button to the action bar (reply / repost / like /
+bookmark / share row) of every post on X / Twitter. Click it once to queue the
+post in your Keptra download queue without copying links or opening the popup.
 
-安装
-----
+Language & Theme
+----------------
 
-1. 在 XBoard 管理台「设置 → 浏览器插件」下载 ZIP 并解压（或直接用仓库里的
-   extension/ 目录）。
-2. Chrome 打开 chrome://extensions；Edge 打开 edge://extensions。
-3. 开启「开发者模式」，点「加载已解压的扩展程序」，选中解压出的
-   xboard-extension 文件夹。
-4. 点工具栏里的扩展图标，填写 XBoard 地址和 API Token（在管理台
-   「设置 → 浏览器插件」里复制），点「保存」或先「测试连接」。
-5. 刷新 X 页面。
+- The popup automatically follows your system Light or Dark theme.
+- Language initializes from your browser locale and can be switched anytime
+  via the "EN | 中" toggle in the popup header — open X tabs and the
+  right-click context menu update immediately.
 
-使用
-----
+Installation
+------------
 
-- 时间线、搜索结果、推文详情页，每条推文右下角都会多一个归档图标。
-- 点图标：转圈（提交中）→ 变绿（已入队）；失败会变红并在右下角弹出原因。
-- 右键菜单「保存到 XBoard」仍然可用，适合在链接上直接右键。
+1. Download and extract the ZIP from Keptra Settings -> Browser Extension (or
+   use the repository's `extension/` directory directly).
+2. Open `chrome://extensions` in Chrome or `edge://extensions` in Edge.
+3. Enable "Developer mode", click "Load unpacked", and select the extracted
+   extension folder.
+4. Click the Keptra Saver icon in the toolbar, enter your Keptra URL and API
+   Token (copied from Settings -> Browser Extension), then click "Save" or
+   "Test Connection".
+5. Refresh any already-open X tabs once after first installation. Subsequent
+   URL or Token updates apply immediately without refreshing X.
 
-图标状态
---------
+Usage
+-----
 
-- 灰色：可保存
-- 蓝色转圈：正在提交
-- 绿色：已加入下载队列（2 秒后恢复）
-- 红色：失败，悬停看原因（未配置 / Token 无效 / 链接无法解析）
+- Click the Liquid K icon at the end of any post's action bar across timelines,
+  search results, and post detail pages.
+- While viewing an X post page, you can also open the popup and click the
+  contextual "Save post" bar directly.
+- Right-click any post page or post link and choose "Save to Keptra".
 
-常见问题
---------
+Icon States
+-----------
 
-- 图标没出现：确认扩展已启用，并且刷新了页面（X 是单页应用，装好扩展后
-  必须刷新一次）。
-- 提示「请先在插件弹窗中配置服务器地址和 API Token」：打开扩展弹窗填好再保存。
-- 提示 Token 无效：管理台设置页可轮换 Token，插件里同步更新。
-- 自建服务器用自签 HTTPS 时，先在浏览器里打开一次该地址并信任证书。
+- Neutral Liquid K: ready to save (adapts to X Default / Dim / Lights Out)
+- Ring spinner: submitting to Keptra
+- Green check: added to download queue (persists across scrolling in the
+  current session; click again to re-queue)
+- Red alert: failed; click the icon or the Toast action button to retry or
+  update settings
 
-安全提示
---------
+Troubleshooting
+---------------
 
-- API Token 等同于写入凭据，请勿分享给不可信的人。
-- Token 泄露时可在 XBoard 设置页重新生成，旧 Token 立即失效。
+- Icon not visible: confirm the extension is enabled and refresh open X tabs
+  once after installing or reloading the extension.
+- Invalid token error: if you rotated the token in Keptra Settings, click
+  "Update" on the Toast or open the popup to update it.
+- Self-signed HTTPS certificate: open your Keptra URL directly in the browser
+  once (using the open-dashboard icon in the URL input) and trust the
+  certificate.
+
+Security Notes
+--------------
+
+- Your API Token grants write access; do not share it with untrusted parties.
+- If a token is exposed, rotate it in Keptra Settings to invalidate the old one
+  immediately.

@@ -26,15 +26,16 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
-import { SORT_OPTIONS } from '@/lib/format'
+import { getSortOptions } from '@/lib/format'
+import { useI18n, type TranslationKey } from '@/lib/i18n'
 import type { Filters, MediaKind, SortKey, Tag } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
-const KINDS: { value: MediaKind | 'all'; label: string }[] = [
-  { value: 'all', label: '全部类型' },
-  { value: 'video', label: '仅视频' },
-  { value: 'image', label: '仅图片' },
-  { value: 'text', label: '仅纯文字' },
+const KINDS: { value: MediaKind | 'all'; labelKey: TranslationKey }[] = [
+  { value: 'all', labelKey: 'kind.allTypes' },
+  { value: 'video', labelKey: 'kind.videoOnly' },
+  { value: 'image', labelKey: 'kind.imageOnly' },
+  { value: 'text', labelKey: 'kind.textOnly' },
 ]
 
 export function TagFilterBar({
@@ -70,6 +71,8 @@ export function TagFilterBar({
   busy: boolean
   loading: boolean
 }) {
+  const { locale, t, formatTagName } = useI18n()
+  const sortOptions = getSortOptions(locale)
   const dirty =
     filters.tag !== null || filters.kind !== null || filters.q.trim() !== ''
   const activeFilterCount =
@@ -86,15 +89,15 @@ export function TagFilterBar({
             type="text"
             value={filters.q}
             onChange={(e) => onQ(e.target.value)}
-            placeholder="搜索推文、作者或标签…"
-            aria-label="搜索推文、作者或标签"
+            placeholder={t('nav.searchPlaceholder')}
+            aria-label={t('nav.searchAriaPlain')}
             className="h-9 w-full rounded-full border border-transparent bg-secondary pl-9 pr-8 text-[13px] text-foreground outline-none placeholder:text-muted-foreground focus:border-foreground/50 focus:bg-card focus:ring-[3px] focus:ring-ring/12 dark:focus:ring-ring/20"
           />
           {filters.q ? (
             <button
               type="button"
               onClick={() => onQ('')}
-              aria-label="清空搜索"
+              aria-label={t('nav.clearSearch')}
               className="absolute right-2 top-1/2 flex size-6 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground hover:text-foreground"
             >
               <X className="size-3.5" />
@@ -104,12 +107,12 @@ export function TagFilterBar({
         <Select value={sort} onValueChange={(v) => onSort(v as SortKey)}>
           <SelectTrigger
             className="h-9 w-auto min-w-[116px] shrink-0 rounded-full border-border bg-card text-xs"
-            aria-label="排序"
+            aria-label={t('sort.label')}
           >
             <SelectValue />
           </SelectTrigger>
           <SelectContent className="agndex-dashboard">
-            {SORT_OPTIONS.map((s) => (
+            {sortOptions.map((s) => (
               <SelectItem key={s.value} value={s.value}>
                 {s.label}
               </SelectItem>
@@ -133,7 +136,7 @@ export function TagFilterBar({
               )}
             >
               <SlidersHorizontal className="size-3.5" />
-              <span>筛选</span>
+              <span>{t('filter.button')}</span>
               {activeFilterCount > 0 ? (
                 <span className="ml-0.5 rounded-full bg-background/20 px-1.5 py-0.2 font-mono text-[10px] font-semibold text-current">
                   {activeFilterCount}
@@ -143,7 +146,7 @@ export function TagFilterBar({
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start" className="agndex-dashboard w-48">
             <DropdownMenuLabel className="text-xs text-muted-foreground">
-              媒体类型
+              {t('filter.mediaType')}
             </DropdownMenuLabel>
             <DropdownMenuRadioGroup
               value={filters.kind ?? 'all'}
@@ -151,7 +154,7 @@ export function TagFilterBar({
             >
               {KINDS.map((k) => (
                 <DropdownMenuRadioItem key={k.value} value={k.value}>
-                  {k.label}
+                  {t(k.labelKey)}
                 </DropdownMenuRadioItem>
               ))}
             </DropdownMenuRadioGroup>
@@ -159,17 +162,17 @@ export function TagFilterBar({
             <div className="lg:hidden">
               <DropdownMenuSeparator />
               <DropdownMenuLabel className="text-xs text-muted-foreground">
-                视图模式
+                {t('filter.viewMode')}
               </DropdownMenuLabel>
               <DropdownMenuRadioGroup
                 value={view}
                 onValueChange={(v) => onView(v as 'grid' | 'list')}
               >
                 <DropdownMenuRadioItem value="grid">
-                  画廊网格
+                  {t('filter.gridView')}
                 </DropdownMenuRadioItem>
                 <DropdownMenuRadioItem value="list">
-                  横向列表
+                  {t('filter.listView')}
                 </DropdownMenuRadioItem>
               </DropdownMenuRadioGroup>
             </div>
@@ -177,12 +180,12 @@ export function TagFilterBar({
             <DropdownMenuSeparator />
             <DropdownMenuItem onClick={onRetagAll} disabled={busy}>
               <Sparkles className="size-4" />
-              <span>全部重新归类</span>
+              <span>{t('filter.retagAll')}</span>
             </DropdownMenuItem>
             {dirty ? (
               <DropdownMenuItem onClick={onReset}>
                 <RotateCcw className="size-4" />
-                <span>重置所有筛选</span>
+                <span>{t('filter.resetAll')}</span>
               </DropdownMenuItem>
             ) : null}
           </DropdownMenuContent>
@@ -193,7 +196,7 @@ export function TagFilterBar({
         {/* Horizontal Scrollable Category / Tag Pills with right-edge scroll cue */}
         <div
           className="no-scrollbar scroll-fade-x flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto pr-7"
-          aria-label="标签筛选"
+          aria-label={t('filter.tagFilterAria')}
         >
           <button
             type="button"
@@ -207,7 +210,7 @@ export function TagFilterBar({
                 : 'text-muted-foreground hover:bg-secondary hover:text-foreground',
             )}
           >
-            全部
+            {t('common.all')}
           </button>
 
           {loading && tags.length === 0 ? (
@@ -219,15 +222,15 @@ export function TagFilterBar({
           ) : null}
 
           {tags
-            .filter((t) => (tagCounts[t.name] ?? t.count) > 0 || filters.tag === t.name)
-            .map((t) => {
-              const active = filters.tag === t.name
-              const count = tagCounts[t.name] ?? t.count
+            .filter((tagItem) => (tagCounts[tagItem.name] ?? tagItem.count) > 0 || filters.tag === tagItem.name)
+            .map((tagItem) => {
+              const active = filters.tag === tagItem.name
+              const count = tagCounts[tagItem.name] ?? tagItem.count
               return (
                 <button
-                  key={t.name}
+                  key={tagItem.name}
                   type="button"
-                  onClick={() => onToggleTag(t.name)}
+                  onClick={() => onToggleTag(tagItem.name)}
                   className={cn(
                     'inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3 text-[13px] transition-colors',
                     active
@@ -240,10 +243,10 @@ export function TagFilterBar({
                     style={{
                       backgroundColor: active
                         ? 'currentColor'
-                        : (t.color ?? 'var(--brand)'),
+                        : (tagItem.color ?? 'var(--brand)'),
                     }}
                   />
-                  <span>{t.name}</span>
+                  <span>{formatTagName(tagItem.name)}</span>
                   <span
                     className={cn(
                       'font-mono text-[11px] tabular-nums',
@@ -267,7 +270,7 @@ export function TagFilterBar({
                   : 'bg-secondary/65 text-subtle hover:bg-secondary hover:text-foreground',
               )}
             >
-              <span>未归类</span>
+              <span>{t('common.untagged')}</span>
               <span
                 className={cn(
                   'font-mono text-[11px] tabular-nums',
@@ -291,19 +294,19 @@ export function TagFilterBar({
               className="inline-flex h-8.5 items-center gap-1 rounded-full px-2.5 text-xs text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
             >
               <RotateCcw className="size-3" />
-              <span>重置</span>
+              <span>{t('common.reset')}</span>
             </button>
           ) : null}
 
           <Select value={sort} onValueChange={(v) => onSort(v as SortKey)}>
             <SelectTrigger
               className="h-9 w-auto min-w-[118px] rounded-full border-border bg-card text-xs"
-              aria-label="排序"
+              aria-label={t('sort.label')}
             >
               <SelectValue />
             </SelectTrigger>
             <SelectContent className="agndex-dashboard">
-              {SORT_OPTIONS.map((s) => (
+              {sortOptions.map((s) => (
                 <SelectItem key={s.value} value={s.value}>
                   {s.label}
                 </SelectItem>
@@ -315,8 +318,8 @@ export function TagFilterBar({
             <button
               type="button"
               onClick={() => onView('grid')}
-              aria-label="画廊网格视图"
-              title="画廊网格视图"
+              aria-label={t('filter.gridViewTitle')}
+              title={t('filter.gridViewTitle')}
               className={cn(
                 'flex size-7.5 items-center justify-center rounded-full transition-colors',
                 view === 'grid'
@@ -329,8 +332,8 @@ export function TagFilterBar({
             <button
               type="button"
               onClick={() => onView('list')}
-              aria-label="横向列表视图"
-              title="横向列表视图"
+              aria-label={t('filter.listViewTitle')}
+              title={t('filter.listViewTitle')}
               className={cn(
                 'flex size-7.5 items-center justify-center rounded-full transition-colors',
                 view === 'list'

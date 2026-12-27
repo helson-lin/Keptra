@@ -176,7 +176,7 @@ class StorageTests(unittest.TestCase):
         post = {"poster_path": image, "author_avatar": avatar}
         def referenced(sql, params):
             return {"exists": 1} if params[1] == avatar else None
-        with patch.object(db, "get_post", return_value=post), patch.object(db, "get_media", return_value=[{"path": image}]), patch.object(db, "query_one", side_effect=referenced), patch.object(db, "execute"), patch.object(self.app.shutil, "rmtree"):
+        with patch.object(db, "get_conn", return_value=self.conn), patch.object(db, "get_post", return_value=post), patch.object(db, "get_media", return_value=[{"path": image}]), patch.object(db, "query_one", side_effect=referenced), patch.object(self.app.shutil, "rmtree"):
             self.app.delete_post("1")
         self.assertNotIn(storage.object_key(image), self.r2.objects)
         self.assertIn(storage.object_key(avatar), self.r2.objects)

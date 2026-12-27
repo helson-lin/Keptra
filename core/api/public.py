@@ -1,0 +1,61 @@
+"""Public read-only gallery endpoints backed by short TTL caching."""
+from __future__ import annotations
+
+from fastapi import APIRouter, HTTPException, Query
+
+from core import db
+from core.api.deps import PUBLIC_CACHE
+from core.services import posts as posts_service
+
+router = APIRouter(tags=["public"])
+
+
+@router.get("/public/posts")
+def public_list_posts(
+    tag: str | None = None,
+    q: str | None = None,
+    kind: str | None = None,
+    author: str | None = None,
+    sort: str = Query("new", pattern="^(new|old|added|size|duration)$"),
+    limit: int = Query(60, ge=1, le=300),
+    offset: int = Query(0, ge=0),
+):
+    key = f"list:{tag}:{q}:{kind}:{author}:{sort}:{limit}:{offset}"
+    cached = PUBLIC_CACHE.get(key)
+    if cached is not None:
+        return cached
+    result = posts_service.query_posts(
+        tag, q, kind, author, sort, limit, offset, only_ready=True
+    )
+    PUBLIC_CACHE.set(key, result, 15.0)
+    return result
+
+
+@router.get("/public/posts/{post_id}")
+def public_get_post(post_id: str):
+    key = f"post:{post_id}"
+    cached = PUBLIC_CACHE.get(key)
+    if cached is not None:
+        return cached
+    row = db.get_post(post_id)
+    if not row or row["status"] != "ready":
+        raise HTTPException(404, "推文不存在")
+    payload = posts_service.post_payload(row)
+    payload.pop("note", None)
+    PUBLIC_CACHE.set(key, payload, 60.0)
+    return payload
+
+
+@router.get("/public/posts/{post_id}/download")
+def public_download_post(post_id: str):
+    return posts_service.download_post(post_id, require_ready=True)
+
+
+@router.get("/public/tags")
+def public_tags():
+    cached = PUBLIC_CACHE.get("tags")
+    if cached is not None:
+        return cached
+    result = {"items": posts_service.list_tags_with_rules()}
+    PUBLIC_CACHE.set("tags", result, 60.0)
+    return result

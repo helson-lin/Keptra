@@ -1,15 +1,18 @@
 """SQLite persistence layer for XBoard."""
 from __future__ import annotations
 
+from contextlib import contextmanager
 import sqlite3
 import threading
 from datetime import datetime, timezone
-from typing import Any, Iterable
+from typing import Any, Iterable, Iterator
 
 from .config import DB_PATH
 
 _local = threading.local()
 _write_lock = threading.Lock()
+
+SCHEMA_VERSION = 2
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS posts (
@@ -82,6 +85,7 @@ CREATE TABLE IF NOT EXISTS jobs (
     progress    REAL DEFAULT 0,
     message     TEXT,
     error       TEXT,
+    auto_tag    INTEGER,
     created_at  TEXT,
     started_at  TEXT,
     finished_at TEXT
@@ -89,6 +93,61 @@ CREATE TABLE IF NOT EXISTS jobs (
 CREATE INDEX IF NOT EXISTS idx_jobs_status ON jobs(status);
 CREATE INDEX IF NOT EXISTS idx_jobs_created ON jobs(created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_jobs_post_status ON jobs(post_id, status);
+"""
+
+FTS_SCHEMA = """
+CREATE VIRTUAL TABLE IF NOT EXISTS posts_fts USING fts5(
+    id,
+    text,
+    author_handle,
+    author_name,
+    content='posts',
+    content_rowid='rowid',
+    tokenize='trigram'
+);
+
+CREATE TRIGGER IF NOT EXISTS posts_fts_ai AFTER INSERT ON posts BEGIN
+    INSERT INTO posts_fts(rowid, id, text, author_handle, author_name)
+    VALUES (
+        new.rowid,
+        COALESCE(new.id, ''),
+        COALESCE(new.text, ''),
+        COALESCE(new.author_handle, ''),
+        COALESCE(new.author_name, '')
+    );
+END;
+
+CREATE TRIGGER IF NOT EXISTS posts_fts_ad AFTER DELETE ON posts BEGIN
+    INSERT INTO posts_fts(posts_fts, rowid, id, text, author_handle, author_name)
+    VALUES (
+        'delete',
+        old.rowid,
+        COALESCE(old.id, ''),
+        COALESCE(old.text, ''),
+        COALESCE(old.author_handle, ''),
+        COALESCE(old.author_name, '')
+    );
+END;
+
+CREATE TRIGGER IF NOT EXISTS posts_fts_au AFTER UPDATE OF id, text, author_handle, author_name ON posts BEGIN
+    INSERT INTO posts_fts(posts_fts, rowid, id, text, author_handle, author_name)
+    VALUES (
+        'delete',
+        old.rowid,
+        COALESCE(old.id, ''),
+        COALESCE(old.text, ''),
+        COALESCE(old.author_handle, ''),
+        COALESCE(old.author_name, '')
+    );
+    INSERT INTO posts_fts(rowid, id, text, author_handle, author_name)
+    VALUES (
+        new.rowid,
+        COALESCE(new.id, ''),
+        COALESCE(new.text, ''),
+        COALESCE(new.author_handle, ''),
+        COALESCE(new.author_name, '')
+    );
+END;
 """
 
 TAG_COLORS = [
@@ -114,10 +173,56 @@ def get_conn() -> sqlite3.Connection:
     return conn
 
 
+@contextmanager
+def transaction() -> Iterator[sqlite3.Connection]:
+    """Run multiple write statements in a single atomic transaction."""
+    with _write_lock:
+        conn = get_conn()
+        try:
+            yield conn
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
+
+
+def _has_column(conn: sqlite3.Connection, table: str, column: str) -> bool:
+    cols = conn.execute(f"PRAGMA table_info({table})").fetchall()
+    return any(row["name"] == column for row in cols)
+
+
+def _has_fts(conn: sqlite3.Connection) -> bool:
+    row = conn.execute(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='posts_fts'"
+    ).fetchone()
+    return row is not None
+
+
+def _run_migrations(conn: sqlite3.Connection) -> None:
+    version = int(conn.execute("PRAGMA user_version").fetchone()[0])
+
+    # Migration 1: persist auto_tag preference on jobs for crash recovery.
+    if not _has_column(conn, "jobs", "auto_tag"):
+        conn.execute("ALTER TABLE jobs ADD COLUMN auto_tag INTEGER")
+
+    # Migration 2: SQLite FTS5 trigram index for fast Latin + CJK substring search.
+    if version < 2 or not _has_fts(conn):
+        try:
+            conn.executescript(FTS_SCHEMA)
+            conn.execute("INSERT INTO posts_fts(posts_fts) VALUES('rebuild')")
+        except sqlite3.OperationalError:
+            # Older SQLite builds without FTS5/trigram cleanly fall back to LIKE.
+            pass
+
+    if version < SCHEMA_VERSION:
+        conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
+
+
 def init_db() -> None:
     with _write_lock:
         conn = get_conn()
         conn.executescript(SCHEMA)
+        _run_migrations(conn)
         conn.commit()
 
 
@@ -168,8 +273,7 @@ def upsert_post(post: dict) -> None:
 
 
 def replace_media(post_id: str, items: list[dict]) -> None:
-    with _write_lock:
-        conn = get_conn()
+    with transaction() as conn:
         conn.execute("DELETE FROM media WHERE post_id=?", (post_id,))
         for pos, item in enumerate(items):
             conn.execute(
@@ -181,7 +285,6 @@ def replace_media(post_id: str, items: list[dict]) -> None:
                     item.get("filesize"), item.get("position", pos),
                 ),
             )
-        conn.commit()
 
 
 def get_post(post_id: str) -> sqlite3.Row | None:
@@ -190,6 +293,157 @@ def get_post(post_id: str) -> sqlite3.Row | None:
 
 def get_media(post_id: str) -> list[sqlite3.Row]:
     return query("SELECT * FROM media WHERE post_id=? ORDER BY position, id", (post_id,))
+
+
+def delete_post_records(post_id: str) -> None:
+    """Atomically remove post_tags, media and post rows in one transaction."""
+    with transaction() as conn:
+        conn.execute("DELETE FROM post_tags WHERE post_id=?", (post_id,))
+        conn.execute("DELETE FROM media WHERE post_id=?", (post_id,))
+        conn.execute("DELETE FROM posts WHERE id=?", (post_id,))
+
+
+def query_posts_rows(
+    *,
+    tag: str | None = None,
+    q: str | None = None,
+    kind: str | None = None,
+    author: str | None = None,
+    sort: str = "new",
+    limit: int = 60,
+    offset: int = 0,
+    only_ready: bool = False,
+) -> tuple[int, list[sqlite3.Row], dict[str, list[str]], dict[str, list[sqlite3.Row]]]:
+    """Query filtered/sorted posts with batch-loaded tags and media."""
+    conn = get_conn()
+    where: list[str] = []
+    params: list[Any] = []
+    if only_ready:
+        where.append("p.status = 'ready'")
+    if tag == "__untagged__":
+        where.append("p.id NOT IN (SELECT post_id FROM post_tags)")
+    elif tag:
+        where.append(
+            "p.id IN (SELECT pt.post_id FROM post_tags pt JOIN tags t ON t.id=pt.tag_id"
+            " WHERE t.name=?)"
+        )
+        params.append(tag)
+    if q:
+        q_stripped = q.strip()
+        if q_stripped:
+            use_fts = len(q_stripped) >= 3 and _has_fts(conn)
+            if use_fts:
+                fts_expr = '"' + q_stripped.replace('"', '""') + '"'
+                where.append("p.rowid IN (SELECT rowid FROM posts_fts WHERE posts_fts MATCH ?)")
+                params.append(fts_expr)
+            else:
+                where.append(
+                    "(LOWER(p.text) LIKE ? OR LOWER(p.author_handle) LIKE ?"
+                    " OR LOWER(p.author_name) LIKE ? OR p.id LIKE ?)"
+                )
+                needle = f"%{q_stripped.lower()}%"
+                params += [needle, needle, needle, f"%{q_stripped}%"]
+    if kind:
+        where.append("p.media_kind = ?")
+        params.append(kind)
+    if author:
+        where.append("p.author_handle = ?")
+        params.append(author)
+
+    clause = f" WHERE {' AND '.join(where)}" if where else ""
+    order = {
+        "new": "COALESCE(p.created_at, p.added_at) DESC",
+        "old": "COALESCE(p.created_at, p.added_at) ASC",
+        "added": "p.added_at DESC",
+        "size": "total_size DESC",
+        "duration": "p.duration DESC NULLS LAST",
+    }[sort]
+
+    total = int(query_one(f"SELECT COUNT(*) c FROM posts p{clause}", params)["c"])
+    if sort == "size":
+        rows = query(
+            f"""
+            SELECT p.*, COALESCE((SELECT SUM(m.filesize) FROM media m
+                                  WHERE m.post_id = p.id), 0) AS total_size
+            FROM posts p{clause}
+            ORDER BY {order}
+            LIMIT ? OFFSET ?
+            """,
+            (*params, limit, offset),
+        )
+    else:
+        rows = query(
+            f"SELECT p.* FROM posts p{clause} ORDER BY {order} LIMIT ? OFFSET ?",
+            (*params, limit, offset),
+        )
+
+    ids = [r["id"] for r in rows]
+    tag_map: dict[str, list[str]] = {i: [] for i in ids}
+    media_map: dict[str, list[sqlite3.Row]] = {i: [] for i in ids}
+    if ids:
+        placeholders = ",".join("?" * len(ids))
+        for r in query(
+            f"SELECT pt.post_id, t.name FROM post_tags pt JOIN tags t ON t.id=pt.tag_id"
+            f" WHERE pt.post_id IN ({placeholders}) ORDER BY pt.score DESC, t.name",
+            ids,
+        ):
+            tag_map[r["post_id"]].append(r["name"])
+        for r in query(
+            f"SELECT * FROM media WHERE post_id IN ({placeholders}) ORDER BY position, id",
+            ids,
+        ):
+            media_map[r["post_id"]].append(r)
+
+    return total, rows, tag_map, media_map
+
+
+def list_authors(limit: int = 40) -> list[dict]:
+    rows = query(
+        """
+        SELECT author_handle, author_name, author_avatar, COUNT(*) AS count
+        FROM posts WHERE author_handle IS NOT NULL
+        GROUP BY author_handle ORDER BY count DESC LIMIT ?
+        """,
+        (limit,),
+    )
+    return [dict(r) for r in rows]
+
+
+def get_stats_summary() -> dict[str, Any]:
+    post_stats = query_one(
+        """
+        SELECT
+            COUNT(*) AS posts,
+            COALESCE(SUM(CASE WHEN status='ready' THEN 1 ELSE 0 END), 0) AS ready,
+            COALESCE(SUM(CASE WHEN status='failed' THEN 1 ELSE 0 END), 0) AS failed,
+            MAX(added_at) AS last_added
+        FROM posts
+        """
+    )
+    media_stats = query_one(
+        """
+        SELECT
+            COALESCE(SUM(filesize), 0) AS size,
+            COUNT(DISTINCT CASE WHEN kind='video' THEN post_id END) AS videos,
+            COALESCE(SUM(CASE WHEN kind='image' THEN 1 ELSE 0 END), 0) AS images
+        FROM media
+        """
+    )
+    queued = query_one(
+        "SELECT COUNT(*) c FROM jobs WHERE status IN ('queued','running')"
+    )["c"]
+    tag_count = query_one("SELECT COUNT(*) c FROM tags")["c"]
+    return {
+        "posts": post_stats["posts"],
+        "ready": post_stats["ready"],
+        "failed": post_stats["failed"],
+        "videos": media_stats["videos"],
+        "images": media_stats["images"],
+        "size": media_stats["size"],
+        "pending_jobs": queued,
+        "tags": tag_count,
+        "last_added": post_stats["last_added"],
+    }
 
 
 # ---------------------------------------------------------------- tags
@@ -212,8 +466,7 @@ def ensure_tag(name: str, kind: str = "auto", color: str | None = None) -> int:
 def set_post_tags(post_id: str, tags: list[tuple[str, float]],
                   source: str = "auto", replace_source: bool = True,
                   replace_all: bool = False) -> None:
-    with _write_lock:
-        conn = get_conn()
+    with transaction() as conn:
         if replace_all:
             conn.execute("DELETE FROM post_tags WHERE post_id=?", (post_id,))
         elif replace_source:
@@ -242,7 +495,6 @@ def set_post_tags(post_id: str, tags: list[tuple[str, float]],
                 " score=excluded.score",
                 (post_id, tag_id, source, score),
             )
-        conn.commit()
 
 
 def post_tag_names(post_id: str) -> list[str]:
@@ -268,21 +520,32 @@ def tag_counts() -> list[dict]:
 
 
 def delete_tag(tag_id: int) -> None:
-    with _write_lock:
-        conn = get_conn()
+    with transaction() as conn:
         conn.execute("DELETE FROM post_tags WHERE tag_id=?", (tag_id,))
         conn.execute("DELETE FROM tags WHERE id=?", (tag_id,))
-        conn.commit()
 
 
 # ---------------------------------------------------------------- jobs
 
-def create_job(job_id: str, url: str, post_id: str | None) -> None:
-    execute(
-        "INSERT INTO jobs (id, url, post_id, status, stage, progress, created_at) "
-        "VALUES (?,?,?,?,?,?,?)",
-        (job_id, url, post_id, "queued", "排队中", 0.0, now()),
-    )
+def create_job(
+    job_id: str,
+    url: str,
+    post_id: str | None,
+    auto_tag: bool | None = None,
+) -> None:
+    auto_tag_val = None if auto_tag is None else (1 if auto_tag else 0)
+    if _has_column(get_conn(), "jobs", "auto_tag"):
+        execute(
+            "INSERT INTO jobs (id, url, post_id, status, stage, progress, auto_tag, created_at) "
+            "VALUES (?,?,?,?,?,?,?,?)",
+            (job_id, url, post_id, "queued", "排队中", 0.0, auto_tag_val, now()),
+        )
+    else:
+        execute(
+            "INSERT INTO jobs (id, url, post_id, status, stage, progress, created_at) "
+            "VALUES (?,?,?,?,?,?,?)",
+            (job_id, url, post_id, "queued", "排队中", 0.0, now()),
+        )
 
 
 def update_job(job_id: str, **fields: Any) -> None:
@@ -316,3 +579,9 @@ def requeue_stale_jobs() -> int:
         "WHERE status IN ('running','queued')"
     )
     return cur.rowcount
+
+
+def list_queued_jobs() -> list[sqlite3.Row]:
+    if _has_column(get_conn(), "jobs", "auto_tag"):
+        return query("SELECT id, url, auto_tag FROM jobs WHERE status='queued'")
+    return query("SELECT id, url, NULL AS auto_tag FROM jobs WHERE status='queued'")

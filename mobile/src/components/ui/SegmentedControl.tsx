@@ -125,7 +125,7 @@ export function SegmentedControl<T extends string | null>({
         const active = opt.value === value;
         return (
           <Pressable
-            key={opt.label}
+            key={String(opt.value ?? '__null__')}
             accessibilityRole="tab"
             accessibilityState={{ selected: active }}
             accessibilityLabel={
@@ -163,7 +163,7 @@ const styles = StyleSheet.create({
   },
   compact: {
     alignSelf: 'flex-start',
-    minWidth: 146,
+    minWidth: 176,
   },
   thumb: {
     position: 'absolute',

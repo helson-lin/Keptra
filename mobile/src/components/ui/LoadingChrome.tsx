@@ -12,6 +12,7 @@ import {
 import Svg, { Circle } from 'react-native-svg';
 
 import { MOTION, RADIUS, SHADOW, SPACE, TYPE } from '../../design/tokens';
+import { useI18n } from '../../i18n';
 import type { Palette } from '../../theme';
 
 /**
@@ -189,7 +190,7 @@ const WEB_PILL_BLUR =
  */
 export function FloatingLoadingPill({
   visible,
-  label = '加载中',
+  label,
   palette,
   bottom,
   delayMs = 200,
@@ -200,6 +201,8 @@ export function FloatingLoadingPill({
   bottom: number;
   delayMs?: number;
 }) {
+  const { t } = useI18n();
+  const resolvedLabel = label ?? t('common.loading');
   const [shown, setShown] = useState(false);
   const anim = useRef(new Animated.Value(0)).current;
 
@@ -272,7 +275,7 @@ export function FloatingLoadingPill({
           }
         />
         <Text style={[TYPE.caption, styles.pillText, { color: palette.text }]}>
-          {label}
+          {resolvedLabel}
         </Text>
       </View>
     </Animated.View>

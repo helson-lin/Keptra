@@ -10,6 +10,7 @@ import {
 } from 'react'
 import { AlertCircle, CheckCircle2, Info, X } from 'lucide-react'
 
+import { useI18n } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
 type ToastKind = 'success' | 'error' | 'info'
@@ -41,6 +42,7 @@ const NOOP_TOAST: ToastApi = {
 }
 
 export function ToastProvider({ children }: { children: ReactNode }) {
+  const { t } = useI18n()
   const [items, setItems] = useState<ToastItem[]>([])
   const nextId = useRef(1)
   const timers = useRef<Map<string, number>>(new Map())
@@ -133,7 +135,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             <button
               type="button"
               onClick={() => dismiss(item.id)}
-              aria-label="关闭提示"
+              aria-label={t('common.dismissNotice')}
               className="ml-1 flex size-5 shrink-0 items-center justify-center rounded-full opacity-60 transition-opacity hover:opacity-100"
             >
               <X className="size-3.5" />

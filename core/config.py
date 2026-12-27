@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import os
+import threading
 from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -40,14 +41,44 @@ USER_AGENT = (
     "(KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
 )
 
+_SETTINGS_LOCK = threading.Lock()
+_SETTINGS_CACHE_KEY: tuple[str, int, int] | None = None
+_SETTINGS_CACHE_VAL: dict | None = None
+
+
+def clear_settings_cache() -> None:
+    global _SETTINGS_CACHE_KEY, _SETTINGS_CACHE_VAL
+    with _SETTINGS_LOCK:
+        _SETTINGS_CACHE_KEY = None
+        _SETTINGS_CACHE_VAL = None
+
 
 def load_settings() -> dict:
+    """Load runtime settings with stat-based caching to avoid per-request disk I/O."""
+    global _SETTINGS_CACHE_KEY, _SETTINGS_CACHE_VAL
+    path = SETTINGS_PATH
+    try:
+        st = path.stat()
+        cache_key: tuple[str, int, int] | None = (str(path), st.st_mtime_ns, st.st_size)
+    except OSError:
+        cache_key = None
+
+    with _SETTINGS_LOCK:
+        if cache_key is not None and _SETTINGS_CACHE_KEY == cache_key and _SETTINGS_CACHE_VAL is not None:
+            return dict(_SETTINGS_CACHE_VAL)
+
     settings = dict(DEFAULT_SETTINGS)
-    if SETTINGS_PATH.exists():
+    if cache_key is not None:
         try:
-            settings.update(json.loads(SETTINGS_PATH.read_text("utf-8")))
+            raw = json.loads(path.read_text("utf-8"))
+            if isinstance(raw, dict):
+                settings.update(raw)
         except Exception:
             pass
+
+    with _SETTINGS_LOCK:
+        _SETTINGS_CACHE_KEY = cache_key
+        _SETTINGS_CACHE_VAL = dict(settings) if cache_key is not None else None
     return settings
 
 
@@ -73,6 +104,7 @@ def save_settings(settings: dict) -> dict:
         os.chmod(SETTINGS_PATH, 0o600)
     except OSError:
         pass
+    clear_settings_cache()
     return merged
 
 

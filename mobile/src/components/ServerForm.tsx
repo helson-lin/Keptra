@@ -8,6 +8,7 @@ import {
   testDualConnection,
 } from '../api';
 import { MONO_FONT, RADIUS, SPACE, TYPE } from '../design/tokens';
+import { useI18n } from '../i18n';
 import { type ParsedPairing, parsePairingPayload } from '../pairing';
 import type { Palette } from '../theme';
 import type { ConnectionTestResult, ServerProfile } from '../types';
@@ -37,6 +38,7 @@ export function ServerForm({
   }) => void;
   onCancel?: () => void;
 }) {
+  const { t } = useI18n();
   const [name, setName] = useState(initial?.name ?? '');
   const [baseUrl, setBaseUrl] = useState(initial?.baseUrl ?? '');
   const [remoteUrl, setRemoteUrl] = useState(initial?.remoteUrl ?? '');
@@ -55,10 +57,12 @@ export function ServerForm({
     if (parsed.apiToken) setApiToken(parsed.apiToken);
     setError(null);
     setTestResult(null);
-    const prefix = viaQr ? '扫码成功' : '已导入配对配置';
+    const prefix = viaQr
+      ? t('serverForm.qrSuccess')
+      : t('serverForm.pairImported');
     setPairNotice(
       parsed.remoteUrl
-        ? `${prefix}（含局域网 + 外网穿透双线路）`
+        ? `${prefix}${t('serverForm.dualRouteSuffix')}`
         : prefix,
     );
   };
@@ -68,12 +72,12 @@ export function ServerForm({
     setPairNotice(null);
     const clip = (await Clipboard.getStringAsync()).trim();
     if (!clip) {
-      setError('剪贴板为空，请先在 Web 设置页复制配对链接');
+      setError(t('serverForm.clipEmpty'));
       return;
     }
     const parsed = parsePairingPayload(clip);
     if (!parsed) {
-      setError('剪贴板中未识别到 xboard://connect 配对链接');
+      setError(t('serverForm.clipInvalid'));
       return;
     }
     applyParsedPairing(parsed, false);
@@ -93,14 +97,14 @@ export function ServerForm({
   const handleSave = () => {
     const normalized = normalizeBaseUrl(baseUrl);
     if (!normalized) {
-      setError('请输入 XBoard 后端服务地址');
+      setError(t('serverForm.enterUrl'));
       return;
     }
     try {
       const parsed = new URL(normalized);
       if (!parsed.host) throw new Error('invalid');
     } catch {
-      setError('地址格式不正确，例如 http://192.168.1.10:8765');
+      setError(t('serverForm.invalidUrl'));
       return;
     }
     let normalizedRemote: string | undefined;
@@ -111,7 +115,7 @@ export function ServerForm({
         if (!parsedRemote.host) throw new Error('invalid');
         if (candidate !== normalized) normalizedRemote = candidate;
       } catch {
-        setError('外网穿透地址格式不正确，例如 https://xxx.trycloudflare.com');
+        setError(t('serverForm.invalidRemoteUrl'));
         return;
       }
     }
@@ -144,9 +148,9 @@ export function ServerForm({
     <View style={styles.root}>
       <View style={styles.pairRow}>
         <Button
-          label="扫码配对"
+          label={t('serverForm.scanQr')}
           icon="scan-qr"
-          accessibilityLabel="扫码配对"
+          accessibilityLabel={t('serverForm.scanQr')}
           palette={palette}
           variant="secondary"
           size="md"
@@ -154,9 +158,9 @@ export function ServerForm({
           onPress={() => setScannerOpen(true)}
         />
         <Button
-          label="粘贴配对链接"
+          label={t('serverForm.pastePairing')}
           icon="clipboard"
-          accessibilityLabel="粘贴配对链接"
+          accessibilityLabel={t('serverForm.pastePairing')}
           palette={palette}
           variant="secondary"
           size="md"
@@ -190,8 +194,8 @@ export function ServerForm({
       <View style={styles.field}>
         <TextField
           palette={palette}
-          label="服务器地址"
-          hint="局域网优先"
+          label={t('serverForm.serverUrl')}
+          hint={t('serverForm.lanFirst')}
           error={Boolean(error)}
           value={baseUrl}
           onChangeText={(v) => {
@@ -205,7 +209,7 @@ export function ServerForm({
           keyboardType="url"
           returnKeyType="done"
           style={MONO_FONT}
-          accessibilityLabel="服务器地址"
+          accessibilityLabel={t('serverForm.serverUrl')}
         />
         <View style={styles.examples}>
           {EXAMPLES.map((ex) => (
@@ -228,8 +232,8 @@ export function ServerForm({
 
       <TextField
         palette={palette}
-        label="外网穿透地址（可选）"
-        hint="局域网不通时自动切换"
+        label={t('serverForm.tunnelUrl')}
+        hint={t('serverForm.tunnelHint')}
         value={remoteUrl}
         onChangeText={(v) => {
           setRemoteUrl(v);
@@ -242,29 +246,29 @@ export function ServerForm({
         keyboardType="url"
         returnKeyType="done"
         style={remoteUrl ? MONO_FONT : undefined}
-        accessibilityLabel="外网穿透地址"
+        accessibilityLabel={t('serverForm.tunnelUrl')}
       />
 
       <TextField
         palette={palette}
-        label="名称（可选）"
+        label={t('serverForm.nameLabel')}
         value={name}
         onChangeText={setName}
-        placeholder="例如：家里 NAS / Tailscale"
+        placeholder={t('serverForm.namePlaceholder')}
         autoCapitalize="none"
-        accessibilityLabel="服务器名称"
+        accessibilityLabel={t('serverForm.nameA11y')}
       />
 
       <TextField
         palette={palette}
-        label="API Token（可选）"
-        hint="用于一键入库 X 链接"
+        label={t('serverForm.tokenLabel')}
+        hint={t('serverForm.tokenHint')}
         value={apiToken}
         onChangeText={(v) => {
           setApiToken(v);
           setTestResult(null);
         }}
-        placeholder="留空则为只读浏览模式"
+        placeholder={t('serverForm.tokenPlaceholder')}
         autoCapitalize="none"
         autoCorrect={false}
         secureTextEntry={!showToken}
@@ -277,7 +281,11 @@ export function ServerForm({
             size={30}
             color={palette.muted}
             palette={palette}
-            accessibilityLabel={showToken ? '隐藏 Token' : '显示 Token'}
+            accessibilityLabel={
+              showToken
+                ? t('serverForm.hideTokenA11y')
+                : t('serverForm.showTokenA11y')
+            }
             onPress={() => setShowToken((v) => !v)}
           />
         }
@@ -303,9 +311,9 @@ export function ServerForm({
 
       <View style={styles.actions}>
         <Button
-          label={testing ? '测试中…' : '测试连接'}
+          label={testing ? t('serverForm.testing') : t('profile.testConnection')}
           icon="activity"
-          accessibilityLabel="测试连接"
+          accessibilityLabel={t('profile.testConnection')}
           palette={palette}
           variant="secondary"
           size="lg"
@@ -326,7 +334,7 @@ export function ServerForm({
 
       {onCancel ? (
         <Button
-          label="取消"
+          label={t('common.cancel')}
           palette={palette}
           variant="ghost"
           size="md"

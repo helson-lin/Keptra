@@ -1,21 +1,35 @@
 {
   "manifest_version": 3,
-  "name": "XBoard Saver",
-  "version": "1.1.0",
-  "description": "在 X/Twitter 推文上点一下，直接加入自己的 XBoard 下载队列。",
-  "permissions": ["storage", "contextMenus"],
+  "name": "Keptra Saver",
+  "version": "1.2.0",
+  "description": "Save X/Twitter posts to your Keptra download queue with a single click.",
+  "permissions": ["storage", "contextMenus", "activeTab"],
   "host_permissions": ["http://*/*", "https://*/*"],
+  "icons": {
+    "16": "icons/icon-16.png",
+    "32": "icons/icon-32.png",
+    "48": "icons/icon-48.png",
+    "128": "icons/icon-128.png"
+  },
   "background": {
     "service_worker": "background.js"
   },
   "action": {
-    "default_title": "XBoard 设置",
-    "default_popup": "popup.html"
+    "default_title": "Keptra Saver",
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/icon-16.png",
+      "32": "icons/icon-32.png"
+    }
+  },
+  "options_ui": {
+    "page": "popup.html?view=options",
+    "open_in_tab": false
   },
   "content_scripts": [
     {
       "matches": ["https://x.com/*", "https://twitter.com/*"],
-      "js": ["content.js"],
+      "js": ["i18n.js", "content.js"],
       "css": ["content.css"],
       "run_at": "document_idle"
     }

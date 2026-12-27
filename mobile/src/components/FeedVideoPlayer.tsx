@@ -17,6 +17,7 @@ import { useVideoPlayer, VideoView } from 'expo-video';
 
 import { MONO_FONT, MOTION, RADIUS, SPACE, TYPE } from '../design/tokens';
 import { formatDuration } from '../format';
+import { useI18n } from '../i18n';
 import type { Palette } from '../theme';
 import type { MediaItem } from '../types';
 import { Icon, IconButton, ProgressiveImage } from './ui';
@@ -47,6 +48,7 @@ function ActiveVideoSurface({
   fitW: number;
   fitH: number;
 }) {
+  const { t } = useI18n();
   const [playing, setPlaying] = useState(false);
   const [buffering, setBuffering] = useState(true);
   const [hasRenderedFrame, setHasRenderedFrame] = useState(false);
@@ -275,7 +277,9 @@ function ActiveVideoSurface({
         <Pressable
           onPress={handleTogglePlay}
           accessibilityRole="button"
-          accessibilityLabel={playing ? '暂停视频' : '播放视频'}
+          accessibilityLabel={
+            playing ? t('video.pauseA11y') : t('video.playA11y')
+          }
           style={styles.tapLeft}
         />
         <Pressable
@@ -284,7 +288,7 @@ function ActiveVideoSurface({
           onPressOut={handleSlowPressOut}
           delayLongPress={220}
           accessibilityRole="button"
-          accessibilityLabel="长按 0.5 倍慢放拆解"
+          accessibilityLabel={t('video.slowMoA11y')}
           style={styles.tapRight}
         />
       </View>
@@ -318,7 +322,9 @@ function ActiveVideoSurface({
         ]}
       >
         <View style={styles.slowMoDot} />
-        <Text style={[TYPE.micro, styles.slowMoText]}>0.5× 慢放拆解</Text>
+        <Text style={[TYPE.micro, styles.slowMoText]}>
+          {t('video.slowMoBadge')}
+        </Text>
       </Animated.View>
 
       {/* Bottom dark gradient scrim for crisp scrubber visibility on white UI videos */}
@@ -346,7 +352,7 @@ function ActiveVideoSurface({
         size={34}
         variant="darkGlass"
         palette={palette}
-        accessibilityLabel={muted ? '取消静音' : '静音'}
+        accessibilityLabel={muted ? t('video.unmuteA11y') : t('video.muteA11y')}
         onPress={onToggleMuted}
         style={styles.muteBtn}
       />

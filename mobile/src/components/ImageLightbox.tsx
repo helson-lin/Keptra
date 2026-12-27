@@ -21,6 +21,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { MONO_FONT, MOTION, RADIUS, SPACE, TYPE } from '../design/tokens';
 import { isVideoMedia, sortMedia } from '../format';
+import { useI18n } from '../i18n';
 import type { Palette } from '../theme';
 import type { MediaItem, Post } from '../types';
 import { Icon, prefetchImages, ProgressiveImage, ScalePressable } from './ui';
@@ -57,6 +58,7 @@ export function ImageLightbox({
   onSyncMediaIndex?: (postId: string, fullMediaIndex: number) => void;
   onSaveCurrent: (post: Post, media: MediaItem) => Promise<boolean> | void;
 }) {
+  const { t } = useI18n();
   const insets = useSafeAreaInsets();
   const { width: winW, height: winH } = useWindowDimensions();
 
@@ -455,10 +457,10 @@ export function ImageLightbox({
 
   const specLabel =
     current.width && current.height
-      ? `${current.width} × ${current.height}${isCurrentTall ? ' · 长图滚动' : ''}`
+      ? `${current.width} × ${current.height}${isCurrentTall ? ` · ${t('lightbox.tallScroll')}` : ''}`
       : isCurrentTall
-        ? '长图滚动'
-        : '原图预览';
+        ? t('lightbox.tallScroll')
+        : t('lightbox.originalPreview');
 
   const dragBackdropOpacity = Animated.multiply(
     dragX.interpolate({
@@ -651,7 +653,7 @@ export function ImageLightbox({
             haptic="selection"
             onPress={onClose}
             accessibilityRole="button"
-            accessibilityLabel="关闭全屏预览"
+            accessibilityLabel={t('lightbox.closeA11y')}
             contentStyle={styles.closePill}
           >
             <Icon name="close" size={18} color="#FFFFFF" />
@@ -675,7 +677,9 @@ export function ImageLightbox({
                 numberOfLines={1}
                 style={[TYPE.caption, styles.whiteText, styles.authorName]}
               >
-                {activePost.author_name || activePost.author_handle || '原图'}
+                {activePost.author_name ||
+                  activePost.author_handle ||
+                  t('lightbox.originalFallback')}
               </Text>
               {imageEntries.length > 1 ? (
                 <View style={styles.navRow}>
@@ -684,7 +688,7 @@ export function ImageLightbox({
                     haptic="selection"
                     disabled={safeIdx <= 0}
                     onPress={() => jumpTo(safeIdx - 1, true)}
-                    accessibilityLabel="上一张"
+                    accessibilityLabel={t('lightbox.prevA11y')}
                     contentStyle={styles.stepBtn}
                   >
                     <Icon name="chevron-left" size={15} color="#FFFFFF" />
@@ -700,7 +704,7 @@ export function ImageLightbox({
                     haptic="selection"
                     disabled={safeIdx >= imageEntries.length - 1}
                     onPress={() => jumpTo(safeIdx + 1, true)}
-                    accessibilityLabel="下一张"
+                    accessibilityLabel={t('lightbox.nextA11y')}
                     contentStyle={styles.stepBtn}
                   >
                     <Icon name="chevron-right" size={15} color="#FFFFFF" />
@@ -715,7 +719,7 @@ export function ImageLightbox({
               disabled={saveState === 'saving'}
               onPress={() => void handleSavePress()}
               accessibilityRole="button"
-              accessibilityLabel="保存原图"
+              accessibilityLabel={t('common.saveOriginal')}
               contentStyle={[
                 styles.saveCta,
                 {
@@ -741,10 +745,10 @@ export function ImageLightbox({
                 ]}
               >
                 {saveState === 'saving'
-                  ? '保存中…'
+                  ? t('lightbox.saving')
                   : saveState === 'saved'
-                    ? '已保存'
-                    : '保存原图'}
+                    ? t('lightbox.saved')
+                    : t('common.saveOriginal')}
               </Text>
             </ScalePressable>
           </View>

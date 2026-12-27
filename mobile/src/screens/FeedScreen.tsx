@@ -1,14 +1,18 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  startTransition,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import {
   ActivityIndicator,
   Animated,
-  AppState,
   FlatList,
   type LayoutChangeEvent,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
-  Platform,
-  Pressable,
   RefreshControl,
   ScrollView,
   type ScrollViewInstance,
@@ -20,73 +24,37 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Clipboard from 'expo-clipboard';
 
-import {
-  fetchJobs,
-  fetchPosts,
-  fetchTags,
-  invalidateRouteCache,
-  resolveServerEndpoint,
-  submitDownload,
-} from '../api';
-import {
-  BottomTabBar,
-  type ClipboardPromptSpec,
-  getBottomBarHeight,
-} from '../components/BottomTabBar';
+import { BottomTabBar, getBottomBarHeight } from '../components/BottomTabBar';
 import { DetailModal } from '../components/DetailModal';
 import { DiscoverTab } from '../components/DiscoverTab';
+import { FeedHeader } from '../components/feed/FeedHeader';
 import { FeedSlide } from '../components/FeedSlide';
 import { FilterSheet } from '../components/FilterSheet';
 import { ImageLightbox } from '../components/ImageLightbox';
 import { IngestTab } from '../components/IngestTab';
 import { ProfileTab } from '../components/ProfileTab';
 import {
-  Chip,
   EmptyState,
   FeedStageSkeleton,
   FloatingLoadingPill,
-  IconButton,
-  prefetchImages,
   ToastBanner,
   TopProgressBar,
 } from '../components/ui';
-import {
-  CONTROL_HEIGHT,
-  MOTION,
-  RADIUS,
-  SPACE,
-  TABULAR_NUMS,
-  TYPE,
-} from '../design/tokens';
-import {
-  DEFAULT_SORT,
-  extractTweetUrls,
-  humanizeError,
-  sortMedia,
-} from '../format';
+import { CONTROL_HEIGHT, MOTION, RADIUS, SPACE, TYPE } from '../design/tokens';
+import { DEFAULT_SORT, sortMedia } from '../format';
+import { useClipboardAndJobs } from '../hooks/useClipboardAndJobs';
+import { useFeedPosts } from '../hooks/useFeedPosts';
+import { useI18n } from '../i18n';
 import { downloadPostBundle, saveMediaItem } from '../saveMedia';
 import type { Palette } from '../theme';
 import type {
-  ActiveRouteKind,
   AppConfig,
-  Filters,
   MediaItem,
   Post,
   ServerProfile,
   TabKey,
-  Tag,
   ThemeMode,
 } from '../types';
-
-const PAGE_SIZE = 24;
-const SUBTAB_WIDTH = 50;
-const SUBTAB_INDICATOR_W = 24;
-
-const FEED_SUBTABS: { value: string | null; label: string }[] = [
-  { value: null, label: '全部' },
-  { value: 'image', label: '图片' },
-  { value: 'video', label: '视频' },
-];
 
 export function FeedScreen({
   server,
@@ -122,11 +90,11 @@ export function FeedScreen({
   onChangeTheme: (mode: ThemeMode) => void;
   onChangeVideoMutedDefault: (muted: boolean) => void;
 }) {
+  const { t, formatTagName } = useI18n();
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const insets = useSafeAreaInsets();
 
   const [activeTab, setActiveTab] = useState<TabKey>('feed');
-  // Lazy-mount + keep-alive visited tabs so drafts, forms, and scroll state never flash or reset (P0-3)
   const [visitedTabs, setVisitedTabs] = useState<Record<TabKey, boolean>>({
     feed: true,
     discover: false,
@@ -134,32 +102,13 @@ export function FeedScreen({
     profile: false,
   });
 
-  const [posts, setPosts] = useState<Post[]>([]);
-  const [total, setTotal] = useState(0);
-  const [tags, setTags] = useState<Tag[]>([]);
-  const [filters, setFilters] = useState<Filters>({
-    tag: null,
-    kind: null,
-    q: '',
-    author: null,
-    sort: DEFAULT_SORT,
-  });
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
-  const [loadingMore, setLoadingMore] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const [activeIndex, setActiveIndex] = useState(0);
-  const [activeBaseUrl, setActiveBaseUrl] = useState(server.baseUrl);
-  const [activeRoute, setActiveRoute] = useState<ActiveRouteKind>('lan');
-  const activeBaseUrlRef = useRef(server.baseUrl);
-  activeBaseUrlRef.current = activeBaseUrl;
   const bottomBarSpace = getBottomBarHeight(insets.bottom);
   const [feedHeight, setFeedHeight] = useState(
     Math.max(400, windowHeight - insets.top - CONTROL_HEIGHT.header),
   );
   const [videoMuted, setVideoMuted] = useState(config.videoMutedDefault);
 
-  // Interactive focus, scroll-breath, modals, lightbox & clipboard halo
   const [focusMode, setFocusMode] = useState(false);
   const [barRecessed, setBarRecessed] = useState(false);
   const [filterOpen, setFilterOpen] = useState(false);
@@ -179,28 +128,18 @@ export function FeedScreen({
     message: string;
     colorDot?: string | null;
   } | null>(null);
-  const [clipboardPromptVisible, setClipboardPromptVisible] = useState(false);
 
   const feedRef = useRef<FlatList<Post>>(null);
   const discoverScrollRef = useRef<ScrollViewInstance>(null);
   const mediaIndexMap = useRef<Record<string, number>>({});
-  const offsetRef = useRef(0);
-  const loadingMoreRef = useRef(false);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const clipTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const jobPollTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  const pendingJobIdsRef = useRef<Set<string>>(new Set());
-  const lastIngestedClipRef = useRef<string | null>(null);
   const selfCopiedAtRef = useRef(0);
-  const lastSyncAtRef = useRef(0);
   const activeIndexRef = useRef(0);
   const lastOffsetYRef = useRef(0);
 
-  // Native-driven scrollY for Idea 1 Scroll Depth interpolation
   const scrollY = useRef(new Animated.Value(0)).current;
-
-  // Focus mode header hide animation (Idea 1)
   const focusAnim = useRef(new Animated.Value(0)).current;
+
   useEffect(() => {
     Animated.spring(focusAnim, {
       toValue: focusMode ? 1 : 0,
@@ -208,27 +147,6 @@ export function FeedScreen({
       useNativeDriver: MOTION.nativeDriver,
     }).start();
   }, [focusAnim, focusMode]);
-
-  // Spring underline for top Feed sub-tabs
-  const activeSubIdx = Math.max(
-    0,
-    FEED_SUBTABS.findIndex((t) => t.value === filters.kind),
-  );
-  const subtabX = useRef(
-    new Animated.Value(
-      activeSubIdx * SUBTAB_WIDTH + (SUBTAB_WIDTH - SUBTAB_INDICATOR_W) / 2,
-    ),
-  ).current;
-
-  useEffect(() => {
-    const target =
-      activeSubIdx * SUBTAB_WIDTH + (SUBTAB_WIDTH - SUBTAB_INDICATOR_W) / 2;
-    Animated.spring(subtabX, {
-      toValue: target,
-      ...MOTION.spring.tab,
-      useNativeDriver: MOTION.nativeDriver,
-    }).start();
-  }, [activeSubIdx, subtabX]);
 
   const showToast = useCallback((message: string, colorDot?: string | null) => {
     setToast({ message, colorDot });
@@ -239,8 +157,6 @@ export function FeedScreen({
   useEffect(() => {
     return () => {
       if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
-      if (clipTimerRef.current) clearTimeout(clipTimerRef.current);
-      if (jobPollTimerRef.current) clearInterval(jobPollTimerRef.current);
     };
   }, []);
 
@@ -248,236 +164,47 @@ export function FeedScreen({
     setVideoMuted(config.videoMutedDefault);
   }, [config.videoMutedDefault]);
 
-  useEffect(() => {
-    invalidateRouteCache(server.id);
-    setActiveBaseUrl(server.baseUrl);
-    setActiveRoute('lan');
-  }, [server.id, server.baseUrl, server.remoteUrl]);
+  const handleResetPosition = useCallback(() => {
+    setActiveIndex(0);
+    activeIndexRef.current = 0;
+    lastOffsetYRef.current = 0;
+    scrollY.setValue(0);
+    feedRef.current?.scrollToOffset({ offset: 0, animated: false });
+  }, [scrollY]);
 
-  const resolveActiveUrl = useCallback(
-    async (forceReprobe = false): Promise<string> => {
-      const { url, route } = await resolveServerEndpoint(server, forceReprobe);
-      activeBaseUrlRef.current = url;
-      setActiveBaseUrl(url);
-      setActiveRoute(route);
-      return url;
-    },
-    [server],
-  );
+  const {
+    posts,
+    total,
+    tags,
+    filters,
+    setFilters,
+    clearFilters,
+    loading,
+    refreshing,
+    loadingMore,
+    error,
+    activeBaseUrl,
+    activeBaseUrlRef,
+    activeRoute,
+    lastSyncAtRef,
+    loadFirstPage,
+    loadMore,
+    silentSyncLatest,
+  } = useFeedPosts({
+    server,
+    activeIndex,
+    onResetPosition: handleResetPosition,
+    showToast,
+  });
 
-  const silentSyncLatest = useCallback(
-    async (notifyNew = false) => {
-      try {
-        const baseUrl = await resolveActiveUrl(false);
-        const [page, tagItems] = await Promise.all([
-          fetchPosts(baseUrl, filters, PAGE_SIZE, 0, server.apiToken),
-          fetchTags(baseUrl, server.apiToken).catch(() => []),
-        ]);
-        lastSyncAtRef.current = Date.now();
-        setPosts((prev) => {
-          const prevHead = prev[0]?.id;
-          const nextHead = page.items[0]?.id;
-          if (notifyNew && (nextHead !== prevHead || page.total !== total)) {
-            showToast('新入库已同步到画廊');
-          }
-          // Preserve paginated items beyond page 1 when head hasn't shifted drastically
-          if (prev.length > PAGE_SIZE) {
-            const freshIds = new Set(page.items.map((p) => p.id));
-            const merged = [
-              ...page.items,
-              ...prev.filter((p) => !freshIds.has(p.id)),
-            ];
-            offsetRef.current = merged.length;
-            return merged;
-          }
-          offsetRef.current = page.items.length;
-          return page.items;
-        });
-        setTotal(page.total);
-        if (tagItems.length > 0) setTags(tagItems);
-      } catch {
-        /* silent background sync failure is non-fatal */
-      }
-    },
-    [resolveActiveUrl, server.apiToken, filters, total, showToast],
-  );
-
-  const trackIngestJobs = useCallback(
-    (jobIds: string[]) => {
-      if (!server.apiToken?.trim() || jobIds.length === 0) return;
-      for (const id of jobIds) {
-        pendingJobIdsRef.current.add(id);
-      }
-      if (jobPollTimerRef.current) return;
-
-      let ticks = 0;
-      const token = server.apiToken;
-      const baseUrl = activeBaseUrlRef.current;
-
-      jobPollTimerRef.current = setInterval(() => {
-        ticks += 1;
-        if (ticks > 45 || pendingJobIdsRef.current.size === 0) {
-          if (jobPollTimerRef.current) {
-            clearInterval(jobPollTimerRef.current);
-            jobPollTimerRef.current = null;
-          }
-          pendingJobIdsRef.current.clear();
-          return;
-        }
-        void fetchJobs(baseUrl, token, 25)
-          .then((items) => {
-            let anyDone = false;
-            let failedMsg: string | null = null;
-            for (const id of Array.from(pendingJobIdsRef.current)) {
-              const job = items.find((j) => j.id === id);
-              if (!job) continue;
-              if (job.status === 'done') {
-                pendingJobIdsRef.current.delete(id);
-                anyDone = true;
-              } else if (job.status === 'failed') {
-                pendingJobIdsRef.current.delete(id);
-                failedMsg = humanizeError(job.error);
-              }
-            }
-            if (anyDone) {
-              void silentSyncLatest(false);
-              showToast('入库完成，已同步到画廊');
-            } else if (failedMsg) {
-              showToast(`入库失败：${failedMsg}`);
-            }
-            if (pendingJobIdsRef.current.size === 0 && jobPollTimerRef.current) {
-              clearInterval(jobPollTimerRef.current);
-              jobPollTimerRef.current = null;
-            }
-          })
-          .catch(() => {});
-      }, 2000);
-    },
-    [server.apiToken, server.baseUrl, silentSyncLatest, showToast],
-  );
-
-  // Foreground resume: check clipboard URL (iOS/Android) & silently refresh gallery if stale
-  useEffect(() => {
-    if (Platform.OS === 'web') return;
-    const handleResume = async () => {
-      // Silently refresh gallery if >15s since last sync (e.g., downloaded on desktop Web)
-      if (Date.now() - lastSyncAtRef.current > 15000) {
-        invalidateRouteCache(server.id);
-        void silentSyncLatest(false);
-      }
-      if (!server.apiToken?.trim()) return;
-      // Avoid prompting right after user copied a link from inside XBoard itself
-      if (Date.now() - selfCopiedAtRef.current < 8000) return;
-      try {
-        const hasUrl = await Clipboard.hasUrlAsync();
-        if (!hasUrl) return;
-        setClipboardPromptVisible(true);
-        if (clipTimerRef.current) clearTimeout(clipTimerRef.current);
-        clipTimerRef.current = setTimeout(
-          () => setClipboardPromptVisible(false),
-          5000,
-        );
-      } catch {
-        /* ignore clipboard access denial */
-      }
-    };
-    const sub = AppState.addEventListener('change', (state) => {
-      if (state === 'active') {
-        void handleResume();
-      }
-    });
-    return () => sub.remove();
-  }, [server.apiToken, silentSyncLatest]);
-
-  const loadFirstPage = useCallback(
-    async (isRefresh = false) => {
-      if (isRefresh) setRefreshing(true);
-      else setLoading(true);
-      setError(null);
-      try {
-        const baseUrl = await resolveActiveUrl(isRefresh);
-        const [page, tagItems] = await Promise.all([
-          fetchPosts(baseUrl, filters, PAGE_SIZE, 0, server.apiToken),
-          fetchTags(baseUrl, server.apiToken).catch(() => []),
-        ]);
-        lastSyncAtRef.current = Date.now();
-        setPosts(page.items);
-        setTotal(page.total);
-        setTags(tagItems);
-        offsetRef.current = page.items.length;
-        setActiveIndex(0);
-        activeIndexRef.current = 0;
-        lastOffsetYRef.current = 0;
-        scrollY.setValue(0);
-        feedRef.current?.scrollToOffset({ offset: 0, animated: false });
-      } catch (err) {
-        setError(
-          err instanceof Error ? err.message : '无法连接后端服务，请检查地址',
-        );
-      } finally {
-        setLoading(false);
-        setRefreshing(false);
-      }
-    },
-    [resolveActiveUrl, server.apiToken, filters, scrollY],
-  );
-
-  useEffect(() => {
-    void loadFirstPage(false);
-  }, [loadFirstPage]);
-
-  // Prefetch next 2 slides + previous 1 slide artworks & avatars so swiping is instant
-  useEffect(() => {
-    if (posts.length === 0) return;
-    const urls: (string | null | undefined)[] = [];
-    for (const delta of [1, 2, -1]) {
-      const p = posts[activeIndex + delta];
-      if (!p) continue;
-      const sorted = sortMedia(p);
-      const first = sorted[0];
-      if (first) {
-        urls.push(first.kind === 'video' ? p.poster_url : first.url);
-      } else if (p.poster_url) {
-        urls.push(p.poster_url);
-      }
-      if (p.author_avatar) urls.push(p.author_avatar);
-    }
-    prefetchImages(urls);
-  }, [posts, activeIndex]);
-
-  const loadMore = useCallback(async () => {
-    if (
-      loadingMoreRef.current ||
-      loading ||
-      refreshing ||
-      offsetRef.current >= total
-    ) {
-      return;
-    }
-    loadingMoreRef.current = true;
-    setLoadingMore(true);
-    try {
-      const page = await fetchPosts(
-        activeBaseUrlRef.current,
-        filters,
-        PAGE_SIZE,
-        offsetRef.current,
-        server.apiToken,
-      );
-      setPosts((prev) => {
-        const seen = new Set(prev.map((p) => p.id));
-        const next = [...prev, ...page.items.filter((p) => !seen.has(p.id))];
-        offsetRef.current = next.length;
-        return next;
-      });
-      setTotal(page.total);
-    } catch {
-      /* retry on next scroll */
-    } finally {
-      loadingMoreRef.current = false;
-      setLoadingMore(false);
-    }
-  }, [server.apiToken, filters, loading, refreshing, total]);
+  const { trackIngestJobs, clipboardPrompt } = useClipboardAndJobs({
+    server,
+    activeBaseUrlRef,
+    lastSyncAtRef,
+    selfCopiedAtRef,
+    silentSyncLatest,
+    showToast,
+  });
 
   const handleFeedLayout = (e: LayoutChangeEvent) => {
     const h = e.nativeEvent.layout.height;
@@ -539,16 +266,21 @@ export function FeedScreen({
     [posts.length, feedHeight, syncIndex, scrollY],
   );
 
+  const activeTabRef = useRef<TabKey>('feed');
+  activeTabRef.current = activeTab;
+
   const switchTab = useCallback((tab: TabKey) => {
     setFocusMode(false);
     setBarRecessed(false);
-    setVisitedTabs((prev) => (prev[tab] ? prev : { ...prev, [tab]: true }));
     setActiveTab(tab);
+    startTransition(() => {
+      setVisitedTabs((prev) => (prev[tab] ? prev : { ...prev, [tab]: true }));
+    });
   }, []);
 
   const handleSelectTab = useCallback(
     (tab: TabKey) => {
-      if (tab === activeTab) {
+      if (tab === activeTabRef.current) {
         if (tab === 'feed' && activeIndexRef.current > 0) {
           jumpFeedTo(0, true);
         } else if (tab === 'discover') {
@@ -557,19 +289,8 @@ export function FeedScreen({
         return;
       }
       switchTab(tab);
-      if (tab === 'feed' && lastOffsetYRef.current > 0) {
-        const restoreOffset = lastOffsetYRef.current;
-        requestAnimationFrame(() => {
-          requestAnimationFrame(() => {
-            feedRef.current?.scrollToOffset({
-              offset: restoreOffset,
-              animated: false,
-            });
-          });
-        });
-      }
     },
-    [activeTab, jumpFeedTo, switchTab],
+    [jumpFeedTo, switchTab],
   );
 
   const handleSelectDiscoverPost = useCallback(
@@ -629,24 +350,24 @@ export function FeedScreen({
           ? media[Math.min(mediaIndexMap.current[post.id] ?? 0, media.length - 1)]
           : null);
       if (!target) {
-        if (!silent) showToast('该推文没有可保存的媒体文件');
+        if (!silent) showToast(t('feed.noMediaToSave'));
         return false;
       }
-      if (!silent) showToast('正在保存…');
+      if (!silent) showToast(t('feed.saving'));
       const res = await saveMediaItem(target, post.id);
       if (!silent) showToast(res.message);
       return res.ok;
     },
-    [showToast],
+    [showToast, t],
   );
 
   const handleCopyLink = useCallback(
     async (post: Post) => {
       selfCopiedAtRef.current = Date.now();
       await Clipboard.setStringAsync(post.url);
-      showToast('已复制原推文链接');
+      showToast(t('feed.copiedPostLink'));
     },
-    [showToast],
+    [showToast, t],
   );
 
   const handleSaveAll = useCallback(
@@ -658,7 +379,7 @@ export function FeedScreen({
       );
       showToast(res.message);
     },
-    [server.apiToken, showToast],
+    [activeBaseUrlRef, server.apiToken, showToast],
   );
 
   const handleRandom = useCallback(() => {
@@ -668,23 +389,30 @@ export function FeedScreen({
     jumpFeedTo(idx, false);
   }, [posts.length, jumpFeedTo, switchTab]);
 
-  const handleFilterAuthor = useCallback((handle: string) => {
-    setFilters((f) => ({ ...f, author: handle }));
-  }, []);
+  const handleFilterAuthor = useCallback(
+    (handle: string) => {
+      setFilters((f) => ({ ...f, author: handle }));
+    },
+    [setFilters],
+  );
 
-  const handleFilterTag = useCallback((tag: string) => {
-    setFilters((f) => ({ ...f, tag: f.tag === tag ? null : tag }));
-  }, []);
+  const handleFilterTag = useCallback(
+    (tag: string) => {
+      setFilters((f) => ({ ...f, tag: f.tag === tag ? null : tag }));
+    },
+    [setFilters],
+  );
 
-  const clearFilters = useCallback(() => {
-    setFilters({
-      tag: null,
-      kind: null,
-      q: '',
-      author: null,
-      sort: DEFAULT_SORT,
-    });
-  }, []);
+  const handleSelectKind = useCallback(
+    (kind: string | null) => {
+      setFilters((f) => ({ ...f, kind }));
+    },
+    [setFilters],
+  );
+
+  const handleScrollTop = useCallback(() => {
+    jumpFeedTo(0, true);
+  }, [jumpFeedTo]);
 
   const handleOpenTokenSettings = useCallback(() => {
     setEditServerId(server.id);
@@ -695,47 +423,134 @@ export function FeedScreen({
     setEditServerId(null);
   }, []);
 
-  const handleClipboardIngest = useCallback(async () => {
-    setClipboardPromptVisible(false);
-    if (!server.apiToken) return;
-    try {
-      const clip = (await Clipboard.getStringAsync()).trim();
-      const urls = extractTweetUrls(clip);
-      if (urls.length === 0) {
-        showToast('剪贴板中未识别到有效的 X / Twitter 推文链接');
-        return;
-      }
-      const key = urls.join('|');
-      if (key === lastIngestedClipRef.current) {
-        showToast('该推文刚刚已提交入库');
-        return;
-      }
-      const res = await submitDownload(
-        activeBaseUrlRef.current,
-        server.apiToken,
-        urls,
-        true,
-      );
-      if (res.queued > 0) {
-        lastIngestedClipRef.current = key;
-        showToast('已加入下载队列，完成后将自动同步');
-        if (res.job_ids?.length) {
-          trackIngestJobs(res.job_ids);
-        }
-      } else {
-        showToast('提交失败，请检查链接格式');
-      }
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : '入库失败');
-    }
-  }, [server.apiToken, server.baseUrl, showToast, trackIngestJobs]);
+  const handleOpenLightbox = useCallback((post: Post, idx: number) => {
+    setLightboxTarget({ post, mediaIndex: idx });
+  }, []);
 
-  const clipboardPrompt: ClipboardPromptSpec | null = clipboardPromptVisible
-    ? {
-        onIngest: () => void handleClipboardIngest(),
-        onDismiss: () => setClipboardPromptVisible(false),
-      }
-    : null;
+  const handleOpenDetail = useCallback((post: Post, idx: number) => {
+    setDetailTarget({ post, mediaIndex: idx });
+  }, []);
+
+  const handleSaveCurrentVoid = useCallback(
+    (post: Post, media?: MediaItem | null) => {
+      void handleSaveCurrent(post, media);
+    },
+    [handleSaveCurrent],
+  );
+
+  const handleCopyLinkVoid = useCallback(
+    (post: Post) => {
+      void handleCopyLink(post);
+    },
+    [handleCopyLink],
+  );
+
+  const handleRefreshTrue = useCallback(() => {
+    void loadFirstPage(true);
+  }, [loadFirstPage]);
+
+  const handleLoadMoreVoid = useCallback(() => {
+    void loadMore();
+  }, [loadMore]);
+
+  const handleOpenFilterSheet = useCallback(() => {
+    setFilterOpen(true);
+  }, []);
+
+  const handleDiscoverScrollDir = useCallback((down: boolean) => {
+    setBarRecessed(activeTabRef.current === 'discover' && down);
+  }, []);
+
+  const handleOpenProfile = useCallback(() => {
+    switchTab('profile');
+  }, [switchTab]);
+
+  const handleJobsCompleted = useCallback(() => {
+    void silentSyncLatest(false);
+  }, [silentSyncLatest]);
+
+  const isFeedFocused = activeTab === 'feed';
+  const feedKeyExtractor = useCallback((item: Post) => item.id, []);
+
+  const getFeedItemLayout = useCallback(
+    (_: ArrayLike<Post> | null | undefined, index: number) => ({
+      length: feedHeight,
+      offset: feedHeight * index,
+      index,
+    }),
+    [feedHeight],
+  );
+
+  const feedRefreshControl = useMemo(
+    () => (
+      <RefreshControl
+        refreshing={refreshing}
+        onRefresh={handleRefreshTrue}
+        tintColor={palette.muted}
+      />
+    ),
+    [refreshing, handleRefreshTrue, palette.muted],
+  );
+
+  const feedListFooter = useMemo(
+    () =>
+      loadingMore ? (
+        <View style={styles.footerLoader}>
+          <ActivityIndicator size="small" color={palette.muted} />
+        </View>
+      ) : undefined,
+    [loadingMore, palette.muted],
+  );
+
+  const renderFeedItem = useCallback(
+    ({ item, index }: { item: Post; index: number }) => (
+      <FeedSlide
+        post={item}
+        slideIndex={index}
+        syncedMediaIndex={syncedMediaMap[item.id]}
+        scrollY={scrollY}
+        width={windowWidth}
+        height={feedHeight}
+        bottomInset={bottomBarSpace}
+        palette={palette}
+        isActive={isFeedFocused && index === activeIndex}
+        isNearby={Math.abs(index - activeIndex) <= 1}
+        focusMode={focusMode && index === activeIndex}
+        muted={videoMuted}
+        onToggleMuted={handleToggleMuted}
+        tags={tags}
+        onMediaIndexChange={handleMediaIndexChange}
+        onFocusModeChange={setFocusMode}
+        onOpenLightbox={handleOpenLightbox}
+        onOpenDetail={handleOpenDetail}
+        onFilterAuthor={handleFilterAuthor}
+        onFilterTag={handleFilterTag}
+        onSaveCurrent={handleSaveCurrentVoid}
+        onCopyLink={handleCopyLinkVoid}
+      />
+    ),
+    [
+      syncedMediaMap,
+      scrollY,
+      windowWidth,
+      feedHeight,
+      bottomBarSpace,
+      palette,
+      isFeedFocused,
+      activeIndex,
+      focusMode,
+      videoMuted,
+      handleToggleMuted,
+      tags,
+      handleMediaIndexChange,
+      handleOpenLightbox,
+      handleOpenDetail,
+      handleFilterAuthor,
+      handleFilterTag,
+      handleSaveCurrentVoid,
+      handleCopyLinkVoid,
+    ],
+  );
 
   const activeFilterCount =
     (filters.tag ? 1 : 0) +
@@ -743,7 +558,6 @@ export function FeedScreen({
     (filters.author ? 1 : 0) +
     (filters.q.trim() ? 1 : 0);
 
-  // Secondary/hidden filters only — switching top "图片/视频" sub-tab should not light global blue dots (P0-4)
   const hasSecondaryFilters = Boolean(
     filters.tag ||
       filters.author ||
@@ -755,7 +569,7 @@ export function FeedScreen({
   );
 
   const secondaryFilterChip =
-    filters.tag ||
+    (filters.tag ? formatTagName(filters.tag) : null) ||
     (filters.author ? `@${filters.author.replace(/^@/, '')}` : null) ||
     (filters.q.trim() ? filters.q.trim() : null);
 
@@ -771,99 +585,32 @@ export function FeedScreen({
   return (
     <View style={[styles.root, { backgroundColor: palette.bg }]}>
       <View style={styles.content}>
-        {/* Tab 1: Logo-Free Single-Row Header + Vertical Swipe Feed */}
         <View
+          pointerEvents={activeTab === 'feed' ? 'auto' : 'none'}
+          accessibilityElementsHidden={activeTab !== 'feed'}
+          importantForAccessibility={
+            activeTab === 'feed' ? 'yes' : 'no-hide-descendants'
+          }
           style={[
             styles.tabPane,
-            activeTab !== 'feed' && styles.hiddenPane,
+            activeTab === 'feed' ? styles.activePane : styles.inactivePane,
           ]}
         >
-          <Animated.View
-            pointerEvents={focusMode ? 'none' : 'auto'}
-            style={[
-              styles.headerWrap,
-              {
-                paddingTop: insets.top,
-                backgroundColor: palette.glassBg,
-                opacity: headerOpacity,
-                transform: [{ translateY: headerShiftY }],
-              },
-            ]}
-          >
-            <View style={styles.headerRow}>
-              <View style={styles.headerLeft}>
-                {secondaryFilterChip ? (
-                  <View style={styles.filterChipWrap}>
-                    <Chip
-                      label={secondaryFilterChip}
-                      size="sm"
-                      trailingIcon="close"
-                      palette={palette}
-                      onPress={clearFilters}
-                    />
-                  </View>
-                ) : null}
-              </View>
+          <FeedHeader
+            topInset={insets.top}
+            palette={palette}
+            focusMode={focusMode}
+            headerOpacity={headerOpacity}
+            headerShiftY={headerShiftY}
+            selectedKind={filters.kind}
+            secondaryFilterChip={secondaryFilterChip}
+            hasSecondaryFilters={hasSecondaryFilters}
+            onSelectKind={handleSelectKind}
+            onScrollTop={handleScrollTop}
+            onClearFilters={clearFilters}
+            onOpenFilterSheet={handleOpenFilterSheet}
+          />
 
-              {/* Center: Fixed-Slot Sub-Tabs with Spring Sliding Underline */}
-              <View accessibilityRole="tablist" style={styles.subTabs}>
-                {FEED_SUBTABS.map((tab) => {
-                  const active = filters.kind === tab.value;
-                  return (
-                    <Pressable
-                      key={tab.label}
-                      onPress={() => {
-                        if (active) {
-                          jumpFeedTo(0, true);
-                        } else {
-                          setFilters((f) => ({ ...f, kind: tab.value }));
-                        }
-                      }}
-                      accessibilityRole="tab"
-                      accessibilityState={{ selected: active }}
-                      accessibilityLabel={`查看${tab.label}`}
-                      style={styles.subTabItem}
-                    >
-                      <Text
-                        style={[
-                          TYPE.callout,
-                          {
-                            color: active ? palette.text : palette.subtle,
-                            fontWeight: active ? '600' : '500',
-                          },
-                        ]}
-                      >
-                        {tab.label}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-                <Animated.View
-                  testID="feed-subtab-indicator"
-                  pointerEvents="none"
-                  style={[
-                    styles.subTabIndicator,
-                    {
-                      backgroundColor: palette.text,
-                      transform: [{ translateX: subtabX }],
-                    },
-                  ]}
-                />
-              </View>
-
-              <View style={styles.headerRight}>
-                <IconButton
-                  icon="sliders"
-                  palette={palette}
-                  badgeDot={hasSecondaryFilters}
-                  accessibilityLabel="筛选"
-                  onPress={() => setFilterOpen(true)}
-                />
-              </View>
-            </View>
-          </Animated.View>
-
-          {/* Feed Stage */}
           <View style={styles.feedArea} onLayout={handleFeedLayout}>
             {loading ? (
               <FeedStageSkeleton
@@ -874,14 +621,14 @@ export function FeedScreen({
               <EmptyState
                 palette={palette}
                 icon="wifi-off"
-                title="加载失败"
+                title={t('common.loadFailed')}
                 subtitle={error}
                 primaryAction={{
-                  label: '重试',
+                  label: t('common.retry'),
                   onPress: () => void loadFirstPage(false),
                 }}
                 secondaryAction={{
-                  label: '切换服务器',
+                  label: t('feed.switchServer'),
                   onPress: () => switchTab('profile'),
                 }}
               />
@@ -889,15 +636,15 @@ export function FeedScreen({
               <EmptyState
                 palette={palette}
                 icon="gallery"
-                title="暂无匹配的设计灵感"
+                title={t('feed.emptyTitle')}
                 subtitle={
                   activeFilterCount > 0
-                    ? '尝试清空筛选条件查看全部收藏'
-                    : '切到底部 + 粘贴推文链接开始收藏'
+                    ? t('feed.emptyFilteredSubtitle')
+                    : t('feed.emptyDefaultSubtitle')
                 }
                 primaryAction={
                   activeFilterCount > 0
-                    ? { label: '重置筛选', onPress: clearFilters }
+                    ? { label: t('common.resetFilters'), onPress: clearFilters }
                     : undefined
                 }
               />
@@ -905,17 +652,13 @@ export function FeedScreen({
               <Animated.FlatList
                 ref={feedRef}
                 data={posts}
-                keyExtractor={(item) => item.id}
+                keyExtractor={feedKeyExtractor}
                 pagingEnabled
                 disableIntervalMomentum
                 directionalLockEnabled
                 decelerationRate="fast"
                 showsVerticalScrollIndicator={false}
-                getItemLayout={(_, index) => ({
-                  length: feedHeight,
-                  offset: feedHeight * index,
-                  index,
-                })}
+                getItemLayout={getFeedItemLayout}
                 windowSize={3}
                 maxToRenderPerBatch={2}
                 initialNumToRender={2}
@@ -923,60 +666,14 @@ export function FeedScreen({
                 onMomentumScrollEnd={handleFeedSettle}
                 onScrollEndDrag={handleFeedSettle}
                 scrollEventThrottle={16}
-                onEndReached={() => void loadMore()}
+                onEndReached={handleLoadMoreVoid}
                 onEndReachedThreshold={0.6}
-                refreshControl={
-                  <RefreshControl
-                    refreshing={refreshing}
-                    onRefresh={() => void loadFirstPage(true)}
-                    tintColor={palette.muted}
-                  />
-                }
-                ListFooterComponent={
-                  loadingMore ? (
-                    <View style={styles.footerLoader}>
-                      <ActivityIndicator size="small" color={palette.muted} />
-                    </View>
-                  ) : undefined
-                }
-                renderItem={({ item, index }) => (
-                  <FeedSlide
-                    post={item}
-                    slideIndex={index}
-                    syncedMediaIndex={syncedMediaMap[item.id]}
-                    scrollY={scrollY}
-                    width={windowWidth}
-                    height={feedHeight}
-                    bottomInset={bottomBarSpace}
-                    palette={palette}
-                    isActive={activeTab === 'feed' && index === activeIndex}
-                    isNearby={
-                      activeTab === 'feed' && Math.abs(index - activeIndex) <= 1
-                    }
-                    focusMode={focusMode && index === activeIndex}
-                    muted={videoMuted}
-                    onToggleMuted={handleToggleMuted}
-                    tags={tags}
-                    onMediaIndexChange={handleMediaIndexChange}
-                    onFocusModeChange={setFocusMode}
-                    onOpenLightbox={(post, idx) =>
-                      setLightboxTarget({ post, mediaIndex: idx })
-                    }
-                    onOpenDetail={(post, idx) =>
-                      setDetailTarget({ post, mediaIndex: idx })
-                    }
-                    onFilterAuthor={handleFilterAuthor}
-                    onFilterTag={handleFilterTag}
-                    onSaveCurrent={(post, media) =>
-                      void handleSaveCurrent(post, media)
-                    }
-                    onCopyLink={(post) => void handleCopyLink(post)}
-                  />
-                )}
+                refreshControl={feedRefreshControl}
+                ListFooterComponent={feedListFooter}
+                renderItem={renderFeedItem}
               />
             )}
 
-            {/* Gallery Focus subtle pill hint (Idea 1) */}
             {focusMode ? (
               <View
                 pointerEvents="none"
@@ -990,19 +687,25 @@ export function FeedScreen({
                 ]}
               >
                 <Text style={[TYPE.micro, { color: palette.muted }]}>
-                  展厅静默态 · 松手恢复界面
+                  {t('feed.focusHint')}
                 </Text>
               </View>
             ) : null}
           </View>
         </View>
 
-        {/* Tab 2: Lazy-Mounted Keep-Alive Discovery Masonry */}
         {visitedTabs.discover ? (
           <View
+            pointerEvents={activeTab === 'discover' ? 'auto' : 'none'}
+            accessibilityElementsHidden={activeTab !== 'discover'}
+            importantForAccessibility={
+              activeTab === 'discover' ? 'yes' : 'no-hide-descendants'
+            }
             style={[
               styles.tabPane,
-              activeTab !== 'discover' && styles.hiddenPane,
+              activeTab === 'discover'
+                ? styles.activePane
+                : styles.inactivePane,
             ]}
           >
             <DiscoverTab
@@ -1017,27 +720,29 @@ export function FeedScreen({
               palette={palette}
               topInset={insets.top}
               onChangeFilters={setFilters}
-              onRefresh={() => void loadFirstPage(true)}
-              onLoadMore={() => void loadMore()}
+              onRefresh={handleRefreshTrue}
+              onLoadMore={handleLoadMoreVoid}
               onSelectPost={handleSelectDiscoverPost}
-              onSavePost={(post) => void handleSaveCurrent(post)}
+              onSavePost={handleSaveCurrentVoid}
               onRandom={handleRandom}
-              onOpenFilterSheet={() => setFilterOpen(true)}
-              onScrollDirectionChange={(down) =>
-                setBarRecessed(activeTab === 'discover' && down)
-              }
+              onOpenFilterSheet={handleOpenFilterSheet}
+              onScrollDirectionChange={handleDiscoverScrollDir}
               scrollRef={discoverScrollRef}
               bottomClearance={bottomBarSpace}
             />
           </View>
         ) : null}
 
-        {/* Tab 3: Lazy-Mounted Keep-Alive Ingest Composer & Activity */}
         {visitedTabs.ingest ? (
           <View
+            pointerEvents={activeTab === 'ingest' ? 'auto' : 'none'}
+            accessibilityElementsHidden={activeTab !== 'ingest'}
+            importantForAccessibility={
+              activeTab === 'ingest' ? 'yes' : 'no-hide-descendants'
+            }
             style={[
               styles.tabPane,
-              activeTab !== 'ingest' && styles.hiddenPane,
+              activeTab === 'ingest' ? styles.activePane : styles.inactivePane,
             ]}
           >
             <IngestTab
@@ -1048,22 +753,26 @@ export function FeedScreen({
               activeRoute={activeRoute}
               isFocused={activeTab === 'ingest'}
               onOpenTokenSettings={handleOpenTokenSettings}
-              onOpenProfile={() => switchTab('profile')}
+              onOpenProfile={handleOpenProfile}
               onOpenPost={handleOpenIngestPost}
               onJobsQueued={trackIngestJobs}
-              onJobsCompleted={() => void silentSyncLatest(false)}
+              onJobsCompleted={handleJobsCompleted}
               onToast={showToast}
               bottomClearance={bottomBarSpace}
             />
           </View>
         ) : null}
 
-        {/* Tab 4: Lazy-Mounted Keep-Alive Profile & Server Management */}
         {visitedTabs.profile ? (
           <View
+            pointerEvents={activeTab === 'profile' ? 'auto' : 'none'}
+            accessibilityElementsHidden={activeTab !== 'profile'}
+            importantForAccessibility={
+              activeTab === 'profile' ? 'yes' : 'no-hide-descendants'
+            }
             style={[
               styles.tabPane,
-              activeTab !== 'profile' && styles.hiddenPane,
+              activeTab === 'profile' ? styles.activePane : styles.inactivePane,
             ]}
           >
             <ProfileTab
@@ -1086,7 +795,6 @@ export function FeedScreen({
         ) : null}
       </View>
 
-      {/* 2px Top Edge Sweeping Indeterminate Progress Beam */}
       <TopProgressBar
         visible={
           (loading || refreshing) &&
@@ -1096,17 +804,15 @@ export function FeedScreen({
         top={insets.top}
       />
 
-      {/* Unobtrusive Corner `[ ◐ 加载中 ]` Status Pill */}
       <FloatingLoadingPill
         visible={
           loading && (activeTab === 'feed' || activeTab === 'discover')
         }
-        label={server.remoteUrl ? '探测线路' : '加载中'}
+        label={server.remoteUrl ? t('feed.probingRoute') : t('common.loading')}
         palette={palette}
         bottom={bottomBarSpace + 6}
       />
 
-      {/* Floating Apple Liquid Glass Bottom Navigation Bar */}
       <BottomTabBar
         activeTab={activeTab}
         palette={palette}
@@ -1118,7 +824,6 @@ export function FeedScreen({
         onSelect={handleSelectTab}
       />
 
-      {/* Spring-Animated Toast Banner (supports color swatch dot) */}
       <ToastBanner
         message={toast?.message ?? null}
         colorDot={toast?.colorDot}
@@ -1126,7 +831,6 @@ export function FeedScreen({
         top={insets.top + CONTROL_HEIGHT.header + SPACE.md}
       />
 
-      {/* Fullscreen Tall/Zoom Image Lightbox (P0-1 + P0-2) */}
       <ImageLightbox
         visible={lightboxTarget !== null}
         post={lightboxTarget?.post ?? null}
@@ -1137,7 +841,6 @@ export function FeedScreen({
         onSaveCurrent={(post, media) => handleSaveCurrent(post, media, true)}
       />
 
-      {/* Detail & Filter Modals */}
       <DetailModal
         visible={detailTarget !== null}
         palette={palette}
@@ -1165,7 +868,6 @@ export function FeedScreen({
   );
 }
 
-// Keep unused ScrollView import type safe if needed
 export type _ScrollViewRef = ScrollView;
 
 const styles = StyleSheet.create({
@@ -1174,63 +876,22 @@ const styles = StyleSheet.create({
   },
   content: {
     flex: 1,
-  },
-  tabPane: {
-    flex: 1,
-  },
-  hiddenPane: {
-    display: 'none',
-  },
-  headerWrap: {
-    zIndex: 10,
-  },
-  headerRow: {
-    height: CONTROL_HEIGHT.header,
-    paddingHorizontal: SPACE.md,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  headerLeft: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: SPACE.xs,
-    minWidth: 0,
-  },
-  counter: {
-    fontWeight: '600',
-    flexShrink: 0,
-    paddingLeft: 2,
-  },
-  filterChipWrap: {
-    maxWidth: 74,
-    flexShrink: 1,
-  },
-  subTabs: {
-    width: SUBTAB_WIDTH * FEED_SUBTABS.length,
-    height: CONTROL_HEIGHT.header,
-    flexDirection: 'row',
-    alignItems: 'stretch',
     position: 'relative',
   },
-  subTabItem: {
-    width: SUBTAB_WIDTH,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  subTabIndicator: {
+  tabPane: {
     position: 'absolute',
-    bottom: 4,
+    top: 0,
     left: 0,
-    width: SUBTAB_INDICATOR_W,
-    height: 2,
-    borderRadius: 1,
+    right: 0,
+    bottom: 0,
   },
-  headerRight: {
-    flex: 1,
-    alignItems: 'flex-end',
-    justifyContent: 'center',
+  activePane: {
+    opacity: 1,
+    zIndex: 1,
+  },
+  inactivePane: {
+    opacity: 0,
+    zIndex: 0,
   },
   feedArea: {
     flex: 1,

@@ -1,4 +1,5 @@
-import type { MediaItem, Post, SortKey } from './types';
+import { getCurrentLocale, tFor } from './i18n';
+import type { Locale, MediaItem, Post, SortKey } from './types';
 
 export const SYSTEM_TAGS = new Set([
   '英文',
@@ -17,13 +18,20 @@ export const SYSTEM_TAGS = new Set([
 
 export const DEFAULT_SORT: SortKey = 'added';
 
-export const SORT_OPTIONS: { value: SortKey; label: string }[] = [
-  { value: 'added', label: '入库' },
-  { value: 'new', label: '最新' },
-  { value: 'old', label: '最早' },
-  { value: 'size', label: '体积' },
-  { value: 'duration', label: '时长' },
-];
+export function getSortOptions(
+  locale: Locale = getCurrentLocale(),
+): { value: SortKey; label: string }[] {
+  return [
+    { value: 'added', label: tFor(locale, 'sort.added') },
+    { value: 'new', label: tFor(locale, 'sort.new') },
+    { value: 'old', label: tFor(locale, 'sort.old') },
+    { value: 'size', label: tFor(locale, 'sort.size') },
+    { value: 'duration', label: tFor(locale, 'sort.duration') },
+  ];
+}
+
+export const SORT_OPTIONS: { value: SortKey; label: string }[] =
+  getSortOptions('en');
 
 export function isVideoMedia(
   item?: { kind?: string | null; mime?: string | null } | null,
@@ -102,7 +110,10 @@ export function shortJobUrl(url: string): string {
   }
 }
 
-export function parseJobMeta(url: string): {
+export function parseJobMeta(
+  url: string,
+  locale: Locale = getCurrentLocale(),
+): {
   author: string | null;
   shortId: string | null;
   fallback: string;
@@ -122,7 +133,9 @@ export function parseJobMeta(url: string): {
       return {
         author,
         shortId,
-        fallback: author ? `${author} ${shortId}` : `推文 ${shortId}`,
+        fallback: author
+          ? `${author} ${shortId}`
+          : tFor(locale, 'format.postFallback', { shortId }),
       };
     }
     const clean = `${parsed.host}${parsed.pathname}${parsed.search}`.replace(
@@ -189,33 +202,41 @@ export function formatCompactDate(iso?: string | null): string {
   return `${d.getFullYear()}/${mo}/${da}`;
 }
 
-export function timeAgo(iso?: string | null): string {
+export function timeAgo(
+  iso?: string | null,
+  locale: Locale = getCurrentLocale(),
+): string {
   if (!iso) return '';
   const t = new Date(iso).getTime();
   if (Number.isNaN(t)) return '';
   const diff = Date.now() - t;
   const min = Math.floor(diff / 60000);
-  if (min < 1) return '刚刚';
-  if (min < 60) return `${min} 分钟前`;
+  if (min < 1) return tFor(locale, 'time.justNow');
+  if (min < 60) return tFor(locale, 'time.minutesAgo', { n: min });
   const h = Math.floor(min / 60);
-  if (h < 24) return `${h} 小时前`;
+  if (h < 24) return tFor(locale, 'time.hoursAgo', { n: h });
   const d = Math.floor(h / 24);
-  if (d < 30) return `${d} 天前`;
+  if (d < 30) return tFor(locale, 'time.daysAgo', { n: d });
   return formatDate(iso);
 }
 
-export function humanizeError(raw?: string | null): string {
+export function humanizeError(
+  raw?: string | null,
+  locale: Locale = getCurrentLocale(),
+): string {
   const detail = (raw ?? '').trim();
-  if (!detail) return '下载失败，请重试';
-  if (/unsupported url/i.test(detail)) return '暂不支持该链接来源';
+  if (!detail) return tFor(locale, 'error.downloadFailed');
+  if (/unsupported url/i.test(detail)) {
+    return tFor(locale, 'error.unsupportedUrl');
+  }
   if (/private|protected|login|cookie|nsfw|age[- ]restricted/i.test(detail)) {
-    return '内容受限，可能需要配置 X 登录 Cookie';
+    return tFor(locale, 'error.restrictedContent');
   }
   if (/timeout|timed out|connection|network|urlopen|ssl/i.test(detail)) {
-    return '网络超时或连接失败，请重试';
+    return tFor(locale, 'error.networkTimeout');
   }
   if (/404|deleted|not found|suspended|no status found/i.test(detail)) {
-    return '推文已删除或不可访问';
+    return tFor(locale, 'error.postUnavailable');
   }
   const firstLine = detail.split(/\r?\n/)[0].trim();
   return firstLine.length > 80 ? `${firstLine.slice(0, 78)}…` : firstLine;
@@ -225,6 +246,7 @@ export function getMetaParts(
   post: Post,
   media: MediaItem[],
   currentMedia: MediaItem | null,
+  locale: Locale = getCurrentLocale(),
 ): string[] {
   const specText = (() => {
     if (currentMedia?.width && currentMedia?.height) {
@@ -233,10 +255,12 @@ export function getMetaParts(
     if (post.width && post.height) {
       return `${post.width} × ${post.height}`;
     }
-    if (media.length > 1) return `${media.length} 项媒体`;
-    if (post.media_kind === 'video') return '视频';
-    if (post.media_kind === 'image') return '原图';
-    return '纯文字';
+    if (media.length > 1) {
+      return tFor(locale, 'meta.mediaCount', { count: media.length });
+    }
+    if (post.media_kind === 'video') return tFor(locale, 'meta.video');
+    if (post.media_kind === 'image') return tFor(locale, 'meta.image');
+    return tFor(locale, 'meta.textOnly');
   })();
 
   const sizeParts: string[] = [];

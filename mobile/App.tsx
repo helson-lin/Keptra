@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { startTransition, useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Linking,
   Platform,
@@ -11,6 +11,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { extractHostLabel } from './src/api';
 import { BrandMark } from './src/components/BrandMark';
+import { I18nProvider } from './src/i18n';
 import { parsePairingPayload } from './src/pairing';
 import { FeedScreen } from './src/screens/FeedScreen';
 import { OnboardingScreen } from './src/screens/OnboardingScreen';
@@ -21,7 +22,7 @@ import {
   saveConfig,
 } from './src/storage';
 import { resolvePalette } from './src/theme';
-import type { AppConfig, ServerProfile, ThemeMode } from './src/types';
+import type { AppConfig, Locale, ServerProfile, ThemeMode } from './src/types';
 
 function MainApp() {
   const systemScheme = useColorScheme();
@@ -49,7 +50,9 @@ function MainApp() {
   const persist = useCallback((updater: (prev: AppConfig) => AppConfig) => {
     setConfig((prev) => {
       const next = updater(prev);
-      void saveConfig(next);
+      setTimeout(() => {
+        void saveConfig(next);
+      }, 0);
       return next;
     });
   }, []);
@@ -111,7 +114,10 @@ function MainApp() {
     return () => sub.remove();
   }, [hydrated, applyPairingUrl]);
 
-  const palette = resolvePalette(config.themeMode, systemScheme);
+  const palette = useMemo(
+    () => resolvePalette(config.themeMode, systemScheme),
+    [config.themeMode, systemScheme],
+  );
 
   const handleAddServer = useCallback(
     (data: {
@@ -182,6 +188,17 @@ function MainApp() {
     [persist],
   );
 
+  const handleChangeLanguage = useCallback(
+    (language: Locale) => {
+      startTransition(() => {
+        persist((prev) =>
+          prev.language === language ? prev : { ...prev, language },
+        );
+      });
+    },
+    [persist],
+  );
+
   const handleChangeVideoMutedDefault = useCallback(
     (videoMutedDefault: boolean) => {
       persist((prev) => ({ ...prev, videoMutedDefault }));
@@ -203,29 +220,31 @@ function MainApp() {
     null;
 
   return (
-    <View style={[styles.root, { backgroundColor: palette.bg }]}>
-      <StatusBar style={palette.isDark ? 'light' : 'dark'} />
-      {activeServer ? (
-        <FeedScreen
-          server={activeServer}
-          config={config}
-          palette={palette}
-          onSelectServer={handleSelectServer}
-          onAddServer={handleAddServer}
-          onUpdateServer={handleUpdateServer}
-          onDeleteServer={handleDeleteServer}
-          onChangeTheme={handleChangeTheme}
-          onChangeVideoMutedDefault={handleChangeVideoMutedDefault}
-        />
-      ) : (
-        <OnboardingScreen
-          palette={palette}
-          themeMode={config.themeMode}
-          onChangeTheme={handleChangeTheme}
-          onConnect={handleAddServer}
-        />
-      )}
-    </View>
+    <I18nProvider locale={config.language} onChangeLocale={handleChangeLanguage}>
+      <View style={[styles.root, { backgroundColor: palette.bg }]}>
+        <StatusBar style={palette.isDark ? 'light' : 'dark'} />
+        {activeServer ? (
+          <FeedScreen
+            server={activeServer}
+            config={config}
+            palette={palette}
+            onSelectServer={handleSelectServer}
+            onAddServer={handleAddServer}
+            onUpdateServer={handleUpdateServer}
+            onDeleteServer={handleDeleteServer}
+            onChangeTheme={handleChangeTheme}
+            onChangeVideoMutedDefault={handleChangeVideoMutedDefault}
+          />
+        ) : (
+          <OnboardingScreen
+            palette={palette}
+            themeMode={config.themeMode}
+            onChangeTheme={handleChangeTheme}
+            onConnect={handleAddServer}
+          />
+        )}
+      </View>
+    </I18nProvider>
   );
 }
 

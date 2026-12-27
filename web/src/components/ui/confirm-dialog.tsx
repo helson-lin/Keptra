@@ -9,6 +9,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
+import { useI18n } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
 export function ConfirmDialog({
@@ -16,8 +17,8 @@ export function ConfirmDialog({
   onOpenChange,
   title,
   description,
-  confirmLabel = '确定',
-  cancelLabel = '取消',
+  confirmLabel,
+  cancelLabel,
   variant = 'default',
   busy = false,
   onConfirm,
@@ -32,6 +33,9 @@ export function ConfirmDialog({
   busy?: boolean
   onConfirm: () => Promise<void> | void
 }) {
+  const { t } = useI18n()
+  const resolvedConfirm = confirmLabel ?? t('common.confirm')
+  const resolvedCancel = cancelLabel ?? t('common.cancel')
   return (
     <Dialog open={open} onOpenChange={(next) => !busy && onOpenChange(next)}>
       <DialogContent className="agndex-dashboard sm:max-w-sm">
@@ -46,7 +50,7 @@ export function ConfirmDialog({
             disabled={busy}
             onClick={() => onOpenChange(false)}
           >
-            {cancelLabel}
+            {resolvedCancel}
           </Button>
           <Button
             type="button"
@@ -61,7 +65,7 @@ export function ConfirmDialog({
             }}
           >
             {busy ? <Loader2 className="size-4 animate-spin" /> : null}
-            {confirmLabel}
+            {resolvedConfirm}
           </Button>
         </DialogFooter>
       </DialogContent>

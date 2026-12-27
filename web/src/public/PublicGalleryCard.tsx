@@ -27,6 +27,7 @@ import {
   formatSmartDate,
   isVideoMedia,
 } from '@/lib/format'
+import { useI18n } from '@/lib/i18n'
 import type { MediaItem, Post } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
@@ -148,6 +149,7 @@ function GalleryVideo({
   mode: 'gallery' | 'wall'
   onOpen: (p: Post) => void
 }) {
+  const { t } = useI18n()
   const ref = useRef<HTMLVideoElement>(null)
   const [active, setActive] = useState(false)
   const [playing, setPlaying] = useState(false)
@@ -189,7 +191,7 @@ function GalleryVideo({
       onBlur={stop}
       className="relative block w-full overflow-hidden bg-secondary"
       style={{ aspectRatio: ratio }}
-      aria-label={`播放视频：${altText}`}
+      aria-label={t('post.playVideo', { alt: altText })}
     >
       {post.poster_url ? (
         <img
@@ -265,6 +267,7 @@ export const PublicGalleryCard = memo(function PublicGalleryCard({
   tagColor: (name: string) => string | undefined
 }) {
   const toast = useToast()
+  const { t, formatTagName } = useI18n()
   const [selected, setSelected] = useState(0)
   const [copied, setCopied] = useState(false)
   const [measuredTall, setMeasuredTall] = useState(false)
@@ -286,23 +289,24 @@ export const PublicGalleryCard = memo(function PublicGalleryCard({
 
   const cleanedText = useMemo(() => cleanPreviewText(post.text), [post.text])
   const handle = post.author_handle?.replace(/^@/, '') || null
-  const authorLabel = handle ? `@${handle}` : post.author_name || '未知作者'
+  const authorLabel = handle ? `@${handle}` : post.author_name || t('common.unknownAuthor')
   const authorInitial = (post.author_name || handle || 'X').charAt(0).toUpperCase()
-  const topicTag = post.tags.find((t) => !SYSTEM_TAGS.has(t))
+  const topicTag = post.tags.find((tagName) => !SYSTEM_TAGS.has(tagName))
+  const topicTagLabel = topicTag ? formatTagName(topicTag) : undefined
   const tagDot = topicTag ? tagColor(topicTag) : undefined
   const dateLabel = formatSmartDate(post.created_at)
   const dateTitle = formatDateTime(post.created_at)
-  const altText = cleanedText ? cleanedText.slice(0, 60) : `${authorLabel} 作品`
+  const altText = cleanedText ? cleanedText.slice(0, 60) : t('post.authorWork', { author: authorLabel })
 
   const handleCopy = async (e?: React.MouseEvent) => {
     e?.stopPropagation()
     const ok = await copyUrl(post.url)
     if (ok) {
       setCopied(true)
-      toast.success('已复制原推文链接', { id: 'copy-link' })
+      toast.success(t('post.copiedLink'), { id: 'copy-link' })
       window.setTimeout(() => setCopied(false), 1600)
     } else {
-      toast.error('复制失败，请手动打开链接', { id: 'copy-link' })
+      toast.error(t('post.copyLinkFailed'), { id: 'copy-link' })
     }
   }
 
@@ -343,7 +347,7 @@ export const PublicGalleryCard = memo(function PublicGalleryCard({
               onClick={() => onOpen(post)}
               className="block w-full overflow-hidden bg-secondary"
               style={{ aspectRatio: ratio }}
-              aria-label={`查看作品：${altText}`}
+              aria-label={t('post.viewWork', { alt: altText })}
             >
               <img
                 src={item.url}
@@ -392,7 +396,7 @@ export const PublicGalleryCard = memo(function PublicGalleryCard({
                 mode === 'wall' && 'opacity-0',
               )}
             >
-              长图
+              {t('kind.tallImage')}
             </span>
           ) : null}
 
@@ -404,8 +408,8 @@ export const PublicGalleryCard = memo(function PublicGalleryCard({
                 e.stopPropagation()
                 triggerPublicDownload(post.id)
               }}
-              aria-label="下载原素材"
-              title="下载原素材"
+              aria-label={t('post.downloadOriginal')}
+              title={t('post.downloadOriginal')}
               className="flex size-7 items-center justify-center rounded-full transition-colors hover:bg-black/[0.06] dark:hover:bg-white/[0.12]"
             >
               <Download className="size-3.5" />
@@ -413,8 +417,8 @@ export const PublicGalleryCard = memo(function PublicGalleryCard({
             <button
               type="button"
               onClick={(e) => void handleCopy(e)}
-              aria-label="复制链接"
-              title="复制原推文链接"
+              aria-label={t('post.copyLink')}
+              title={t('post.copyOriginalLink')}
               className="flex size-7 items-center justify-center rounded-full transition-colors hover:bg-black/[0.06] dark:hover:bg-white/[0.12]"
             >
               {copied ? (
@@ -429,8 +433,8 @@ export const PublicGalleryCard = memo(function PublicGalleryCard({
                 e.stopPropagation()
                 window.open(post.url, '_blank', 'noreferrer')
               }}
-              aria-label="在 X 打开"
-              title="在 X 打开"
+              aria-label={t('post.openOnX')}
+              title={t('post.openOnX')}
               className="flex size-7 items-center justify-center rounded-full transition-colors hover:bg-black/[0.06] dark:hover:bg-white/[0.12]"
             >
               <ArrowUpRight className="size-3.5" />
@@ -442,7 +446,7 @@ export const PublicGalleryCard = memo(function PublicGalleryCard({
             <>
               <button
                 type="button"
-                aria-label="上一张"
+                aria-label={t('post.prevImage')}
                 onClick={(e) => {
                   e.stopPropagation()
                   setSelected((frameIndex - 1 + media.length) % media.length)
@@ -453,7 +457,7 @@ export const PublicGalleryCard = memo(function PublicGalleryCard({
               </button>
               <button
                 type="button"
-                aria-label="下一张"
+                aria-label={t('post.nextImage')}
                 onClick={(e) => {
                   e.stopPropagation()
                   setSelected((frameIndex + 1) % media.length)
@@ -472,13 +476,13 @@ export const PublicGalleryCard = memo(function PublicGalleryCard({
                 'absolute inset-x-3 z-20 hidden items-center gap-1 opacity-0 transition-opacity duration-200 group-hover:opacity-100 sm:flex',
                 mode === 'wall' ? 'bottom-12' : 'bottom-3',
               )}
-              aria-label="图片帧切换"
+              aria-label={t('media.scrubberAria')}
             >
               {media.map((m, idx) => (
                 <button
                   key={m.id ?? `${m.url}-${idx}`}
                   type="button"
-                  aria-label={`切换到第 ${idx + 1} 张`}
+                  aria-label={t('media.switchToImage', { n: idx + 1 })}
                   onClick={(e) => {
                     e.stopPropagation()
                     setSelected(idx)
@@ -524,10 +528,10 @@ export const PublicGalleryCard = memo(function PublicGalleryCard({
           )}
         >
           <p className="line-clamp-6 whitespace-pre-wrap break-words text-[14.5px] leading-[1.68] text-foreground">
-            {cleanedText || '（纯文字灵感）'}
+            {cleanedText || t('post.textInspirationPlaceholder')}
           </p>
           <div className="mt-5 flex items-center justify-between gap-2 text-[11px] text-subtle">
-            <span>纯文字</span>
+            <span>{t('kind.pureText')}</span>
             <span className="tabular-nums" title={dateTitle || undefined}>
               {dateLabel}
             </span>
@@ -553,7 +557,7 @@ export const PublicGalleryCard = memo(function PublicGalleryCard({
               <DropdownMenuTrigger asChild>
                 <button
                   type="button"
-                  aria-label="更多操作"
+                  aria-label={t('common.moreActions')}
                   className="-mr-1.5 flex size-8 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground sm:hidden"
                 >
                   <MoreHorizontal className="size-4" />
@@ -562,19 +566,19 @@ export const PublicGalleryCard = memo(function PublicGalleryCard({
               <DropdownMenuContent align="end" className="agndex-dashboard public-gallery w-36">
                 <DropdownMenuItem onClick={() => onOpen(post)}>
                   <StickyNote className="size-4" />
-                  查看详情
+                  {t('post.viewDetails')}
                 </DropdownMenuItem>
                 <DropdownMenuItem onClick={() => triggerPublicDownload(post.id)}>
                   <Download className="size-4" />
-                  下载原素材
+                  {t('post.downloadOriginal')}
                 </DropdownMenuItem>
                 <DropdownMenuItem onClick={() => void handleCopy()}>
                   <Link2 className="size-4" />
-                  复制链接
+                  {t('post.copyLink')}
                 </DropdownMenuItem>
                 <DropdownMenuItem onClick={() => window.open(post.url, '_blank', 'noreferrer')}>
                   <ExternalLink className="size-4" />
-                  在 X 打开
+                  {t('post.openOnX')}
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
@@ -589,7 +593,7 @@ export const PublicGalleryCard = memo(function PublicGalleryCard({
                   type="button"
                   onClick={() => onFilterAuthor(handle)}
                   className="truncate transition-colors hover:text-foreground"
-                  title={`筛选 @${handle} 的全部收藏`}
+                  title={t('post.filterByAuthor', { handle })}
                 >
                   {authorLabel}
                 </button>
@@ -609,12 +613,12 @@ export const PublicGalleryCard = memo(function PublicGalleryCard({
               ) : null}
             </div>
 
-            {topicTag ? (
+            {topicTag && topicTagLabel ? (
               <button
                 type="button"
                 onClick={() => onFilterTag(topicTag)}
                 className="hidden shrink-0 items-center gap-1 rounded-full bg-secondary px-2 py-0.5 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-border hover:text-foreground sm:inline-flex"
-                title={`按「${topicTag}」筛选`}
+                title={t('post.filterByTag', { tag: topicTagLabel })}
               >
                 {tagDot ? (
                   <span
@@ -622,7 +626,7 @@ export const PublicGalleryCard = memo(function PublicGalleryCard({
                     style={{ backgroundColor: tagDot }}
                   />
                 ) : null}
-                <span className="max-w-[74px] truncate">{topicTag}</span>
+                <span className="max-w-[74px] truncate">{topicTagLabel}</span>
               </button>
             ) : null}
           </div>

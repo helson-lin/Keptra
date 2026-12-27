@@ -38,7 +38,7 @@ export function useBoard() {
   const [stats, setStats] = useState<Stats | null>(null)
   const [jobs, setJobs] = useState<Job[]>([])
   const [jobsLoading, setJobsLoading] = useState(false)
-  const [loading, setLoading] = useState(true)
+  const [loadedFilterKey, setLoadedFilterKey] = useState<string | null>(null)
   const [loadingMore, setLoadingMore] = useState(false)
   const [hasMore, setHasMore] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -52,6 +52,8 @@ export function useBoard() {
     () => ({ ...filters, q: debouncedQ }),
     [filters, debouncedQ],
   )
+  const filterKey = JSON.stringify(activeFilters)
+  const loading = loadedFilterKey !== filterKey
 
   const loadPosts = useCallback(async (preserveLoaded = false) => {
     try {
@@ -68,9 +70,9 @@ export function useBoard() {
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
     } finally {
-      setLoading(false)
+      setLoadedFilterKey(filterKey)
     }
-  }, [activeFilters])
+  }, [activeFilters, filterKey])
 
   const loadMore = useCallback(async () => {
     if (busyMoreRef.current || loading || !hasMore) return
@@ -123,29 +125,135 @@ export function useBoard() {
 
   // Post list follows the active filters.
   useEffect(() => {
-    setLoading(true)
     offsetRef.current = 0
     postsLengthRef.current = 0
     void loadPosts(false)
   }, [loadPosts])
 
-  // Facets and jobs poll; poll harder while downloads are running, pause in background tabs.
+  // Facets and jobs stay synced via SSE (/api/events), with automatic polling fallback.
   const pending = stats?.pending_jobs ?? 0
   const busy = pending > 0 || jobs.some((j) => j.status === 'queued' || j.status === 'running')
   const lastBusy = useRef(false)
+  const [sseConnected, setSseConnected] = useState(false)
+  const loadPostsRef = useRef(loadPosts)
+  const loadFacetsRef = useRef(loadFacets)
+  const loadJobsRef = useRef(loadJobs)
 
   useEffect(() => {
-    void loadFacets()
-    void loadJobs()
-  }, [loadFacets, loadJobs])
+    loadPostsRef.current = loadPosts
+    loadFacetsRef.current = loadFacets
+    loadJobsRef.current = loadJobs
+  }, [loadPosts, loadFacets, loadJobs])
 
   useEffect(() => {
-    const period = busy ? 2500 : 15000
+    let alive = true
+    void Promise.allSettled([api.tags(), api.authors(), api.stats(), api.listJobs(40)]).then(
+      ([tRes, aRes, sRes, jRes]) => {
+        if (!alive) return
+        if (tRes.status === 'fulfilled') {
+          setTags(tRes.value.items)
+          setUntagged(tRes.value.untagged ?? 0)
+        }
+        if (aRes.status === 'fulfilled') setAuthors(aRes.value.items)
+        if (sRes.status === 'fulfilled') setStats(sRes.value)
+        if (jRes.status === 'fulfilled') setJobs(jRes.value.items)
+      },
+    )
+    return () => {
+      alive = false
+    }
+  }, [])
+
+  useEffect(() => {
+    if (typeof EventSource === 'undefined') return
+    let postTimer: number | null = null
+    let facetTimer: number | null = null
+
+    const schedulePostsRefresh = () => {
+      if (postTimer !== null) window.clearTimeout(postTimer)
+      postTimer = window.setTimeout(() => {
+        postTimer = null
+        void loadPostsRef.current(true)
+        void loadFacetsRef.current()
+      }, 250)
+    }
+
+    const scheduleFacetsRefresh = () => {
+      if (facetTimer !== null) window.clearTimeout(facetTimer)
+      facetTimer = window.setTimeout(() => {
+        facetTimer = null
+        void loadFacetsRef.current()
+      }, 250)
+    }
+
+    const es = new EventSource('/api/events')
+    es.addEventListener('connected', () => setSseConnected(true))
+    es.onopen = () => setSseConnected(true)
+    es.onerror = () => setSseConnected(false)
+
+    es.addEventListener('job', (ev) => {
+      try {
+        const patch = JSON.parse((ev as MessageEvent).data) as Partial<Job> & { id?: string }
+        if (!patch?.id) return
+        let matched = false
+        setJobs((prev) => {
+          const idx = prev.findIndex((j) => j.id === patch.id)
+          if (idx >= 0) {
+            matched = true
+            const next = [...prev]
+            next[idx] = { ...next[idx], ...patch }
+            return next
+          }
+          if (patch.url) {
+            matched = true
+            const created: Job = {
+              id: patch.id!,
+              url: patch.url,
+              post_id: patch.post_id ?? null,
+              status: (patch.status as Job['status']) ?? 'queued',
+              stage: patch.stage ?? null,
+              progress: patch.progress ?? 0,
+              message: patch.message ?? null,
+              error: patch.error ?? null,
+              created_at: patch.created_at ?? new Date().toISOString(),
+              started_at: patch.started_at ?? null,
+              finished_at: patch.finished_at ?? null,
+            }
+            return [created, ...prev].slice(0, 40)
+          }
+          return prev
+        })
+        if (!matched) void loadJobsRef.current()
+        if (patch.status === 'done' || patch.status === 'failed') {
+          scheduleFacetsRefresh()
+        }
+      } catch {
+        /* ignore malformed SSE frames */
+      }
+    })
+
+    es.addEventListener('post', () => {
+      schedulePostsRefresh()
+    })
+
+    es.addEventListener('tags', () => {
+      scheduleFacetsRefresh()
+    })
+
+    return () => {
+      if (postTimer !== null) window.clearTimeout(postTimer)
+      if (facetTimer !== null) window.clearTimeout(facetTimer)
+      es.close()
+      setSseConnected(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    const period = sseConnected ? 60000 : busy ? 4000 : 20000
     const tick = () => {
       if (document.hidden) return
       void loadJobs()
-      if (busy) void loadPosts(true)
-      else void loadFacets()
+      void loadFacets()
     }
     const id = window.setInterval(tick, period)
     const onVisibility = () => {
@@ -159,7 +267,7 @@ export function useBoard() {
       window.clearInterval(id)
       document.removeEventListener('visibilitychange', onVisibility)
     }
-  }, [busy, loadJobs, loadPosts, loadFacets])
+  }, [busy, sseConnected, loadJobs, loadFacets])
 
   // The moment the last job drains, do one full refresh so finished posts show.
   useEffect(() => {

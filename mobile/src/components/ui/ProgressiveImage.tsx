@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { memo, useCallback, useEffect, useState } from 'react';
 import {
   Pressable,
   type StyleProp,
@@ -16,6 +16,7 @@ import {
 } from 'expo-image';
 
 import { RADIUS, SPACE, TYPE } from '../../design/tokens';
+import { useI18n } from '../../i18n';
 import type { Palette } from '../../theme';
 import { Icon } from './Icon';
 import { ArcSpinner } from './LoadingChrome';
@@ -58,7 +59,7 @@ export function prefetchImages(uris: (string | null | undefined)[]): void {
  * unobtrusive corner ArcSpinner pill (never covers the center of the artwork),
  * smooth crossfade, and tap-to-retry on error.
  */
-export function ProgressiveImage({
+export const ProgressiveImage = memo(function ProgressiveImage({
   uri,
   palette,
   contentFit = 'cover',
@@ -85,6 +86,7 @@ export function ProgressiveImage({
   imageStyle?: StyleProp<ImageStyle>;
   onLoad?: (e: ImageLoadEventData) => void;
 }) {
+  const { t } = useI18n();
   const alreadyCached = loadedUriCache.has(uri);
   const [status, setStatus] = useState<'loading' | 'loaded' | 'error'>(
     alreadyCached ? 'loaded' : 'loading',
@@ -153,7 +155,7 @@ export function ProgressiveImage({
         style={[styles.fill, imageStyle]}
       />
 
-      {/* Quiet corner `[ ◐ 加载中 ]` badge when high-res image takes >240ms */}
+      {/* Quiet corner loading badge when high-res image takes >240ms */}
       {status === 'loading' && showSlowIndicator ? (
         <View pointerEvents="none" style={styles.cornerPillHost}>
           <View
@@ -184,7 +186,7 @@ export function ProgressiveImage({
                 { color: isDark ? 'rgba(255,255,255,0.86)' : palette.text },
               ]}
             >
-              加载中
+              {t('common.loading')}
             </Text>
           </View>
         </View>
@@ -213,7 +215,7 @@ export function ProgressiveImage({
               onPress={handleRetry}
               hitSlop={10}
               accessibilityRole="button"
-              accessibilityLabel="重新加载图片"
+              accessibilityLabel={t('image.reloadA11y')}
               style={[
                 styles.retryPill,
                 {
@@ -232,7 +234,7 @@ export function ProgressiveImage({
                   { color: darkBackdrop ? '#FFFFFF' : palette.text },
                 ]}
               >
-                轻点重试
+                {t('image.tapToRetry')}
               </Text>
             </Pressable>
           ) : null}
@@ -240,7 +242,7 @@ export function ProgressiveImage({
       ) : null}
     </View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   wrap: {

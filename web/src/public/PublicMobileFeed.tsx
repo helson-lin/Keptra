@@ -18,6 +18,7 @@ import { VideoPlayer } from '@/components/board/VideoPlayer'
 import { ZoomableImage, type ImageZoomHandle } from '@/components/board/ZoomableImage'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
+import { LanguageSwitcher } from '@/components/layout/LanguageSwitcher'
 import { useToast } from '@/components/ui/toast'
 import { triggerPublicDownload } from '@/lib/api'
 import {
@@ -27,6 +28,7 @@ import {
   formatSize,
   isVideoMedia,
 } from '@/lib/format'
+import { tFor, useI18n, type Locale } from '@/lib/i18n'
 import type { MediaItem, Post } from '@/lib/types'
 import { cn } from '@/lib/utils'
 import { SYSTEM_TAGS } from './PublicGalleryCard'
@@ -64,7 +66,12 @@ async function copyUrl(url: string): Promise<boolean> {
   }
 }
 
-function getMetaParts(post: Post, media: MediaItem[], currentMedia: MediaItem | null): string[] {
+function getMetaParts(
+  post: Post,
+  media: MediaItem[],
+  currentMedia: MediaItem | null,
+  locale: Locale,
+): string[] {
   const specText = (() => {
     if (currentMedia?.width && currentMedia?.height) {
       return `${currentMedia.width} × ${currentMedia.height}`
@@ -72,8 +79,12 @@ function getMetaParts(post: Post, media: MediaItem[], currentMedia: MediaItem | 
     if (post.width && post.height) {
       return `${post.width} × ${post.height}`
     }
-    if (media.length > 1) return `${media.length} 项媒体`
-    return post.media_kind === 'video' ? '视频' : post.media_kind === 'image' ? '原图' : '纯文字'
+    if (media.length > 1) return tFor(locale, 'kind.mediaItemsCount', { n: media.length })
+    return post.media_kind === 'video'
+      ? tFor(locale, 'kind.video')
+      : post.media_kind === 'image'
+        ? tFor(locale, 'kind.originalImage')
+        : tFor(locale, 'kind.pureText')
   })()
 
   const sizeParts: string[] = []
@@ -156,6 +167,7 @@ function MobileFeedSlide({
   onClose: () => void
   tagColor: (name: string) => string | undefined
 }) {
+  const { locale, t, formatTagName } = useI18n()
   const [mediaIndex, setMediaIndex] = useState(0)
   const carouselRef = useRef<HTMLDivElement>(null)
   const captionRef = useRef<HTMLParagraphElement>(null)
@@ -166,12 +178,12 @@ function MobileFeedSlide({
   const currentMedia = media.length ? media[safeMediaIndex] : null
   const handle = post.author_handle?.replace(/^@/, '') || null
   const topicTags = useMemo(
-    () => (post.tags ?? []).filter((t) => !SYSTEM_TAGS.has(t)),
+    () => (post.tags ?? []).filter((tagName) => !SYSTEM_TAGS.has(tagName)),
     [post.tags],
   )
   const metaParts = useMemo(
-    () => getMetaParts(post, media, currentMedia),
-    [post, media, currentMedia],
+    () => getMetaParts(post, media, currentMedia, locale),
+    [post, media, currentMedia, locale],
   )
 
   useEffect(() => {
@@ -289,7 +301,7 @@ function MobileFeedSlide({
         ) : (
           <div className="mx-4 max-h-full overflow-y-auto overscroll-contain rounded-2xl border border-border bg-[#f7f7f9] p-6 shadow-sm dark:bg-[#161618]">
             <p className="whitespace-pre-wrap break-words text-[16px] leading-[1.75] text-foreground">
-              {post.text || '（纯文字灵感）'}
+              {post.text || t('post.textInspirationPlaceholder')}
             </p>
           </div>
         )}
@@ -297,7 +309,7 @@ function MobileFeedSlide({
 
       {/* Bottom Minimal Museum Placard */}
       <footer
-        aria-label="作品信息"
+        aria-label={t('post.workInfoAria')}
         className="shrink-0 border-t border-border/80 bg-white/88 px-3.5 pt-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] backdrop-blur-xl dark:bg-[#0d0d0f]/88"
       >
         <div className="flex min-w-0 items-start gap-2.5">
@@ -308,7 +320,7 @@ function MobileFeedSlide({
                 onFilterAuthor(handle)
                 onClose()
               }}
-              title={`查看 @${handle} 全部收藏`}
+              title={t('post.viewAllByAuthor', { handle })}
               className="shrink-0 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               <Avatar className="size-8 ring-1 ring-black/[0.06] dark:ring-white/[0.1]">
@@ -330,7 +342,7 @@ function MobileFeedSlide({
           <div className="min-w-0 flex-1 space-y-1">
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
               <span className="max-w-[10.5rem] truncate text-[13px] font-semibold text-foreground">
-                {post.author_name || handle || '未知作者'}
+                {post.author_name || handle || t('common.unknownAuthor')}
               </span>
               {post.author_verified ? (
                 <BadgeCheck className="-ml-1 size-3.5 shrink-0 text-info" />
@@ -343,21 +355,21 @@ function MobileFeedSlide({
                     onClose()
                   }}
                   className="truncate text-[12px] text-muted-foreground transition-colors hover:text-foreground hover:underline"
-                  title={`查看 @${handle} 全部收藏`}
+                  title={t('post.viewAllByAuthor', { handle })}
                 >
                   @{handle}
                 </button>
               ) : (
-                <span className="text-[12px] text-subtle">归档收藏</span>
+                <span className="text-[12px] text-subtle">{t('post.archivedItem')}</span>
               )}
-              {topicTags.slice(0, 3).map((t) => {
-                const c = tagColor(t)
+              {topicTags.slice(0, 3).map((tagName) => {
+                const c = tagColor(tagName)
                 return (
                   <button
-                    key={t}
+                    key={tagName}
                     type="button"
                     onClick={() => {
-                      onFilterTag(t)
+                      onFilterTag(tagName)
                       onClose()
                     }}
                     className="inline-flex h-5.5 items-center gap-1 rounded-full bg-secondary px-2.5 text-[11px] font-medium text-foreground transition-colors hover:bg-border"
@@ -368,7 +380,7 @@ function MobileFeedSlide({
                         style={{ backgroundColor: c }}
                       />
                     ) : null}
-                    {t}
+                    {formatTagName(tagName)}
                   </button>
                 )
               })}
@@ -401,7 +413,7 @@ function MobileFeedSlide({
                     onClick={onOpenDetail}
                     className="shrink-0 text-[12px] font-medium text-muted-foreground transition-colors hover:text-foreground"
                   >
-                    展开全文
+                    {t('post.expandText')}
                   </button>
                 ) : null}
               </div>
@@ -439,6 +451,7 @@ export function PublicMobileFeed({
   onLoadMore?: () => void
 }) {
   const toast = useToast()
+  const { locale, t, formatTagName } = useI18n()
   const scrollerRef = useRef<HTMLDivElement>(null)
   const activeZoomRef = useRef<ImageZoomHandle>(null)
   const initializedRef = useRef(false)
@@ -457,12 +470,15 @@ export function PublicMobileFeed({
   const activeMedia = useMemo(() => (activePost ? sortMedia(activePost) : []), [activePost])
   const activeHandle = activePost?.author_handle?.replace(/^@/, '') || null
   const activeTopicTags = useMemo(
-    () => (activePost?.tags ?? []).filter((t) => !SYSTEM_TAGS.has(t)),
+    () => (activePost?.tags ?? []).filter((tagName) => !SYSTEM_TAGS.has(tagName)),
     [activePost?.tags],
   )
   const activeMetaParts = useMemo(
-    () => (activePost ? getMetaParts(activePost, activeMedia, activeMedia[0] ?? null) : []),
-    [activePost, activeMedia],
+    () =>
+      activePost
+        ? getMetaParts(activePost, activeMedia, activeMedia[0] ?? null, locale)
+        : [],
+    [activePost, activeMedia, locale],
   )
   const ambientUrl =
     activeMedia[0] && !isVideoMedia(activeMedia[0])
@@ -568,10 +584,10 @@ export function PublicMobileFeed({
     const ok = await copyUrl(activePost.url)
     if (ok) {
       setCopied(true)
-      toast.success('已复制原推文链接', { id: 'copy-link' })
+      toast.success(t('post.copiedLink'), { id: 'copy-link' })
       window.setTimeout(() => setCopied(false), 1600)
     } else {
-      toast.error('复制失败，请手动打开链接', { id: 'copy-link' })
+      toast.error(t('post.copyLinkFailed'), { id: 'copy-link' })
     }
   }
 
@@ -594,7 +610,7 @@ export function PublicMobileFeed({
       <div
         className="relative z-20 flex h-13 shrink-0 items-center justify-between gap-2 border-b border-border/80 bg-white/85 px-3 backdrop-blur-xl dark:bg-[#0d0d0f]/85"
         role="toolbar"
-        aria-label="预览工具栏"
+        aria-label={t('post.previewToolbarAria')}
       >
         <div className="flex min-w-0 items-center gap-2">
           <span className="shrink-0 text-[12px] font-medium tabular-nums text-muted-foreground">
@@ -610,29 +626,31 @@ export function PublicMobileFeed({
               className="inline-flex h-7 shrink-0 items-center gap-1 rounded-full bg-secondary px-2.5 text-[11.5px] font-medium text-foreground transition-colors hover:bg-border"
             >
               <RotateCcw className="size-3" />
-              复位
+              {t('post.resetZoomShort')}
             </button>
           ) : safeIndex === 0 && posts.length > 1 && !hasSwiped ? (
-            <span className="truncate text-[11px] text-subtle">· 上滑切换</span>
+            <span className="truncate text-[11px] text-subtle">{t('post.swipeUpHint')}</span>
           ) : null}
         </div>
 
-        <div className="flex shrink-0 items-center gap-1.5">
+        <div className="flex shrink-0 items-center gap-1">
           {activeMedia.length > 0 ? (
             <Button
               className="h-8 gap-1.5 rounded-full bg-primary px-3 text-[12px] font-medium text-primary-foreground hover:opacity-90"
               onClick={() => triggerPublicDownload(activePost.id)}
             >
               <Download className="size-3.5" />
-              {activeMedia.length > 1 ? `下载 ${activeMedia.length} 项` : '下载'}
+              {activeMedia.length > 1
+                ? t('post.downloadItemsShort', { count: activeMedia.length })
+                : t('common.download')}
             </Button>
           ) : null}
           <Button
             variant="ghost"
             size="icon-sm"
             className="h-8 w-8 rounded-full bg-secondary/90 text-foreground hover:bg-border"
-            aria-label="在 X 查看原推文"
-            title="在 X 查看原推文"
+            aria-label={t('post.openOriginalOnX')}
+            title={t('post.openOriginalOnX')}
             onClick={() => window.open(activePost.url, '_blank', 'noreferrer')}
           >
             <ExternalLink className="size-3.5" />
@@ -641,8 +659,8 @@ export function PublicMobileFeed({
             variant="ghost"
             size="icon-sm"
             onClick={() => void handleCopy()}
-            aria-label="复制链接"
-            title="复制原推文链接"
+            aria-label={t('post.copyLink')}
+            title={t('post.copyOriginalLink')}
           >
             {copied ? (
               <Check className="size-4 text-[#16a34a] dark:text-[#4ade80]" />
@@ -650,12 +668,13 @@ export function PublicMobileFeed({
               <Link2 className="size-4" />
             )}
           </Button>
+          <LanguageSwitcher variant="compact" />
           <Button
             variant="ghost"
             size="icon-sm"
             onClick={onClose}
-            aria-label="关闭"
-            title="关闭 (Esc)"
+            aria-label={t('common.close')}
+            title={t('common.closeEsc')}
           >
             <X className="size-4" />
           </Button>
@@ -718,7 +737,7 @@ export function PublicMobileFeed({
             <motion.div
               key="mobile-detail-sheet"
               role="region"
-              aria-label="作品详情内容"
+              aria-label={t('post.workDetailContentAria')}
               initial={{ opacity: 0, y: 16 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: 16 }}
@@ -736,7 +755,7 @@ export function PublicMobileFeed({
                   <div className="min-w-0">
                     <div className="flex items-center gap-1">
                       <span className="truncate text-sm font-semibold text-foreground">
-                        {activePost.author_name || activeHandle || '未知作者'}
+                        {activePost.author_name || activeHandle || t('common.unknownAuthor')}
                       </span>
                       {activePost.author_verified ? (
                         <BadgeCheck className="size-4 shrink-0 text-info" />
@@ -750,20 +769,20 @@ export function PublicMobileFeed({
                           onClose()
                         }}
                         className="truncate text-xs text-muted-foreground transition-colors hover:text-foreground hover:underline"
-                        title={`查看 @${activeHandle} 全部收藏`}
+                        title={t('post.viewAllByAuthor', { handle: activeHandle })}
                       >
-                        @{activeHandle} · 查看全部
+                        @{activeHandle} · {t('post.viewAllSuffix')}
                       </button>
                     ) : (
-                      <span className="text-xs text-subtle">归档收藏</span>
+                      <span className="text-xs text-subtle">{t('post.archivedItem')}</span>
                     )}
                   </div>
                 </div>
                 <Button
                   variant="ghost"
                   size="icon-sm"
-                  aria-label="收起详情"
-                  title="收起详情 (Esc)"
+                  aria-label={t('post.collapsePanel')}
+                  title={t('post.collapseDetailTitle')}
                   onClick={() => setDetailOpen(false)}
                 >
                   <X className="size-4" />
@@ -779,14 +798,14 @@ export function PublicMobileFeed({
 
                 {activeTopicTags.length > 0 ? (
                   <div className="flex flex-wrap gap-1.5">
-                    {activeTopicTags.map((t) => {
-                      const c = tagColor(t)
+                    {activeTopicTags.map((tagName) => {
+                      const c = tagColor(tagName)
                       return (
                         <button
-                          key={t}
+                          key={tagName}
                           type="button"
                           onClick={() => {
-                            onFilterTag(t)
+                            onFilterTag(tagName)
                             onClose()
                           }}
                           className="inline-flex h-7 items-center gap-1.5 rounded-full bg-secondary px-3 text-[12px] font-medium text-foreground transition-colors hover:bg-border"
@@ -797,7 +816,7 @@ export function PublicMobileFeed({
                               style={{ backgroundColor: c }}
                             />
                           ) : null}
-                          {t}
+                          {formatTagName(tagName)}
                         </button>
                       )
                     })}

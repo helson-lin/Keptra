@@ -1,3 +1,4 @@
+import { tCurrent } from './i18n';
 import type {
   ActiveRouteKind,
   ConnectionTestResult,
@@ -73,7 +74,7 @@ export async function resolveServerEndpoint(
     return { url: hit.url, route: hit.route };
   }
 
-  throw new Error('局域网与外网穿透地址均无法连接，请检查网络或 Web 端穿透状态');
+  throw new Error(tCurrent('api.dualUnreachable'));
 }
 
 export function normalizeBaseUrl(raw: string): string {
@@ -157,9 +158,13 @@ async function fetchWithTimeout(
 async function readErrorMessage(res: Response): Promise<string> {
   try {
     const data = (await res.json()) as { detail?: string; message?: string };
-    return data.detail || data.message || `请求失败 (${res.status})`;
+    return (
+      data.detail ||
+      data.message ||
+      tCurrent('api.requestFailed', { status: res.status })
+    );
   } catch {
-    return `请求失败 (${res.status})`;
+    return tCurrent('api.requestFailed', { status: res.status });
   }
 }
 
@@ -173,7 +178,7 @@ export async function testConnection(
       ok: false,
       latencyMs: 0,
       tokenStatus: 'none',
-      message: '请先填写后端服务地址',
+      message: tCurrent('api.enterBaseUrl'),
     };
   }
   const started = Date.now();
@@ -185,7 +190,7 @@ export async function testConnection(
         ok: false,
         latencyMs,
         tokenStatus: 'none',
-        message: `健康检查失败 (HTTP ${healthRes.status})`,
+        message: tCurrent('api.healthCheckFailed', { status: healthRes.status }),
       };
     }
     const body = (await healthRes.json()) as { ok?: boolean };
@@ -194,7 +199,7 @@ export async function testConnection(
         ok: false,
         latencyMs,
         tokenStatus: 'none',
-        message: '返回格式不符合 XBoard /healthz 协议',
+        message: tCurrent('api.invalidHealthProtocol'),
       };
     }
 
@@ -204,7 +209,7 @@ export async function testConnection(
         ok: true,
         latencyMs,
         tokenStatus: 'none',
-        message: `服务在线 · ${latencyMs}ms · 只读模式`,
+        message: tCurrent('api.onlineReadOnly', { ms: latencyMs }),
       };
     }
 
@@ -218,7 +223,7 @@ export async function testConnection(
         ok: true,
         latencyMs,
         tokenStatus: 'valid',
-        message: `连接成功 · ${latencyMs}ms · Token 有效`,
+        message: tCurrent('api.connectedTokenValid', { ms: latencyMs }),
       };
     }
     if (authRes.status === 401 || authRes.status === 403) {
@@ -226,14 +231,20 @@ export async function testConnection(
         ok: true,
         latencyMs,
         tokenStatus: 'invalid',
-        message: `服务在线 · ${latencyMs}ms · Token 无效 (${authRes.status})`,
+        message: tCurrent('api.onlineTokenInvalid', {
+          ms: latencyMs,
+          status: authRes.status,
+        }),
       };
     }
     return {
       ok: true,
       latencyMs,
       tokenStatus: 'invalid',
-      message: `服务在线 · ${latencyMs}ms · Token 校验失败 (${authRes.status})`,
+      message: tCurrent('api.onlineTokenVerifyFailed', {
+        ms: latencyMs,
+        status: authRes.status,
+      }),
     };
   } catch (err) {
     const latencyMs = Date.now() - started;
@@ -242,9 +253,7 @@ export async function testConnection(
       ok: false,
       latencyMs,
       tokenStatus: 'none',
-      message: isAbort
-        ? '连接超时，请检查地址与网络（局域网 / Tailscale）'
-        : '无法连接服务，请确认地址正确且服务已启动',
+      message: isAbort ? tCurrent('api.timeout') : tCurrent('api.cannotConnect'),
     };
   }
 }
@@ -270,11 +279,20 @@ export async function testDualConnection(
         ? 'valid'
         : 'none';
   if (lanRes.ok && remoteRes.ok) {
+    const tokenSuffix =
+      tokenStatus === 'valid'
+        ? tCurrent('api.tokenValidSuffix')
+        : tokenStatus === 'invalid'
+          ? tCurrent('api.tokenInvalidSuffix')
+          : '';
     return {
       ok: true,
       latencyMs: lanRes.latencyMs,
       tokenStatus,
-      message: `局域网 ${lanRes.latencyMs}ms · 穿透 ${remoteRes.latencyMs}ms${tokenStatus === 'valid' ? ' · Token 有效' : tokenStatus === 'invalid' ? ' · Token 无效' : ''}`,
+      message: `${tCurrent('api.dualBothOnline', {
+        lanMs: lanRes.latencyMs,
+        remoteMs: remoteRes.latencyMs,
+      })}${tokenSuffix}`,
     };
   }
   if (lanRes.ok) {
@@ -282,22 +300,28 @@ export async function testDualConnection(
       ok: true,
       latencyMs: lanRes.latencyMs,
       tokenStatus: lanRes.tokenStatus,
-      message: `局域网在线 (${lanRes.latencyMs}ms) · 穿透暂不可达`,
+      message: tCurrent('api.dualLanOnly', { ms: lanRes.latencyMs }),
     };
   }
   if (remoteRes.ok) {
+    const validSuffix =
+      remoteRes.tokenStatus === 'valid'
+        ? tCurrent('api.tokenValidSuffix')
+        : '';
     return {
       ok: true,
       latencyMs: remoteRes.latencyMs,
       tokenStatus: remoteRes.tokenStatus,
-      message: `局域网离线 · 已通过穿透连通 (${remoteRes.latencyMs}ms)${remoteRes.tokenStatus === 'valid' ? ' · Token 有效' : ''}`,
+      message: `${tCurrent('api.dualRemoteOnly', {
+        ms: remoteRes.latencyMs,
+      })}${validSuffix}`,
     };
   }
   return {
     ok: false,
     latencyMs: lanRes.latencyMs,
     tokenStatus: 'none',
-    message: '局域网与外网穿透地址均无法连接，请检查网络或穿透状态',
+    message: tCurrent('api.dualUnreachable'),
   };
 }
 

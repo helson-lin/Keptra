@@ -14,20 +14,23 @@ import loginArtDark from '@/assets/login-art-dark.webp'
 import loginArtLight from '@/assets/login-art-light.webp'
 import { XBoardLogo } from '@/components/agndex/logo'
 import { useTheme } from '@/components/agndex/theme-provider'
+import { LanguageSwitcher } from '@/components/layout/LanguageSwitcher'
 import { api } from '@/lib/api'
+import { useI18n } from '@/lib/i18n'
 
 function Wordmark({ className = '' }: { className?: string }) {
   return (
     <span
       className={`select-none font-semibold tracking-[-0.025em] ${className}`}
     >
-      XBoard
+      Keptra
     </span>
   )
 }
 
 export function LoginForm({ onSuccess }: { onSuccess: () => void }) {
   const { resolvedTheme, setTheme } = useTheme()
+  const { t } = useI18n()
   const isDark = resolvedTheme === 'dark'
   const usernameRef = useRef<HTMLInputElement>(null)
 
@@ -60,7 +63,7 @@ export function LoginForm({ onSuccess }: { onSuccess: () => void }) {
       await api.login(username.trim(), password)
       onSuccess()
     } catch (err) {
-      setError(err instanceof Error ? err.message : '登录失败，请重试')
+      setError(err instanceof Error ? err.message : t('login.failed'))
     } finally {
       setLoading(false)
     }
@@ -83,14 +86,17 @@ export function LoginForm({ onSuccess }: { onSuccess: () => void }) {
             <XBoardLogo className="size-4 shrink-0" />
             <Wordmark />
           </div>
-          <button
-            type="button"
-            onClick={toggleTheme}
-            aria-label={isDark ? '切换到浅色模式' : '切换到深色模式'}
-            className="flex size-9 items-center justify-center rounded-full border border-border/80 bg-background/88 text-foreground shadow-xs backdrop-blur-md transition-colors hover:bg-card"
-          >
-            {isDark ? <Sun className="size-4" /> : <Moon className="size-4" />}
-          </button>
+          <div className="flex items-center gap-1.5">
+            <LanguageSwitcher variant="glass" />
+            <button
+              type="button"
+              onClick={toggleTheme}
+              aria-label={isDark ? t('common.switchToLight') : t('common.switchToDark')}
+              className="flex size-9 items-center justify-center rounded-full border border-border/80 bg-background/88 text-foreground shadow-xs backdrop-blur-md transition-colors hover:bg-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/25"
+            >
+              {isDark ? <Sun className="size-4" /> : <Moon className="size-4" />}
+            </button>
+          </div>
         </div>
       </div>
 
@@ -102,14 +108,17 @@ export function LoginForm({ onSuccess }: { onSuccess: () => void }) {
             <XBoardLogo className="size-5 shrink-0" />
             <Wordmark className="text-[20px]" />
           </div>
-          <button
-            type="button"
-            onClick={toggleTheme}
-            aria-label={isDark ? '切换到浅色模式' : '切换到深色模式'}
-            className="flex size-9 items-center justify-center rounded-full border border-border bg-card text-muted-foreground shadow-2xs transition-colors hover:border-border-strong hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/25 focus-visible:ring-offset-2 focus-visible:ring-offset-background"
-          >
-            {isDark ? <Sun className="size-4" /> : <Moon className="size-4" />}
-          </button>
+          <div className="flex items-center gap-2">
+            <LanguageSwitcher variant="pill" className="shadow-2xs" />
+            <button
+              type="button"
+              onClick={toggleTheme}
+              aria-label={isDark ? t('common.switchToLight') : t('common.switchToDark')}
+              className="flex size-9 items-center justify-center rounded-full border border-border bg-card text-muted-foreground shadow-2xs transition-colors hover:border-border-strong hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/25 focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+            >
+              {isDark ? <Sun className="size-4" /> : <Moon className="size-4" />}
+            </button>
+          </div>
         </header>
 
         {/* Auth Form Stack */}
@@ -121,10 +130,10 @@ export function LoginForm({ onSuccess }: { onSuccess: () => void }) {
 
           <div className="text-center">
             <h1 className="text-[22px] font-semibold tracking-[-0.025em] text-foreground lg:text-[24px]">
-              欢迎回到 XBoard
+              {t('login.welcomeTitle')}
             </h1>
             <p className="mt-1.5 text-[13px] leading-relaxed text-muted-foreground lg:text-[13.5px]">
-              输入管理员凭据，整理你的推文灵感库
+              {t('login.welcomeSubtitle')}
             </p>
           </div>
 
@@ -134,7 +143,7 @@ export function LoginForm({ onSuccess }: { onSuccess: () => void }) {
                 htmlFor="username"
                 className="text-[12.5px] font-medium text-muted-foreground"
               >
-                用户名
+                {t('login.username')}
               </label>
               <div className="relative">
                 <User className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-subtle" />
@@ -144,7 +153,7 @@ export function LoginForm({ onSuccess }: { onSuccess: () => void }) {
                   type="text"
                   autoComplete="username"
                   required
-                  placeholder="请输入用户名"
+                  placeholder={t('login.usernamePlaceholder')}
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
                   className="h-[46px] w-full rounded-[11px] border border-input bg-card pl-10 pr-3.5 text-[14px] text-foreground shadow-2xs outline-none transition-[border-color,box-shadow] placeholder:text-subtle/75 focus:border-foreground/55 focus:ring-[3px] focus:ring-ring/12 dark:bg-card dark:focus:ring-ring/20 lg:h-[44px]"
@@ -157,7 +166,7 @@ export function LoginForm({ onSuccess }: { onSuccess: () => void }) {
                 htmlFor="password"
                 className="text-[12.5px] font-medium text-muted-foreground"
               >
-                密码
+                {t('login.password')}
               </label>
               <div className="relative">
                 <LockKeyhole className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-subtle" />
@@ -166,7 +175,7 @@ export function LoginForm({ onSuccess }: { onSuccess: () => void }) {
                   type={showPassword ? 'text' : 'password'}
                   autoComplete="current-password"
                   required
-                  placeholder="请输入密码"
+                  placeholder={t('login.passwordPlaceholder')}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   className="h-[46px] w-full rounded-[11px] border border-input bg-card pl-10 pr-11 text-[14px] text-foreground shadow-2xs outline-none transition-[border-color,box-shadow] placeholder:text-subtle/75 focus:border-foreground/55 focus:ring-[3px] focus:ring-ring/12 dark:bg-card dark:focus:ring-ring/20 lg:h-[44px]"
@@ -174,7 +183,7 @@ export function LoginForm({ onSuccess }: { onSuccess: () => void }) {
                 <button
                   type="button"
                   onClick={() => setShowPassword((prev) => !prev)}
-                  aria-label={showPassword ? '隐藏密码' : '显示密码'}
+                  aria-label={showPassword ? t('login.hidePassword') : t('login.showPassword')}
                   className="absolute right-1.5 top-1/2 flex size-9 -translate-y-1/2 items-center justify-center rounded-md text-subtle transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/25"
                 >
                   {showPassword ? (
@@ -203,11 +212,11 @@ export function LoginForm({ onSuccess }: { onSuccess: () => void }) {
               {loading ? (
                 <>
                   <Loader2 className="size-4 animate-spin" />
-                  <span>登录中…</span>
+                  <span>{t('login.signingIn')}</span>
                 </>
               ) : (
                 <>
-                  <span>进入看板</span>
+                  <span>{t('login.enterBoard')}</span>
                   <ArrowRight className="size-4" />
                 </>
               )}
@@ -216,7 +225,7 @@ export function LoginForm({ onSuccess }: { onSuccess: () => void }) {
 
           <div className="my-4 flex items-center gap-3 text-[12px] text-subtle lg:my-5">
             <span className="h-px flex-1 bg-border" />
-            <span>或</span>
+            <span>{t('common.or')}</span>
             <span className="h-px flex-1 bg-border" />
           </div>
 
@@ -224,13 +233,13 @@ export function LoginForm({ onSuccess }: { onSuccess: () => void }) {
             href="/"
             className="flex h-[42px] w-full items-center justify-center gap-1.5 rounded-[11px] border border-border bg-card text-[13.5px] font-medium text-foreground shadow-2xs transition-colors hover:border-border-strong hover:bg-secondary/60"
           >
-            <span>浏览公开只读看板</span>
+            <span>{t('login.browsePublic')}</span>
             <ArrowUpRight className="size-3.5" />
           </a>
         </div>
 
         <footer className="mt-6 text-center text-[11.5px] text-subtle lg:mt-0 lg:text-[12px]">
-          会话仅保存在本地 Cookie · 自托管推文归档看板
+          {t('login.footerNote')}
         </footer>
       </main>
 

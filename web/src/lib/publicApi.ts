@@ -1,3 +1,4 @@
+import { getStoredLocale, tFor } from '@/lib/i18n'
 import type { Post, PostsPage, Tag } from '@/lib/types'
 import { PUBLIC_API_BASE, publicUrl } from './publicBase'
 
@@ -18,7 +19,7 @@ function normalisePost(post: Post): Post {
 async function getJson<T>(path: string): Promise<T> {
   const res = await fetch(publicUrl(path))
   if (!res.ok) {
-    throw new Error(`请求失败 (${res.status})`)
+    throw new Error(tFor(getStoredLocale(), 'error.requestFailed', { status: res.status }))
   }
   return res.json() as Promise<T>
 }

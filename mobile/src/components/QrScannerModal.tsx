@@ -16,6 +16,7 @@ import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { RADIUS, SPACE, TYPE } from '../design/tokens';
+import { useI18n } from '../i18n';
 import { type ParsedPairing, parsePairingPayload } from '../pairing';
 import type { Palette } from '../theme';
 import { Button, Icon, ScalePressable } from './ui';
@@ -39,6 +40,7 @@ export function QrScannerModal({
   onParsed: (parsed: ParsedPairing) => void;
   onPasteFallback: () => void;
 }) {
+  const { t } = useI18n();
   const insets = useSafeAreaInsets();
   const [permission, requestPermission] = useCameraPermissions();
   const [scanError, setScanError] = useState<string | null>(null);
@@ -87,7 +89,7 @@ export function QrScannerModal({
       }
 
       lockedRef.current = true;
-      setScanError('非 XBoard 配对二维码，请扫描 Web 设置页的配对码');
+      setScanError(t('qr.invalidCode'));
       if (Platform.OS !== 'web') {
         void Haptics.notificationAsync(
           Haptics.NotificationFeedbackType.Warning,
@@ -99,7 +101,7 @@ export function QrScannerModal({
         setScanError(null);
       }, 1800);
     },
-    [onClose, onParsed],
+    [onClose, onParsed, t],
   );
 
   if (!visible) return null;
@@ -126,14 +128,14 @@ export function QrScannerModal({
         >
           <View style={styles.topTitlePill}>
             <Icon name="scan-qr" size={15} color="#FFFFFF" />
-            <Text style={[TYPE.callout, styles.whiteText]}>扫码配对</Text>
+            <Text style={[TYPE.callout, styles.whiteText]}>{t('qr.title')}</Text>
           </View>
           <ScalePressable
             pressScale={0.9}
             haptic="selection"
             onPress={onClose}
             accessibilityRole="button"
-            accessibilityLabel="关闭扫码"
+            accessibilityLabel={t('qr.closeA11y')}
             contentStyle={styles.closeBtn}
           >
             <Icon name="close" size={18} color="#FFFFFF" />
@@ -170,7 +172,7 @@ export function QrScannerModal({
                   ]}
                 >
                   <Text style={[TYPE.caption, styles.hintText]}>
-                    {scanError ?? '对准 Web 管理台「设置」中的移动端配对二维码'}
+                    {scanError ?? t('qr.hint')}
                   </Text>
                 </View>
               </View>
@@ -182,20 +184,20 @@ export function QrScannerModal({
               <Icon name="scan-qr" size={30} color="#FFFFFF" strokeWidth={1.6} />
             </View>
             <Text style={[TYPE.headline, styles.whiteText, styles.centerText]}>
-              {isWeb ? '请在手机 App 中使用扫码' : '需要相机权限以扫描二维码'}
+              {isWeb ? t('qr.webTitle') : t('qr.permTitle')}
             </Text>
             <Text style={[TYPE.subhead, styles.mutedWhite, styles.centerText]}>
               {isWeb
-                ? '浏览器预览暂不调用摄像头，你可以直接粘贴 Web 设置页复制的配对链接。'
+                ? t('qr.webDesc')
                 : canAsk
-                  ? '仅用于识别 XBoard 配对二维码，不会保存任何图像。'
-                  : '相机权限已被关闭，请在系统设置中开启权限，或改用粘贴配对链接。'}
+                  ? t('qr.permAskDesc')
+                  : t('qr.permDeniedDesc')}
             </Text>
 
             <View style={styles.fallbackActions}>
               {!isWeb && canAsk ? (
                 <Button
-                  label="允许使用相机"
+                  label={t('qr.allowCamera')}
                   palette={palette}
                   variant="primary"
                   size="lg"
@@ -204,7 +206,7 @@ export function QrScannerModal({
                 />
               ) : !isWeb ? (
                 <Button
-                  label="前往系统设置"
+                  label={t('qr.openSettings')}
                   palette={palette}
                   variant="primary"
                   size="lg"
@@ -221,7 +223,7 @@ export function QrScannerModal({
               >
                 <Icon name="clipboard" size={16} color="#FFFFFF" />
                 <Text style={[TYPE.callout, styles.whiteText]}>
-                  改用粘贴配对链接
+                  {t('qr.pasteInstead')}
                 </Text>
               </ScalePressable>
             </View>

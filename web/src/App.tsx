@@ -15,12 +15,26 @@ import { JobsPage } from '@/pages/JobsPage'
 import { SettingsPage } from '@/pages/SettingsPage'
 import { TagsPage } from '@/pages/TagsPage'
 import { api, setUnauthorizedHandler } from '@/lib/api'
+import { useI18n } from '@/lib/i18n'
 import type { PageKey, Post, Settings, SortKey, Tag } from '@/lib/types'
 
 type AuthState = 'loading' | 'authed' | 'anon'
 
+const VALID_PAGES = new Set<PageKey>(['board', 'tags', 'jobs', 'settings'])
+
+function readHashPage(): PageKey {
+  if (typeof window === 'undefined') return 'board'
+  const key = window.location.hash.replace(/^#\/?/, '').trim() as PageKey
+  return VALID_PAGES.has(key) ? key : 'board'
+}
+
 export default function App() {
+  const { locale, t } = useI18n()
   const [authState, setAuthState] = useState<AuthState>('loading')
+
+  useEffect(() => {
+    document.title = t('title.admin')
+  }, [locale, t])
 
   useEffect(() => {
     setUnauthorizedHandler(() => setAuthState('anon'))
@@ -36,7 +50,7 @@ export default function App() {
       {authState === 'loading' ? (
         <div className="agndex-dashboard flex h-svh w-full items-center justify-center gap-2 bg-background text-muted-foreground">
           <Loader2 className="h-5 w-5 animate-spin" />
-          加载中…
+          {t('common.loading')}
         </div>
       ) : authState === 'anon' ? (
         <LoginForm onSuccess={() => setAuthState('authed')} />
@@ -54,6 +68,7 @@ export default function App() {
 
 function Dashboard({ onLogout }: { onLogout: () => void }) {
   const toast = useToast()
+  const { t, formatTagName } = useI18n()
   const board = useBoard()
   const {
     posts,
@@ -85,7 +100,26 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
     retryJob,
   } = board
 
-  const [page, setPage] = useState<PageKey>('board')
+  const [page, setPageState] = useState<PageKey>(() => readHashPage())
+  const setPage = (next: PageKey) => {
+    setPageState(next)
+    if (typeof window !== 'undefined') {
+      const targetHash = next === 'board' ? '' : `#/${next}`
+      if (window.location.hash !== targetHash) {
+        window.history.pushState(null, '', targetHash || window.location.pathname + window.location.search)
+      }
+    }
+  }
+
+  useEffect(() => {
+    const onHashChange = () => setPageState(readHashPage())
+    window.addEventListener('hashchange', onHashChange)
+    window.addEventListener('popstate', onHashChange)
+    return () => {
+      window.removeEventListener('hashchange', onHashChange)
+      window.removeEventListener('popstate', onHashChange)
+    }
+  }, [])
   const [view, setView] = useState<'grid' | 'list'>('grid')
   const [selected, setSelected] = useState<Post | null>(null)
   const [detailOpen, setDetailOpen] = useState(false)
@@ -142,7 +176,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
       const fetched = await api.getPost(postId)
       openPost(fetched)
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : '无法打开该推文')
+      toast.error(err instanceof Error ? err.message : t('app.cannotOpenPost'))
     }
   }
 
@@ -157,10 +191,10 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
     try {
       await removePost(confirmDeletePost.id)
       if (selected?.id === confirmDeletePost.id) closeDetail(false)
-      toast.success('已删除推文及本地媒体')
+      toast.success(t('app.postDeleted'))
       setConfirmDeletePost(null)
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : '删除推文失败')
+      toast.error(err instanceof Error ? err.message : t('app.deletePostFailed'))
     } finally {
       setDeleting(false)
     }
@@ -175,10 +209,10 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
     try {
       await api.deleteTag(confirmDeleteTag.id)
       await refresh()
-      toast.success(`已删除标签「${confirmDeleteTag.name}」`)
+      toast.success(t('app.tagDeleted', { name: formatTagName(confirmDeleteTag.name) }))
       setConfirmDeleteTag(null)
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : '删除标签失败')
+      toast.error(err instanceof Error ? err.message : t('app.deleteTagFailed'))
     } finally {
       setDeleting(false)
     }
@@ -193,21 +227,21 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
     try {
       const res = await addPosts([post.url], autoTag)
       if (res.queued > 0) {
-        toast.success('已加入重新下载队列')
+        toast.success(t('app.requeuedDownload'))
       } else {
-        toast.error('该链接无法重新入队')
+        toast.error(t('app.cannotRequeue'))
       }
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : '重试失败')
+      toast.error(err instanceof Error ? err.message : t('app.retryFailed'))
     }
   }
 
   const handleRetagAll = async () => {
     try {
       const res = await retagAll()
-      toast.success(`已重新归类 ${res.retagged} 条推文`)
+      toast.success(t('app.retaggedAll', { count: res.retagged }))
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : '批量重新归类失败')
+      toast.error(err instanceof Error ? err.message : t('app.retagAllFailed'))
     }
   }
 
@@ -215,7 +249,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
     try {
       await refresh()
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : '刷新失败')
+      toast.error(err instanceof Error ? err.message : t('app.refreshFailed'))
     }
   }
 
@@ -290,16 +324,16 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
                 onCreate={async (name, color) => {
                   await api.createTag(name, color)
                   await refresh()
-                  toast.success(`已创建标签「${name}」`)
+                  toast.success(t('app.tagCreated', { name: formatTagName(name) }))
                 }}
                 onRename={async (from, to, color) => {
                   await api.renameTag(from, to, color)
                   await refresh()
-                  toast.success(`已更新标签「${to}」`)
+                  toast.success(t('app.tagUpdated', { name: formatTagName(to) }))
                 }}
                 onDelete={(tag) => {
                   if (tag.id === null) {
-                    toast.info('规则预设标签请在设置中修改')
+                    toast.info(t('app.presetTagReadOnly'))
                     return
                   }
                   setConfirmDeleteTag(tag)
@@ -318,9 +352,9 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
                 onRetry={async (id) => {
                   try {
                     await retryJob(id)
-                    toast.success('已重新加入下载队列')
+                    toast.success(t('app.jobRetried'))
                   } catch (err) {
-                    toast.error(err instanceof Error ? err.message : '重试失败')
+                    toast.error(err instanceof Error ? err.message : t('app.retryFailed'))
                   }
                 }}
                 onRefresh={() => void loadJobs()}
@@ -363,14 +397,17 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
               const res = await addPosts(urls, submitAutoTag)
               if (res.rejected?.length) {
                 toast.info(
-                  `已加入 ${res.queued} 个任务，跳过 ${res.rejected.length} 条无效链接`,
+                  t('app.queuedWithRejected', {
+                    queued: res.queued,
+                    rejected: res.rejected.length,
+                  }),
                 )
               } else {
-                toast.success(`已加入 ${res.queued} 个下载任务`)
+                toast.success(t('app.queuedJobs', { queued: res.queued }))
               }
               setPage('jobs')
             } catch (err) {
-              toast.error(err instanceof Error ? err.message : '提交任务失败')
+              toast.error(err instanceof Error ? err.message : t('app.submitJobFailed'))
               throw err
             }
           }}
@@ -393,9 +430,9 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
               setSelected((prev) =>
                 prev && prev.id === post.id ? { ...prev, tags: nextTags } : prev,
               )
-              toast.success(`已重新归类（${nextTags.length} 个标签）`)
+              toast.success(t('app.retaggedPost', { count: nextTags.length }))
             } catch (err) {
-              toast.error(err instanceof Error ? err.message : '重新归类失败')
+              toast.error(err instanceof Error ? err.message : t('app.retagPostFailed'))
             }
           }}
           tags={tags}
@@ -404,7 +441,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
             setSelected((prev) =>
               prev && prev.id === post.id ? { ...prev, ...updated } : prev,
             )
-            toast.success('标签已保存')
+            toast.success(t('app.tagsSaved'))
           }}
           onSaveNote={async (post, note) => {
             try {
@@ -412,9 +449,9 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
               setSelected((prev) =>
                 prev && prev.id === post.id ? { ...prev, ...updated } : prev,
               )
-              toast.success('备注已保存')
+              toast.success(t('app.noteSaved'))
             } catch (err) {
-              toast.error(err instanceof Error ? err.message : '保存备注失败')
+              toast.error(err instanceof Error ? err.message : t('app.saveNoteFailed'))
             }
           }}
           tagColor={tagColor}
@@ -426,9 +463,9 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
           onOpenChange={(open) => {
             if (!open && !deleting) setConfirmDeletePost(null)
           }}
-          title="删除这条推文？"
-          description="推文记录及本地媒体文件将被永久删除，无法恢复。"
-          confirmLabel="确定删除"
+          title={t('app.deletePostTitle')}
+          description={t('app.deletePostDesc')}
+          confirmLabel={t('app.confirmDelete')}
           variant="destructive"
           busy={deleting}
           onConfirm={handleConfirmDeletePost}
@@ -439,9 +476,11 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
           onOpenChange={(open) => {
             if (!open && !deleting) setConfirmDeleteTag(null)
           }}
-          title={`删除标签「${confirmDeleteTag?.name ?? ''}」？`}
-          description="仅移除该标签及其推文关联，不会删除推文内容。"
-          confirmLabel="确定删除"
+          title={t('app.deleteTagTitle', {
+            name: confirmDeleteTag ? formatTagName(confirmDeleteTag.name) : '',
+          })}
+          description={t('app.deleteTagDesc')}
+          confirmLabel={t('app.confirmDelete')}
           variant="destructive"
           busy={deleting}
           onConfirm={handleConfirmDeleteTag}

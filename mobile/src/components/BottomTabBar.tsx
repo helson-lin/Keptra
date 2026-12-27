@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Animated,
   type LayoutChangeEvent,
@@ -22,6 +22,7 @@ import {
   SPACE,
   TYPE,
 } from '../design/tokens';
+import { type TranslationKey, useI18n } from '../i18n';
 import type { Palette } from '../theme';
 import type { TabKey } from '../types';
 import { DuotoneIcon, type DuotoneIconName } from './ui/DuotoneIcon';
@@ -30,24 +31,24 @@ import { ScalePressable } from './ui/ScalePressable';
 
 type TabSpec = {
   key: Exclude<TabKey, 'ingest'>;
-  label: string;
+  labelKey: TranslationKey;
   icon: DuotoneIconName;
 };
 
 const MAIN_TABS: TabSpec[] = [
   {
     key: 'feed',
-    label: '刷设计',
+    labelKey: 'tab.feed',
     icon: 'component',
   },
   {
     key: 'discover',
-    label: '发现',
+    labelKey: 'tab.discover',
     icon: 'layout-dashboard',
   },
   {
     key: 'profile',
-    label: '设置',
+    labelKey: 'tab.profile',
     icon: 'settings',
   },
 ];
@@ -78,7 +79,7 @@ export interface ClipboardPromptSpec {
   onDismiss: () => void;
 }
 
-export function BottomTabBar({
+export const BottomTabBar = memo(function BottomTabBar({
   activeTab,
   palette,
   bottomInset,
@@ -97,6 +98,7 @@ export function BottomTabBar({
   clipboardPrompt?: ClipboardPromptSpec | null;
   onSelect: (tab: TabKey) => void;
 }) {
+  const { t } = useI18n();
   const bottomOffset = getBottomBarOffset(bottomInset);
   const isWeb = Platform.OS === 'web';
   const isAndroid = Platform.OS === 'android';
@@ -465,12 +467,12 @@ export function BottomTabBar({
               <Pressable
                 onPress={clipboardPrompt.onIngest}
                 accessibilityRole="button"
-                accessibilityLabel="检测到剪贴板链接，一键入库"
+                accessibilityLabel={t('clip.detectedA11y')}
                 style={styles.clipPress}
               >
                 <View style={[styles.clipDot, { backgroundColor: palette.info }]} />
                 <Text style={[TYPE.caption, { color: palette.text, fontWeight: '600' }]}>
-                  剪贴板有链接
+                  {t('clip.hasLink')}
                 </Text>
                 <View style={[styles.clipCta, { backgroundColor: palette.primary }]}>
                   <Text
@@ -479,14 +481,14 @@ export function BottomTabBar({
                       { color: palette.primaryFg, fontWeight: '600' },
                     ]}
                   >
-                    一键入库
+                    {t('clip.quickIngest')}
                   </Text>
                 </View>
               </Pressable>
               <Pressable
                 onPress={clipboardPrompt.onDismiss}
                 hitSlop={8}
-                accessibilityLabel="忽略剪贴板提示"
+                accessibilityLabel={t('clip.dismissA11y')}
                 style={styles.clipDismiss}
               >
                 <Icon name="close" size={14} color={palette.muted} />
@@ -563,6 +565,7 @@ export function BottomTabBar({
               {MAIN_TABS.map((tab, idx) => {
                 const active = tab.key === activeTab;
                 const labelFg = active ? activeIconColor : inactiveFg;
+                const tabLabel = t(tab.labelKey);
                 return (
                   <ScalePressable
                     key={tab.key}
@@ -570,7 +573,7 @@ export function BottomTabBar({
                     haptic="selection"
                     accessibilityRole="tab"
                     accessibilityState={{ selected: active }}
-                    accessibilityLabel={tab.label}
+                    accessibilityLabel={tabLabel}
                     onPress={() => onSelect(tab.key)}
                     style={styles.tabTouch}
                     contentStyle={styles.tabBtn}
@@ -597,6 +600,7 @@ export function BottomTabBar({
                       ) : null}
                     </Animated.View>
                     <Text
+                      numberOfLines={1}
                       style={[
                         TYPE.micro,
                         {
@@ -605,7 +609,7 @@ export function BottomTabBar({
                         },
                       ]}
                     >
-                      {tab.label}
+                      {tabLabel}
                     </Text>
                   </ScalePressable>
                 );
@@ -620,7 +624,7 @@ export function BottomTabBar({
           haptic="selection"
           accessibilityRole="tab"
           accessibilityState={{ selected: ingestActive }}
-          accessibilityLabel="入库"
+          accessibilityLabel={t('tab.ingest')}
           onPress={() => onSelect('ingest')}
           contentStyle={[
             styles.orbShell,
@@ -686,7 +690,7 @@ export function BottomTabBar({
       </View>
     </Animated.View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   outerHost: {

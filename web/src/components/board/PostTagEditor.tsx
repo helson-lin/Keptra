@@ -3,6 +3,7 @@ import { Pencil } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { useI18n } from '@/lib/i18n'
 import type { Post, Tag } from '@/lib/types'
 
 export function PostTagEditor({
@@ -16,6 +17,7 @@ export function PostTagEditor({
   onSave: (post: Post, tags: string[]) => Promise<void>
   compact?: boolean
 }) {
+  const { t, formatTagName } = useI18n()
   const [editing, setEditing] = useState(false)
   const [selected, setSelected] = useState<string[]>([])
   const [name, setName] = useState('')
@@ -44,13 +46,13 @@ export function PostTagEditor({
           className="inline-flex h-6 items-center gap-1 rounded-full border border-dashed border-border-strong px-2.5 text-[11px] font-medium text-muted-foreground transition-colors hover:border-foreground/50 hover:text-foreground"
         >
           <Pencil className="size-3" />
-          编辑标签
+          {t('tagEditor.editTags')}
         </button>
       )
     }
     return (
       <Button size="sm" variant="outline" onClick={openEditor}>
-        修改标签
+        {t('tagEditor.modifyTags')}
       </Button>
     )
   }
@@ -60,9 +62,9 @@ export function PostTagEditor({
       className="mt-2 w-full space-y-3 rounded-lg border border-border bg-card p-3"
       onKeyDown={(e) => e.stopPropagation()}
     >
-      <p className="text-sm font-medium">修改标签</p>
+      <p className="text-sm font-medium">{t('tagEditor.modifyTags')}</p>
       <p className="text-xs text-muted-foreground">
-        点击标签选择或移除，也可以输入新标签。清空后保存即为未归类。
+        {t('tagEditor.help')}
       </p>
       <div className="custom-scrollbar flex max-h-48 flex-wrap gap-1.5 overflow-y-auto">
         {[...new Set([...tags.map((tag) => tag.name), ...selected])].map((tag) => (
@@ -74,18 +76,18 @@ export function PostTagEditor({
             disabled={saving}
             onClick={() =>
               setSelected((prev) =>
-                prev.includes(tag) ? prev.filter((t) => t !== tag) : [...prev, tag],
+                prev.includes(tag) ? prev.filter((item) => item !== tag) : [...prev, tag],
               )
             }
           >
-            {tag}
+            {formatTagName(tag)}
           </Button>
         ))}
       </div>
       <div className="flex gap-2">
         <Input
-          aria-label="新标签名称"
-          placeholder="输入新标签"
+          aria-label={t('tagEditor.newTagAria')}
+          placeholder={t('tagEditor.newTagPlaceholder')}
           value={name}
           disabled={saving}
           onChange={(e) => setName(e.target.value)}
@@ -97,7 +99,7 @@ export function PostTagEditor({
           }}
         />
         <Button variant="outline" disabled={saving || !name.trim()} onClick={add}>
-          添加
+          {t('tagEditor.add')}
         </Button>
       </div>
       {error && (
@@ -112,7 +114,7 @@ export function PostTagEditor({
           disabled={saving}
           onClick={() => setEditing(false)}
         >
-          取消
+          {t('common.cancel')}
         </Button>
         <Button
           size="sm"
@@ -126,13 +128,13 @@ export function PostTagEditor({
               ])
               setEditing(false)
             } catch (e) {
-              setError(e instanceof Error ? e.message : '保存失败，请重试')
+              setError(e instanceof Error ? e.message : t('tagEditor.saveFailed'))
             } finally {
               setSaving(false)
             }
           }}
         >
-          {saving ? '保存中…' : '保存标签'}
+          {saving ? t('common.saving') : t('tagEditor.saveTags')}
         </Button>
       </div>
     </div>

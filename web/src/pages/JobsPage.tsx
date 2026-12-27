@@ -13,6 +13,7 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import { humanizeError, shortJobUrl, timeAgo } from '@/lib/format'
+import { useI18n, type TranslationKey } from '@/lib/i18n'
 import type { Job } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
@@ -27,11 +28,11 @@ function statusVariant(
   return 'outline'
 }
 
-const STATUS_LABEL: Record<string, string> = {
-  queued: '排队中',
-  running: '下载中',
-  done: '已完成',
-  failed: '失败',
+const STATUS_KEY: Record<string, TranslationKey> = {
+  queued: 'jobs.statusQueued',
+  running: 'jobs.statusRunning',
+  done: 'jobs.statusDone',
+  failed: 'jobs.statusFailed',
 }
 
 function StatusDot({ status }: { status: string }) {
@@ -47,11 +48,14 @@ function StatusDot({ status }: { status: string }) {
 }
 
 function JobProgress({ job }: { job: Job }) {
+  const { t, translateStage } = useI18n()
   const pct = Math.max(0, Math.min(100, Math.round((job.progress ?? 0) * 100)))
   return (
     <div className="space-y-1">
       <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
-        <span className="truncate">{job.stage ?? '处理中'}</span>
+        <span className="truncate">
+          {job.stage ? translateStage(job.stage) : t('post.statusProcessing')}
+        </span>
         <span className="shrink-0 font-mono text-[11px] tabular-nums">{pct}%</span>
       </div>
       <div className="h-[3px] w-full overflow-hidden rounded-full bg-secondary">
@@ -79,6 +83,7 @@ export function JobsPage({
   busy: boolean
   loading: boolean
 }) {
+  const { locale, t, translateStage } = useI18n()
   const [filter, setFilter] = useState<StatusFilter>('all')
 
   const counts = useMemo(() => {
@@ -102,20 +107,25 @@ export function JobsPage({
   }, [jobs, filter])
 
   const filterTabs: { key: StatusFilter; label: string; count: number }[] = [
-    { key: 'all', label: '全部', count: counts.all },
-    { key: 'active', label: '进行中', count: counts.active },
-    { key: 'failed', label: '失败', count: counts.failed },
-    { key: 'done', label: '已完成', count: counts.done },
+    { key: 'all', label: t('jobs.tabAll'), count: counts.all },
+    { key: 'active', label: t('jobs.tabActive'), count: counts.active },
+    { key: 'failed', label: t('jobs.tabFailed'), count: counts.failed },
+    { key: 'done', label: t('jobs.tabDone'), count: counts.done },
   ]
+
+  const statusText = (status: string) => {
+    const key = STATUS_KEY[status]
+    return key ? t(key) : status
+  }
 
   return (
     <div className="space-y-4">
       <div className="flex items-center gap-2">
         <div className="mr-auto">
-          <h1 className="text-lg font-semibold tracking-tight">下载任务</h1>
+          <h1 className="text-lg font-semibold tracking-tight">{t('jobs.title')}</h1>
           <p className="mt-0.5 text-xs text-muted-foreground">
-            共 {counts.all} 个任务，{counts.active} 个进行中
-            {counts.failed > 0 ? ` · ${counts.failed} 个失败` : ''}
+            {t('jobs.summary', { all: counts.all, active: counts.active })}
+            {counts.failed > 0 ? t('jobs.summaryFailed', { failed: counts.failed }) : ''}
           </p>
         </div>
         <Button
@@ -126,25 +136,25 @@ export function JobsPage({
           disabled={loading}
         >
           <RefreshCw className={loading ? 'animate-spin' : undefined} />
-          刷新
+          {t('common.refresh')}
         </Button>
       </div>
 
       {/* Quick status filter pills */}
       <div
         role="tablist"
-        aria-label="任务状态筛选"
+        aria-label={t('jobs.filterAria')}
         className="inline-flex h-9 items-center rounded-full border border-border bg-secondary p-0.5"
       >
-        {filterTabs.map((t) => {
-          const active = filter === t.key
+        {filterTabs.map((tabItem) => {
+          const active = filter === tabItem.key
           return (
             <button
-              key={t.key}
+              key={tabItem.key}
               type="button"
               role="tab"
               aria-selected={active}
-              onClick={() => setFilter(t.key)}
+              onClick={() => setFilter(tabItem.key)}
               className={cn(
                 'inline-flex h-8 items-center gap-1.5 rounded-full px-3.5 text-xs font-medium transition-colors',
                 active
@@ -152,9 +162,9 @@ export function JobsPage({
                   : 'text-muted-foreground hover:text-foreground',
               )}
             >
-              <span>{t.label}</span>
+              <span>{tabItem.label}</span>
               <span className="font-mono text-[11px] tabular-nums text-subtle">
-                {t.count}
+                {tabItem.count}
               </span>
             </button>
           )
@@ -165,7 +175,7 @@ export function JobsPage({
         <CardContent className="p-0">
           {filteredJobs.length === 0 ? (
             <div className="flex h-28 items-center justify-center text-sm text-muted-foreground">
-              {jobs.length === 0 ? '暂无任务' : '当前筛选下暂无任务'}
+              {jobs.length === 0 ? t('jobs.emptyAll') : t('jobs.emptyFiltered')}
             </div>
           ) : (
             <>
@@ -173,17 +183,17 @@ export function JobsPage({
               <div className="divide-y divide-border md:hidden">
                 {filteredJobs.map((job) => {
                   const active = job.status === 'queued' || job.status === 'running'
-                  const err = job.error ? humanizeError(job.error) : null
+                  const err = job.error ? humanizeError(job.error, locale) : null
                   const ts = job.finished_at ?? job.updated_at ?? job.created_at
                   return (
                     <div key={job.id} className="space-y-2 p-4">
                       <div className="flex items-center justify-between gap-2">
                         <Badge variant={statusVariant(job.status)} className="gap-1.5">
                           <StatusDot status={job.status} />
-                          {STATUS_LABEL[job.status] ?? job.status}
+                          {statusText(job.status)}
                         </Badge>
                         <span className="font-mono text-xs tabular-nums text-muted-foreground">
-                          {ts ? timeAgo(ts) : '—'}
+                          {ts ? timeAgo(ts, locale) : '—'}
                         </span>
                       </div>
 
@@ -213,14 +223,14 @@ export function JobsPage({
                                 onClick={() => onRetry(job.id)}
                                 disabled={busy}
                               >
-                                重试
+                                {t('common.retry')}
                               </Button>
                             ) : null}
                           </div>
                           {err.detail !== err.summary ? (
                             <details className="text-[11px] text-muted-foreground">
                               <summary className="cursor-pointer select-none">
-                                查看原始日志
+                                {t('post.viewRawLog')}
                               </summary>
                               <pre className="mt-1 max-h-24 overflow-auto whitespace-pre-wrap break-all rounded-md bg-secondary p-2 font-mono text-[10.5px]">
                                 {err.detail}
@@ -231,7 +241,7 @@ export function JobsPage({
                       ) : job.status === 'done' && job.post_id && onOpenPost ? (
                         <div className="flex items-center justify-between gap-2 pt-0.5">
                           <span className="truncate text-xs text-muted-foreground">
-                            {job.message ?? job.stage ?? '已完成'}
+                            {translateStage(job.message ?? job.stage) || t('jobs.statusDone')}
                           </span>
                           <Button
                             size="sm"
@@ -240,7 +250,7 @@ export function JobsPage({
                             onClick={() => onOpenPost(job.post_id!)}
                           >
                             <Eye className="size-3.5" />
-                            查看
+                            {t('common.view')}
                           </Button>
                         </div>
                       ) : job.status === 'failed' ? (
@@ -252,7 +262,7 @@ export function JobsPage({
                             onClick={() => onRetry(job.id)}
                             disabled={busy}
                           >
-                            重试
+                            {t('common.retry')}
                           </Button>
                         </div>
                       ) : null}
@@ -266,24 +276,24 @@ export function JobsPage({
                 <Table>
                   <TableHeader>
                     <TableRow>
-                      <TableHead className="w-28">状态</TableHead>
-                      <TableHead>链接</TableHead>
-                      <TableHead className="w-64">阶段 / 错误</TableHead>
-                      <TableHead className="w-24 text-right">时间</TableHead>
-                      <TableHead className="w-24 text-right">操作</TableHead>
+                      <TableHead className="w-28">{t('jobs.colStatus')}</TableHead>
+                      <TableHead>{t('jobs.colUrl')}</TableHead>
+                      <TableHead className="w-64">{t('jobs.colStageError')}</TableHead>
+                      <TableHead className="w-24 text-right">{t('jobs.colTime')}</TableHead>
+                      <TableHead className="w-24 text-right">{t('jobs.colActions')}</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
                     {filteredJobs.map((job) => {
                       const active = job.status === 'queued' || job.status === 'running'
-                      const err = job.error ? humanizeError(job.error) : null
+                      const err = job.error ? humanizeError(job.error, locale) : null
                       const ts = job.finished_at ?? job.updated_at ?? job.created_at
                       return (
                         <TableRow key={job.id}>
                           <TableCell className="py-2.5">
                             <Badge variant={statusVariant(job.status)} className="gap-1.5">
                               <StatusDot status={job.status} />
-                              {STATUS_LABEL[job.status] ?? job.status}
+                              {statusText(job.status)}
                             </Badge>
                           </TableCell>
                           <TableCell className="max-w-0 py-2.5">
@@ -309,12 +319,12 @@ export function JobsPage({
                               </span>
                             ) : (
                               <span className="block truncate text-xs text-muted-foreground">
-                                {job.message ?? job.stage ?? '—'}
+                                {translateStage(job.message ?? job.stage) || '—'}
                               </span>
                             )}
                           </TableCell>
                           <TableCell className="py-2.5 text-right font-mono text-xs tabular-nums text-muted-foreground">
-                            {ts ? timeAgo(ts) : '—'}
+                            {ts ? timeAgo(ts, locale) : '—'}
                           </TableCell>
                           <TableCell className="py-2.5 text-right">
                             {job.status === 'failed' ? (
@@ -325,7 +335,7 @@ export function JobsPage({
                                 onClick={() => onRetry(job.id)}
                                 disabled={busy}
                               >
-                                重试
+                                {t('common.retry')}
                               </Button>
                             ) : job.status === 'done' && job.post_id && onOpenPost ? (
                               <Button
@@ -335,7 +345,7 @@ export function JobsPage({
                                 onClick={() => onOpenPost(job.post_id!)}
                               >
                                 <Eye className="size-3.5" />
-                                查看
+                                {t('common.view')}
                               </Button>
                             ) : (
                               <span className="text-xs text-subtle">—</span>

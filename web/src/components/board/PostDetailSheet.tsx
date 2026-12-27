@@ -34,6 +34,7 @@ import {
 } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { triggerDownload } from '@/lib/api'
+import { useI18n } from '@/lib/i18n'
 
 function Media({ item }: { item: MediaItem }) {
   const ratio =
@@ -88,6 +89,7 @@ export function PostDetailSheet({
   tagColor: (name: string) => string | undefined
   busy: boolean
 }) {
+  const { t, formatTagName } = useI18n()
   const [note, setNote] = useState('')
 
   useEffect(() => {
@@ -111,9 +113,9 @@ export function PostDetailSheet({
         {post ? (
           <>
             <SheetHeader className="border-b border-border/60 p-4">
-              <SheetTitle className="text-base">推文详情</SheetTitle>
+              <SheetTitle className="text-base">{t('post.detailTitle')}</SheetTitle>
               <SheetDescription className="sr-only">
-                推文媒体与元数据
+                {t('post.detailDesc')}
               </SheetDescription>
               <div className="mt-3 flex items-start gap-3">
                 <Avatar className="size-10">
@@ -128,7 +130,7 @@ export function PostDetailSheet({
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-1">
                     <span className="truncate text-sm font-semibold">
-                      {post.author_name || post.author_handle || '未知作者'}
+                      {post.author_name || post.author_handle || t('common.unknownAuthor')}
                     </span>
                     {post.author_verified ? (
                       <BadgeCheck className="size-4 shrink-0 text-info" />
@@ -144,7 +146,7 @@ export function PostDetailSheet({
                   variant="ghost"
                   className="size-8 shrink-0"
                   onClick={() => window.open(post.url, '_blank')}
-                  aria-label="在原站打开"
+                  aria-label={t('post.openOriginal')}
                 >
                   <ExternalLink />
                 </Button>
@@ -153,8 +155,8 @@ export function PostDetailSheet({
                   variant="ghost"
                   className="size-8 shrink-0"
                   onClick={() => triggerDownload(post.id)}
-                  aria-label="下载素材"
-                  title="下载素材"
+                  aria-label={t('post.downloadMedia')}
+                  title={t('post.downloadMedia')}
                 >
                   <Download />
                 </Button>
@@ -162,11 +164,11 @@ export function PostDetailSheet({
 
               <div className="mt-3 flex flex-wrap items-center gap-1.5">
                 {post.tags?.length ? (
-                  post.tags.map((t) => {
-                    const c = tagColor(t)
+                  post.tags.map((tagName) => {
+                    const c = tagColor(tagName)
                     return (
                       <Badge
-                        key={t}
+                        key={tagName}
                         variant="outline"
                         className={c ? 'tag-ink' : undefined}
                         style={
@@ -175,27 +177,27 @@ export function PostDetailSheet({
                             : undefined
                         }
                       >
-                        {t}
+                        {formatTagName(tagName)}
                       </Badge>
                     )
                   })
                 ) : (
                   <Badge variant="outline" className="text-muted-foreground">
-                    未归类
+                    {t('common.untagged')}
                   </Badge>
                 )}
                 <Badge variant="secondary">
                   {post.media_kind === 'video'
-                    ? '视频'
+                    ? t('kind.video')
                     : post.media_kind === 'image'
-                      ? '图片'
-                      : '文字'}
+                      ? t('kind.image')
+                      : t('kind.text')}
                 </Badge>
                 {post.status !== 'ready' ? (
                   <Badge
                     variant={post.status === 'failed' ? 'destructive' : 'secondary'}
                   >
-                    {post.status === 'failed' ? '失败' : '处理中'}
+                    {post.status === 'failed' ? t('post.statusFailed') : t('post.statusProcessing')}
                   </Badge>
                 ) : null}
               </div>
@@ -224,7 +226,7 @@ export function PostDetailSheet({
                   <span>{formatSize(post.total_size ?? post.size_bytes ?? 0)}</span>
                 ) : null}
                 {post.added_at ? (
-                  <span>入库 {formatDate(post.added_at)}</span>
+                  <span>{t('post.addedOn', { date: formatDate(post.added_at) })}</span>
                 ) : null}
               </div>
 
@@ -238,7 +240,7 @@ export function PostDetailSheet({
 
               <div className="space-y-3">
                 <div className="text-xs font-medium text-muted-foreground">
-                  媒体 {media.length ? `· ${media.length}` : ''}
+                  {t('post.mediaLabel')} {media.length ? `· ${media.length}` : ''}
                 </div>
                 {media.length ? (
                   <div className="grid gap-3">
@@ -247,7 +249,7 @@ export function PostDetailSheet({
                     ))}
                   </div>
                 ) : (
-                  <p className="text-xs text-muted-foreground">无媒体文件</p>
+                  <p className="text-xs text-muted-foreground">{t('post.noMedia')}</p>
                 )}
               </div>
 
@@ -255,12 +257,12 @@ export function PostDetailSheet({
 
               <div className="space-y-2">
                 <div className="text-xs font-medium text-muted-foreground">
-                  备注
+                  {t('post.noteLabel')}
                 </div>
                 <Textarea
                   value={note}
                   onChange={(e) => setNote(e.target.value)}
-                  placeholder="给这条推文加个备注…"
+                  placeholder={t('post.notePlaceholder')}
                   rows={3}
                 />
               </div>
@@ -274,7 +276,7 @@ export function PostDetailSheet({
                 disabled={busy}
               >
                 <Sparkles />
-                重新归类
+                {t('post.retag')}
               </Button>
               <Button
                 className="gap-1.5"
@@ -282,7 +284,7 @@ export function PostDetailSheet({
                 disabled={!dirty || busy}
               >
                 <RefreshCw />
-                保存备注
+                {t('post.saveNote')}
               </Button>
               <Button
                 variant="destructive"
@@ -291,14 +293,14 @@ export function PostDetailSheet({
                 disabled={busy}
               >
                 <Trash2 />
-                删除
+                {t('common.delete')}
               </Button>
             </SheetFooter>
           </>
         ) : (
           <SheetHeader className="p-4">
-            <SheetTitle>推文详情</SheetTitle>
-            <SheetDescription>未选择推文</SheetDescription>
+            <SheetTitle>{t('post.detailTitle')}</SheetTitle>
+            <SheetDescription>{t('post.noPostSelected')}</SheetDescription>
           </SheetHeader>
         )}
       </SheetContent>

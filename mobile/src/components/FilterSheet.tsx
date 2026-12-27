@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { SPACE, TYPE } from '../design/tokens';
-import { DEFAULT_SORT, SORT_OPTIONS, SYSTEM_TAGS } from '../format';
+import { DEFAULT_SORT, getSortOptions, SYSTEM_TAGS } from '../format';
+import { useI18n } from '../i18n';
 import type { Palette } from '../theme';
 import type { Filters, SortKey, Tag } from '../types';
 import {
@@ -14,12 +15,6 @@ import {
   SegmentedControl,
   TextField,
 } from './ui';
-
-const MEDIA_KINDS: { value: string | null; label: string }[] = [
-  { value: null, label: '全部' },
-  { value: 'image', label: '图片' },
-  { value: 'video', label: '视频' },
-];
 
 export function FilterSheet({
   visible,
@@ -38,14 +33,26 @@ export function FilterSheet({
   onApply: (next: Filters) => void;
   onRandom: () => void;
 }) {
+  const { locale, t, formatTagName } = useI18n();
   const [draft, setDraft] = useState<Filters>(filters);
+
+  const mediaKinds = useMemo<{ value: string | null; label: string }[]>(
+    () => [
+      { value: null, label: t('kind.all') },
+      { value: 'image', label: t('kind.image') },
+      { value: 'video', label: t('kind.video') },
+    ],
+    [t],
+  );
+
+  const sortOptions = useMemo(() => getSortOptions(locale), [locale]);
 
   useEffect(() => {
     if (visible) setDraft(filters);
   }, [visible, filters]);
 
   const topicTags = tags.filter(
-    (t) => !SYSTEM_TAGS.has(t.name) && (t.count > 0 || draft.tag === t.name),
+    (tg) => !SYSTEM_TAGS.has(tg.name) && (tg.count > 0 || draft.tag === tg.name),
   );
 
   const reset = () => {
@@ -67,11 +74,11 @@ export function FilterSheet({
       header={
         <View style={styles.headerRow}>
           <Text style={[TYPE.headline, { color: palette.text }]}>
-            筛选与搜索
+            {t('filter.title')}
           </Text>
           <View style={styles.headerRight}>
             <Button
-              label="随机"
+              label={t('filter.random')}
               icon="shuffle"
               palette={palette}
               variant="secondary"
@@ -88,7 +95,7 @@ export function FilterSheet({
               color={palette.muted}
               size={32}
               iconSize={16}
-              accessibilityLabel="关闭筛选"
+              accessibilityLabel={t('filter.closeA11y')}
               onPress={onClose}
             />
           </View>
@@ -97,14 +104,14 @@ export function FilterSheet({
       footer={
         <>
           <Button
-            label="重置筛选"
+            label={t('common.resetFilters')}
             palette={palette}
             variant="secondary"
             size="lg"
             onPress={reset}
           />
           <Button
-            label="应用"
+            label={t('filter.apply')}
             palette={palette}
             variant="primary"
             size="lg"
@@ -119,14 +126,14 @@ export function FilterSheet({
     >
       {/* Search */}
       <View style={styles.section}>
-        <SectionHeader title="关键词" palette={palette} />
+        <SectionHeader title={t('filter.keyword')} palette={palette} />
         <TextField
           palette={palette}
           leadingIcon="search"
           clearable
           value={draft.q}
           onChangeText={(q) => setDraft((d) => ({ ...d, q }))}
-          placeholder="搜索文案、作者名或 @handle"
+          placeholder={t('filter.keywordPlaceholder')}
           autoCapitalize="none"
           returnKeyType="search"
         />
@@ -135,7 +142,7 @@ export function FilterSheet({
       {/* Author filter chip if active */}
       {draft.author ? (
         <View style={styles.section}>
-          <SectionHeader title="当前作者" palette={palette} />
+          <SectionHeader title={t('filter.author')} palette={palette} />
           <View style={styles.chipWrap}>
             <Chip
               label={`@${draft.author.replace(/^@/, '')}`}
@@ -149,9 +156,9 @@ export function FilterSheet({
 
       {/* Media type segmented */}
       <View style={styles.section}>
-        <SectionHeader title="媒体类型" palette={palette} />
+        <SectionHeader title={t('filter.mediaType')} palette={palette} />
         <SegmentedControl
-          options={MEDIA_KINDS}
+          options={mediaKinds}
           value={draft.kind}
           onChange={(kind) => setDraft((d) => ({ ...d, kind }))}
           palette={palette}
@@ -161,9 +168,9 @@ export function FilterSheet({
 
       {/* Sort */}
       <View style={styles.section}>
-        <SectionHeader title="排序方式" palette={palette} />
+        <SectionHeader title={t('filter.sortBy')} palette={palette} />
         <View style={styles.chipGrid}>
-          {SORT_OPTIONS.map((opt) => (
+          {sortOptions.map((opt) => (
             <Chip
               key={opt.value}
               label={opt.label}
@@ -181,32 +188,32 @@ export function FilterSheet({
       {/* Topic Tags */}
       <View style={styles.section}>
         <SectionHeader
-          title={`主题标签${topicTags.length ? ` (${topicTags.length})` : ''}`}
+          title={`${t('filter.topicTags')}${topicTags.length ? ` (${topicTags.length})` : ''}`}
           palette={palette}
         />
         <View style={styles.chipGrid}>
           <Chip
-            label="全部主题"
+            label={t('filter.allTopics')}
             palette={palette}
             selected={draft.tag === null}
             selectedTone="solid"
             onPress={() => setDraft((d) => ({ ...d, tag: null }))}
           />
-          {topicTags.map((t) => {
-            const active = draft.tag === t.name;
+          {topicTags.map((tg) => {
+            const active = draft.tag === tg.name;
             return (
               <Chip
-                key={t.name}
-                label={t.name}
-                count={t.count}
-                dotColor={t.color}
+                key={tg.name}
+                label={formatTagName(tg.name)}
+                count={tg.count}
+                dotColor={tg.color}
                 palette={palette}
                 selected={active}
                 selectedTone="solid"
                 onPress={() =>
                   setDraft((d) => ({
                     ...d,
-                    tag: active ? null : t.name,
+                    tag: active ? null : tg.name,
                   }))
                 }
               />

@@ -1,4 +1,13 @@
-import { type RefObject, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  memo,
+  type RefObject,
+  startTransition,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import {
   ActivityIndicator,
   Modal,
@@ -28,6 +37,7 @@ import {
   sortMedia,
   SYSTEM_TAGS,
 } from '../format';
+import { useI18n } from '../i18n';
 import type { Palette } from '../theme';
 import type { Filters, Post, Tag } from '../types';
 import {
@@ -44,12 +54,6 @@ import {
   TextField,
 } from './ui';
 
-const MEDIA_KINDS: { value: string | null; label: string }[] = [
-  { value: null, label: '全部' },
-  { value: 'image', label: '图片' },
-  { value: 'video', label: '视频' },
-];
-
 const MIN_CARD_RATIO = 0.68;
 const MAX_CARD_RATIO = 1.35;
 
@@ -64,7 +68,181 @@ function getClampedCardRatio(post: Post): number {
   return 0.92;
 }
 
-export function DiscoverTab({
+const DiscoverCard = memo(function DiscoverCard({
+  post,
+  index,
+  ratio,
+  cardWidth,
+  palette,
+  onSelectPost,
+  onOpenPeek,
+}: {
+  post: Post;
+  index: number;
+  ratio: number;
+  cardWidth: number;
+  palette: Palette;
+  onSelectPost: (index: number) => void;
+  onOpenPeek: (post: Post, index: number) => void;
+}) {
+  const { t } = useI18n();
+  const media = useMemo(() => sortMedia(post), [post]);
+  const first = media[0];
+  const isVid = first ? isVideoMedia(first) : post.media_kind === 'video';
+  const thumbUri = isVid ? post.poster_url : first?.url;
+  const handle = post.author_handle?.replace(/^@/, '') || '';
+  const authorLabel =
+    post.author_name || (handle ? `@${handle}` : t('common.unknown'));
+  const dur = isVid ? formatDuration(post.duration ?? first?.duration) : '';
+
+  const handlePress = useCallback(() => {
+    onSelectPost(index);
+  }, [onSelectPost, index]);
+
+  const handleLongPress = useCallback(() => {
+    onOpenPeek(post, index);
+  }, [onOpenPeek, post, index]);
+
+  return (
+    <ScalePressable
+      pressScale={0.97}
+      haptic="light"
+      onPress={handlePress}
+      onLongPress={handleLongPress}
+      delayLongPress={280}
+      accessibilityRole="button"
+      accessibilityLabel={t('discover.viewPostA11y', { author: authorLabel })}
+      style={{ width: cardWidth }}
+      contentStyle={styles.card}
+    >
+      <View
+        style={[
+          styles.thumbBox,
+          {
+            aspectRatio: ratio,
+            backgroundColor: palette.surface,
+          },
+        ]}
+      >
+        {thumbUri ? (
+          <ProgressiveImage
+            uri={thumbUri}
+            palette={palette}
+            contentFit="cover"
+            contentPosition="center"
+            transition={180}
+            style={styles.thumbImg}
+          />
+        ) : (
+          <View style={styles.textPreview}>
+            <Text
+              numberOfLines={6}
+              style={[
+                TYPE.caption,
+                styles.textPreviewBody,
+                { color: palette.text },
+              ]}
+            >
+              {post.text || t('common.textOnlyPlaceholder')}
+            </Text>
+          </View>
+        )}
+
+        {/* Subtle dark-mode softening veil so bright white UI cards don't glare (P1-2) */}
+        {palette.isDark && thumbUri ? (
+          <View pointerEvents="none" style={styles.darkSoftVeil} />
+        ) : null}
+
+        {media.length > 1 ? (
+          <View style={styles.countBadge}>
+            <Icon
+              name="copy-stack"
+              size={11.5}
+              color="#FFFFFF"
+              strokeWidth={1.75}
+            />
+            <Text style={[TYPE.micro, MONO_FONT, styles.badgeText]}>
+              {media.length}
+            </Text>
+          </View>
+        ) : null}
+
+        {isVid ? (
+          <View style={styles.videoBadge}>
+            <Icon name="play" size={10} color="#FFFFFF" />
+            {dur ? (
+              <Text style={[TYPE.micro, MONO_FONT, styles.badgeText]}>
+                {dur}
+              </Text>
+            ) : null}
+          </View>
+        ) : null}
+
+        <View
+          pointerEvents="none"
+          style={[
+            styles.thumbBorderOverlay,
+            {
+              borderColor: palette.isDark
+                ? 'rgba(255, 255, 255, 0.14)'
+                : palette.hairline,
+            },
+          ]}
+        />
+      </View>
+
+      <View style={styles.metaLine}>
+        <View style={styles.authorLeft}>
+          {post.author_avatar ? (
+            <Image
+              source={{ uri: post.author_avatar }}
+              contentFit="cover"
+              recyclingKey={post.id}
+              style={[
+                styles.miniAvatar,
+                {
+                  backgroundColor: palette.surface,
+                  borderColor: palette.hairline,
+                },
+              ]}
+            />
+          ) : (
+            <View
+              style={[
+                styles.miniAvatar,
+                styles.miniAvatarFallback,
+                {
+                  backgroundColor: palette.surface,
+                  borderColor: palette.hairline,
+                },
+              ]}
+            >
+              <Text style={[styles.miniInitial, { color: palette.muted }]}>
+                {authorLabel.slice(0, 1).toUpperCase()}
+              </Text>
+            </View>
+          )}
+          <Text
+            numberOfLines={1}
+            style={[TYPE.caption, styles.authorText, { color: palette.text }]}
+          >
+            {authorLabel}
+          </Text>
+        </View>
+        {(post.favorite_count ?? 0) > 0 ? (
+          <View style={styles.likeWrap}>
+            <Icon name="heart" size={11} color={palette.subtle} />
+            <Text style={[TYPE.micro, MONO_FONT, { color: palette.subtle }]}>
+              {formatCount(post.favorite_count)}
+            </Text>
+          </View>
+        ) : null}
+      </View>
+    </ScalePressable>
+  );
+});
+
+export const DiscoverTab = memo(function DiscoverTab({
   posts,
   total,
   tags,
@@ -107,7 +285,16 @@ export function DiscoverTab({
   scrollRef?: RefObject<ScrollViewInstance | null>;
   bottomClearance?: number;
 }) {
+  const { t, formatTagName } = useI18n();
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
+  const mediaKinds = useMemo<{ value: string | null; label: string }[]>(
+    () => [
+      { value: null, label: t('kind.all') },
+      { value: 'image', label: t('kind.image') },
+      { value: 'video', label: t('kind.video') },
+    ],
+    [t],
+  );
   const [searchDraft, setSearchDraft] = useState(filters.q);
   const [peekTarget, setPeekTarget] = useState<{
     post: Post;
@@ -130,12 +317,38 @@ export function DiscoverTab({
     return () => clearTimeout(timer);
   }, [searchDraft, onChangeFilters]);
 
+  // Progressive first-mount hydration: render first 10 cards immediately to fill viewport,
+  // then mount the rest after the tab switch spring starts so the first tap never janks.
+  const [hydratedFull, setHydratedFull] = useState(false);
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const raf = requestAnimationFrame(() => {
+      timer = setTimeout(() => {
+        startTransition(() => setHydratedFull(true));
+      }, 140);
+    });
+    return () => {
+      cancelAnimationFrame(raf);
+      if (timer) clearTimeout(timer);
+    };
+  }, []);
+
+  const visiblePosts = useMemo(
+    () => (hydratedFull || posts.length <= 10 ? posts : posts.slice(0, 10)),
+    [hydratedFull, posts],
+  );
+
   const cardWidth = Math.max(
     120,
     Math.floor((windowWidth - SPACE.md * 2 - 10) / 2),
   );
-  const topicTags = tags.filter(
-    (t) => !SYSTEM_TAGS.has(t.name) && (t.count > 0 || filters.tag === t.name),
+  const topicTags = useMemo(
+    () =>
+      tags.filter(
+        (t) =>
+          !SYSTEM_TAGS.has(t.name) && (t.count > 0 || filters.tag === t.name),
+      ),
+    [tags, filters.tag],
   );
   const hasFilters = Boolean(
     filters.tag || filters.kind || filters.author || filters.q.trim(),
@@ -147,7 +360,7 @@ export function DiscoverTab({
     const right: { post: Post; index: number; ratio: number }[] = [];
     let leftH = 0;
     let rightH = 0;
-    posts.forEach((post, index) => {
+    visiblePosts.forEach((post, index) => {
       const ratio = getClampedCardRatio(post);
       const estH = cardWidth / ratio + 34;
       if (leftH <= rightH) {
@@ -159,7 +372,7 @@ export function DiscoverTab({
       }
     });
     return { left, right };
-  }, [posts, cardWidth]);
+  }, [visiblePosts, cardWidth]);
 
   const resetFilters = () => {
     setSearchDraft('');
@@ -194,171 +407,14 @@ export function DiscoverTab({
     }
   };
 
-  const handleOpenPeek = (post: Post, index: number) => {
+  const handleOpenPeek = useCallback((post: Post, index: number) => {
     if (Platform.OS !== 'web') {
       void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(
         () => {},
       );
     }
     setPeekTarget({ post, index });
-  };
-
-  const renderCard = ({
-    post,
-    index,
-    ratio,
-  }: {
-    post: Post;
-    index: number;
-    ratio: number;
-  }) => {
-    const media = sortMedia(post);
-    const first = media[0];
-    const isVid = first ? isVideoMedia(first) : post.media_kind === 'video';
-    const thumbUri = isVid ? post.poster_url : first?.url;
-    const handle = post.author_handle?.replace(/^@/, '') || '';
-    const authorLabel = post.author_name || (handle ? `@${handle}` : '未知');
-    const dur = isVid ? formatDuration(post.duration ?? first?.duration) : '';
-
-    const firstW = first?.width ?? post.width;
-    const firstH = first?.height ?? post.height;
-    const isUltraTall =
-      Boolean(firstW && firstH && firstW > 0 && firstH > 0) &&
-      firstW! / firstH! < 0.62;
-
-    return (
-      <ScalePressable
-        key={post.id}
-        pressScale={0.97}
-        haptic="light"
-        onPress={() => onSelectPost(index)}
-        onLongPress={() => handleOpenPeek(post, index)}
-        delayLongPress={280}
-        accessibilityRole="button"
-        accessibilityLabel={`查看作品 ${authorLabel}`}
-        style={{ width: cardWidth }}
-        contentStyle={styles.card}
-      >
-        <View
-          style={[
-            styles.thumbBox,
-            {
-              aspectRatio: ratio,
-              backgroundColor: palette.surface,
-            },
-          ]}
-        >
-          {thumbUri ? (
-            <ProgressiveImage
-              uri={thumbUri}
-              palette={palette}
-              contentFit="cover"
-              contentPosition={isUltraTall ? 'top' : 'center'}
-              transition={180}
-              style={styles.thumbImg}
-            />
-          ) : (
-            <View style={styles.textPreview}>
-              <Text
-                numberOfLines={6}
-                style={[
-                  TYPE.caption,
-                  styles.textPreviewBody,
-                  { color: palette.text },
-                ]}
-              >
-                {post.text || '（纯文字灵感）'}
-              </Text>
-            </View>
-          )}
-
-          {/* Subtle dark-mode softening veil so bright white UI cards don't glare (P1-2) */}
-          {palette.isDark && thumbUri ? (
-            <View pointerEvents="none" style={styles.darkSoftVeil} />
-          ) : null}
-
-          {media.length > 1 ? (
-            <View style={styles.countBadge}>
-              <Icon name="copy-stack" size={11.5} color="#FFFFFF" strokeWidth={1.75} />
-              <Text style={[TYPE.micro, MONO_FONT, styles.badgeText]}>
-                {media.length}
-              </Text>
-            </View>
-          ) : null}
-
-          {isVid ? (
-            <View style={styles.videoBadge}>
-              <Icon name="play" size={10} color="#FFFFFF" />
-              {dur ? (
-                <Text style={[TYPE.micro, MONO_FONT, styles.badgeText]}>
-                  {dur}
-                </Text>
-              ) : null}
-            </View>
-          ) : null}
-
-          <View
-            pointerEvents="none"
-            style={[
-              styles.thumbBorderOverlay,
-              {
-                borderColor: palette.isDark
-                  ? 'rgba(255, 255, 255, 0.14)'
-                  : palette.hairline,
-              },
-            ]}
-          />
-        </View>
-
-        <View style={styles.metaLine}>
-          <View style={styles.authorLeft}>
-            {post.author_avatar ? (
-              <Image
-                source={{ uri: post.author_avatar }}
-                contentFit="cover"
-                style={[
-                  styles.miniAvatar,
-                  {
-                    backgroundColor: palette.surface,
-                    borderColor: palette.hairline,
-                  },
-                ]}
-              />
-            ) : (
-              <View
-                style={[
-                  styles.miniAvatar,
-                  styles.miniAvatarFallback,
-                  {
-                    backgroundColor: palette.surface,
-                    borderColor: palette.hairline,
-                  },
-                ]}
-              >
-                <Text style={[styles.miniInitial, { color: palette.muted }]}>
-                  {authorLabel.slice(0, 1).toUpperCase()}
-                </Text>
-              </View>
-            )}
-            <Text
-              numberOfLines={1}
-              style={[TYPE.caption, styles.authorText, { color: palette.text }]}
-            >
-              {authorLabel}
-            </Text>
-          </View>
-          {(post.favorite_count ?? 0) > 0 ? (
-            <View style={styles.likeWrap}>
-              <Icon name="heart" size={11} color={palette.subtle} />
-              <Text style={[TYPE.micro, MONO_FONT, { color: palette.subtle }]}>
-                {formatCount(post.favorite_count)}
-              </Text>
-            </View>
-          ) : null}
-        </View>
-      </ScalePressable>
-    );
-  };
+  }, []);
 
   const peekMedia = peekTarget ? sortMedia(peekTarget.post)[0] : null;
   const peekUri = peekTarget
@@ -384,7 +440,9 @@ export function DiscoverTab({
       >
         <View style={styles.titleRow}>
           <View style={styles.titleLeft}>
-            <Text style={[TYPE.titleLg, { color: palette.text }]}>发现</Text>
+            <Text style={[TYPE.titleLg, { color: palette.text }]}>
+              {t('discover.title')}
+            </Text>
             <Text
               style={[
                 TYPE.subhead,
@@ -400,14 +458,14 @@ export function DiscoverTab({
             <IconButton
               icon="shuffle"
               palette={palette}
-              accessibilityLabel="随机浏览"
+              accessibilityLabel={t('discover.randomA11y')}
               onPress={onRandom}
             />
             <IconButton
               icon="sliders"
               palette={palette}
               badgeDot={hasFilters}
-              accessibilityLabel="更多筛选"
+              accessibilityLabel={t('discover.moreFiltersA11y')}
               onPress={onOpenFilterSheet}
             />
           </View>
@@ -422,7 +480,7 @@ export function DiscoverTab({
             clearable
             value={searchDraft}
             onChangeText={setSearchDraft}
-            placeholder="搜索"
+            placeholder={t('discover.searchPlaceholder')}
             autoCapitalize="none"
             returnKeyType="search"
             onSubmitEditing={() =>
@@ -450,7 +508,7 @@ export function DiscoverTab({
             ) : null}
 
             <SegmentedControl
-              options={MEDIA_KINDS}
+              options={mediaKinds}
               value={filters.kind}
               onChange={(kind) => onChangeFilters({ ...filters, kind })}
               palette={palette}
@@ -458,18 +516,21 @@ export function DiscoverTab({
               compactWidth
             />
 
-            {topicTags.map((t) => {
-              const active = filters.tag === t.name;
+            {topicTags.map((tg) => {
+              const active = filters.tag === tg.name;
               return (
                 <Chip
-                  key={t.name}
-                  label={t.name}
+                  key={tg.name}
+                  label={formatTagName(tg.name)}
                   palette={palette}
                   selected={active}
                   selectedTone="solid"
-                  dotColor={t.color}
+                  dotColor={tg.color}
                   onPress={() =>
-                    onChangeFilters({ ...filters, tag: active ? null : t.name })
+                    onChangeFilters({
+                      ...filters,
+                      tag: active ? null : tg.name,
+                    })
                   }
                 />
               );
@@ -499,19 +560,19 @@ export function DiscoverTab({
         <EmptyState
           palette={palette}
           icon="wifi-off"
-          title="加载失败"
+          title={t('common.loadFailed')}
           subtitle={error}
-          primaryAction={{ label: '重试', onPress: onRefresh }}
+          primaryAction={{ label: t('common.retry'), onPress: onRefresh }}
         />
       ) : posts.length === 0 ? (
         <EmptyState
           palette={palette}
           icon="gallery"
-          title="没有匹配的灵感"
-          subtitle="换个关键词或标签试试"
+          title={t('discover.emptyTitle')}
+          subtitle={t('discover.emptySubtitle')}
           primaryAction={
             hasFilters
-              ? { label: '重置筛选', onPress: resetFilters }
+              ? { label: t('common.resetFilters'), onPress: resetFilters }
               : undefined
           }
         />
@@ -535,10 +596,32 @@ export function DiscoverTab({
         >
           <View style={styles.masonryRow}>
             <View style={styles.masonryCol}>
-              {columns.left.map(renderCard)}
+              {columns.left.map((entry) => (
+                <DiscoverCard
+                  key={entry.post.id}
+                  post={entry.post}
+                  index={entry.index}
+                  ratio={entry.ratio}
+                  cardWidth={cardWidth}
+                  palette={palette}
+                  onSelectPost={onSelectPost}
+                  onOpenPeek={handleOpenPeek}
+                />
+              ))}
             </View>
             <View style={styles.masonryCol}>
-              {columns.right.map(renderCard)}
+              {columns.right.map((entry) => (
+                <DiscoverCard
+                  key={entry.post.id}
+                  post={entry.post}
+                  index={entry.index}
+                  ratio={entry.ratio}
+                  cardWidth={cardWidth}
+                  palette={palette}
+                  onSelectPost={onSelectPost}
+                  onOpenPeek={handleOpenPeek}
+                />
+              ))}
             </View>
           </View>
 
@@ -587,7 +670,7 @@ export function DiscoverTab({
                     uri={peekUri}
                     palette={palette}
                     contentFit="cover"
-                    contentPosition="top"
+                    contentPosition="center"
                     priority="high"
                     showCenterSpinner
                     darkBackdrop
@@ -597,7 +680,7 @@ export function DiscoverTab({
               </View>
               <View style={styles.peekActions}>
                 <Button
-                  label="保存原图"
+                  label={t('common.saveOriginal')}
                   icon="download"
                   palette={palette}
                   variant="primary"
@@ -618,7 +701,7 @@ export function DiscoverTab({
                   contentStyle={styles.peekSecondaryBtn}
                 >
                   <Text style={[TYPE.callout, { color: '#FFFFFF' }]}>
-                    定位到刷设计
+                    {t('discover.openInFeed')}
                   </Text>
                 </ScalePressable>
               </View>
@@ -628,7 +711,7 @@ export function DiscoverTab({
       </Modal>
     </View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   root: {

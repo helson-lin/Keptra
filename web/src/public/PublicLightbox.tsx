@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { TouchEvent, WheelEvent } from 'react'
 import {
   BadgeCheck,
   Check,
@@ -10,20 +9,20 @@ import {
   Heart,
   Link2,
   MessageCircle,
-  Minus,
-  Plus,
-  RotateCcw,
   X,
 } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 
+import { LightboxZoomControls } from '@/components/board/LightboxZoomControls'
 import { MediaShelfStrip } from '@/components/board/MediaShelfStrip'
 import { VideoPlayer } from '@/components/board/VideoPlayer'
-import { ZoomableImage, type ImageZoomHandle } from '@/components/board/ZoomableImage'
+import { ZoomableImage } from '@/components/board/ZoomableImage'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
 import { useToast } from '@/components/ui/toast'
+import { useLightboxMedia, useMediaQuery } from '@/hooks/useLightboxMedia'
 import { triggerPublicDownload } from '@/lib/api'
+import { copyClipboardText } from '@/lib/clipboard'
 import {
   formatCount,
   formatDate,
@@ -31,58 +30,11 @@ import {
   formatSize,
   isVideoMedia,
 } from '@/lib/format'
-import type { MediaItem, Post } from '@/lib/types'
-import { useScrollLock } from '@/lib/useScrollLock'
+import type { Post } from '@/lib/types'
+import { useI18n } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 import { SYSTEM_TAGS } from './PublicGalleryCard'
 import { PublicMobileFeed } from './PublicMobileFeed'
-
-function useIsMobile(): boolean {
-  const [isMobile, setIsMobile] = useState(() =>
-    typeof window !== 'undefined'
-      ? window.matchMedia('(max-width: 767px)').matches
-      : false,
-  )
-  useEffect(() => {
-    const mq = window.matchMedia('(max-width: 767px)')
-    const onChange = (e: MediaQueryListEvent) => setIsMobile(e.matches)
-    setIsMobile(mq.matches)
-    mq.addEventListener('change', onChange)
-    return () => mq.removeEventListener('change', onChange)
-  }, [])
-  return isMobile
-}
-
-function sortMedia(post: Post): MediaItem[] {
-  return post.media?.length
-    ? [...post.media].sort((a, b) => (a.position ?? 0) - (b.position ?? 0))
-    : [...(post.videos ?? []), ...(post.images ?? [])]
-}
-
-async function copyUrl(url: string): Promise<boolean> {
-  if (navigator.clipboard && window.isSecureContext) {
-    try {
-      await navigator.clipboard.writeText(url)
-      return true
-    } catch {
-      /* fallback below */
-    }
-  }
-  try {
-    const el = document.createElement('textarea')
-    el.value = url
-    el.setAttribute('readonly', '')
-    el.style.position = 'fixed'
-    el.style.opacity = '0'
-    document.body.appendChild(el)
-    el.select()
-    const ok = document.execCommand('copy')
-    el.remove()
-    return ok
-  } catch {
-    return false
-  }
-}
 
 export function PublicLightbox({
   posts,
@@ -110,67 +62,30 @@ export function PublicLightbox({
   onLoadMore?: () => void
 }) {
   const toast = useToast()
-  const isMobile = useIsMobile()
+  const { t, formatTagName } = useI18n()
+  const isMobile = useMediaQuery('(max-width: 767px)')
   const post = index >= 0 && index < posts.length ? posts[index] : null
-  const [mediaIndex, setMediaIndex] = useState(0)
-  const [detailOpen, setDetailOpen] = useState(false)
-  const [direction, setDirection] = useState(0)
-  const [zoomScale, setZoomScale] = useState(1)
-  const [copied, setCopied] = useState(false)
-  const [captionTruncated, setCaptionTruncated] = useState(false)
-  const zoomRef = useRef<ImageZoomHandle>(null)
-  const captionRef = useRef<HTMLParagraphElement>(null)
-  const touchRef = useRef<{ x: number; y: number; onMedia: boolean } | null>(null)
-  const lastWheelNav = useRef(0)
-
-  const media = useMemo(() => (post ? sortMedia(post) : []), [post])
-  const currentMedia = media.length
-    ? media[Math.min(mediaIndex, media.length - 1)]
-    : null
-  const currentIsImage = Boolean(currentMedia && !isVideoMedia(currentMedia))
-  const ambientUrl =
-    currentMedia && !isVideoMedia(currentMedia)
-      ? currentMedia.url
-      : post?.poster_url || null
-
-  const topicTags = useMemo(
-    () => (post?.tags ?? []).filter((t) => !SYSTEM_TAGS.has(t)),
-    [post?.tags],
+  const detailKey = `${open ? '1' : '0'}:${post?.id ?? ''}`
+  const [detailState, setDetailState] = useState<{ key: string; open: boolean }>({
+    key: '',
+    open: false,
+  })
+  const detailOpen = detailState.key === detailKey ? detailState.open : false
+  const setDetailOpen = useCallback(
+    (next: boolean | ((v: boolean) => boolean)) => {
+      setDetailState((prev) => {
+        const current = prev.key === detailKey ? prev.open : false
+        const resolved = typeof next === 'function' ? next(current) : next
+        return { key: detailKey, open: resolved }
+      })
+    },
+    [detailKey],
   )
 
-  useEffect(() => {
-    setMediaIndex(0)
-    setZoomScale(1)
-    setDetailOpen(false)
-  }, [post?.id])
-
-  useEffect(() => {
-    setZoomScale(1)
-  }, [mediaIndex])
-
-  useEffect(() => {
-    setDetailOpen(false)
-  }, [open])
-
-  useEffect(() => {
-    const el = captionRef.current
-    if (!open || !currentMedia || !post?.text || !el) {
-      setCaptionTruncated(false)
-      return
-    }
-    const measure = () => {
-      setCaptionTruncated(el.scrollHeight > el.clientHeight + 1)
-    }
-    const raf = window.requestAnimationFrame(measure)
-    const ro = new ResizeObserver(measure)
-    ro.observe(el)
-    return () => {
-      window.cancelAnimationFrame(raf)
-      ro.disconnect()
-    }
-  }, [open, post?.id, post?.text, currentMedia])
-
-  useScrollLock(open)
+  const [direction, setDirection] = useState(0)
+  const [copied, setCopied] = useState(false)
+  const [captionTruncated, setCaptionTruncated] = useState(false)
+  const captionRef = useRef<HTMLParagraphElement>(null)
 
   const prevPost = useCallback(() => {
     if (index > 0) {
@@ -186,83 +101,74 @@ export function PublicLightbox({
     }
   }, [index, posts.length, onNavigate])
 
+  const handleEscape = useCallback(() => {
+    if (detailOpen) setDetailOpen(false)
+    else onClose()
+  }, [detailOpen, setDetailOpen, onClose])
+
+  const handleToggleDetail = useCallback(() => {
+    setDetailOpen((v) => !v)
+  }, [setDetailOpen])
+
+  const {
+    media,
+    mediaIndex,
+    setMediaIndex,
+    currentMedia,
+    currentIsImage,
+    zoomRef,
+    zoomScale,
+    setZoomScale,
+    handleTouchStart,
+    handleTouchEnd,
+    handleWheel,
+  } = useLightboxMedia({
+    post,
+    open,
+    onPrev: prevPost,
+    onNext: nextPost,
+    onEscape: handleEscape,
+    onToggleDetail: handleToggleDetail,
+    keyboardDisabled: isMobile,
+  })
+
+  const ambientUrl =
+    currentMedia && !isVideoMedia(currentMedia)
+      ? currentMedia.url
+      : post?.poster_url || null
+
+  const topicTags = useMemo(
+    () => (post?.tags ?? []).filter((tagName) => !SYSTEM_TAGS.has(tagName)),
+    [post?.tags],
+  )
+
   useEffect(() => {
-    if (!open || isMobile) return
-    const onKey = (e: KeyboardEvent) => {
-      const target = e.target as HTMLElement | null
-      if (target?.closest('input, textarea, select, [contenteditable="true"]')) {
-        return
-      }
-      if (e.key === 'Escape') {
-        if (detailOpen) setDetailOpen(false)
-        else onClose()
-      } else if (e.key === 'ArrowLeft') prevPost()
-      else if (e.key === 'ArrowRight') nextPost()
-      else if (e.key === '[' && media.length > 1) {
-        setMediaIndex((i) => (i - 1 + media.length) % media.length)
-      } else if (e.key === ']' && media.length > 1) {
-        setMediaIndex((i) => (i + 1) % media.length)
-      } else if (
-        !e.metaKey &&
-        !e.ctrlKey &&
-        !e.altKey &&
-        e.key >= '1' &&
-        e.key <= '9' &&
-        media.length > 1
-      ) {
-        const idx = Number(e.key) - 1
-        if (idx < media.length) setMediaIndex(idx)
-      } else if (e.key.toLowerCase() === 'i') {
-        setDetailOpen((v) => !v)
-      }
+    const el = captionRef.current
+    if (!open || !currentMedia || !post?.text || !el) return
+    const measure = () => {
+      setCaptionTruncated(el.scrollHeight > el.clientHeight + 1)
     }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [open, isMobile, detailOpen, onClose, prevPost, nextPost, media.length])
+    const raf = window.requestAnimationFrame(measure)
+    const ro = new ResizeObserver(measure)
+    ro.observe(el)
+    return () => {
+      window.cancelAnimationFrame(raf)
+      ro.disconnect()
+    }
+  }, [open, post?.id, post?.text, currentMedia])
+
+  const showCaptionExpand = Boolean(open && currentMedia && post?.text && captionTruncated)
 
   const handleCopy = async () => {
     if (!post) return
-    const ok = await copyUrl(post.url)
+    const ok = await copyClipboardText(post.url)
     if (ok) {
       setCopied(true)
-      toast.success('已复制原推文链接', { id: 'copy-link' })
+      toast.success(t('post.copiedLink'), { id: 'copy-link' })
       window.setTimeout(() => setCopied(false), 1600)
     } else {
-      toast.error('复制失败，请手动打开链接', { id: 'copy-link' })
+      toast.error(t('post.copyLinkFailed'), { id: 'copy-link' })
     }
-  }
-
-  const handleTouchStart = (e: TouchEvent<HTMLDivElement>) => {
-    const t = e.touches[0]
-    if (!t) return
-    const el = e.target as HTMLElement | null
-    touchRef.current = {
-      x: t.clientX,
-      y: t.clientY,
-      onMedia: Boolean(el?.closest('video, [data-zoomable-image]')),
-    }
-  }
-
-  const handleTouchEnd = (e: TouchEvent<HTMLDivElement>) => {
-    const start = touchRef.current
-    touchRef.current = null
-    if (!start || start.onMedia) return
-    const t = e.changedTouches[0]
-    if (!t) return
-    const dx = t.clientX - start.x
-    const dy = t.clientY - start.y
-    if (Math.abs(dx) < 64 || Math.abs(dx) < Math.abs(dy) * 1.25) return
-    if (dx > 0) prevPost()
-    else nextPost()
-  }
-
-  const handleWheel = (e: WheelEvent<HTMLDivElement>) => {
-    if (Math.abs(e.deltaX) < Math.abs(e.deltaY) || Math.abs(e.deltaX) < 40) return
-    const now = Date.now()
-    if (now - lastWheelNav.current < 400) return
-    lastWheelNav.current = now
-    if (e.deltaX > 0) nextPost()
-    else prevPost()
   }
 
   const handle = post?.author_handle?.replace(/^@/, '') || null
@@ -274,8 +180,12 @@ export function PublicLightbox({
     if (post.width && post.height) {
       return `${post.width} × ${post.height}`
     }
-    if (media.length > 1) return `${media.length} 项媒体`
-    return post.media_kind === 'video' ? '视频' : post.media_kind === 'image' ? '原图' : '纯文字'
+    if (media.length > 1) return t('kind.mediaItemsCount', { n: media.length })
+    return post.media_kind === 'video'
+      ? t('kind.video')
+      : post.media_kind === 'image'
+        ? t('kind.originalImage')
+        : t('kind.pureText')
   })()
 
   const sizeDurationText = (() => {
@@ -328,7 +238,7 @@ export function PublicLightbox({
           transition={{ duration: 0.18 }}
           role="dialog"
           aria-modal="true"
-          aria-label="作品详情"
+          aria-label={t('post.workDetailAria')}
         >
           {isMobile ? (
             <PublicMobileFeed
@@ -360,7 +270,7 @@ export function PublicLightbox({
           <div
             className="relative z-20 flex h-14 shrink-0 items-center justify-between gap-2 border-b border-border/80 bg-white/80 px-3 backdrop-blur-xl dark:bg-[#0d0d0f]/80 sm:px-5"
             role="toolbar"
-            aria-label="预览工具栏"
+            aria-label={t('post.previewToolbarAria')}
           >
             <div className="flex items-center gap-2 sm:gap-3">
               <span className="text-[12px] font-medium tabular-nums text-muted-foreground">
@@ -370,38 +280,7 @@ export function PublicLightbox({
               {currentIsImage ? (
                 <div className="hidden items-center gap-0.5 sm:flex">
                   <span className="mr-2 h-4 w-px bg-border" aria-hidden="true" />
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label="缩小图片"
-                    title="缩小图片"
-                    disabled={zoomScale <= 1}
-                    onClick={() => zoomRef.current?.zoomOut()}
-                  >
-                    <Minus className="size-3.5" />
-                  </Button>
-                  <span className="min-w-11 text-center text-[12px] tabular-nums text-muted-foreground">
-                    {Math.round(zoomScale * 100)}%
-                  </span>
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label="放大图片"
-                    title="放大图片"
-                    disabled={zoomScale >= 8}
-                    onClick={() => zoomRef.current?.zoomIn()}
-                  >
-                    <Plus className="size-3.5" />
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label="复位图片"
-                    title="复位图片"
-                    onClick={() => zoomRef.current?.reset()}
-                  >
-                    <RotateCcw className="size-3.5" />
-                  </Button>
+                  <LightboxZoomControls zoomRef={zoomRef} zoomScale={zoomScale} compact />
                 </div>
               ) : null}
             </div>
@@ -414,30 +293,34 @@ export function PublicLightbox({
                 >
                   <Download className="size-3.5" />
                   <span className="sm:hidden">
-                    {media.length > 1 ? `下载 ${media.length} 项` : '下载'}
+                    {media.length > 1
+                      ? t('post.downloadItemsShort', { count: media.length })
+                      : t('common.download')}
                   </span>
                   <span className="hidden sm:inline">
-                    {media.length > 1 ? `下载全部 ${media.length} 项` : '下载原素材'}
+                    {media.length > 1
+                      ? t('post.downloadAllItems', { count: media.length })
+                      : t('post.downloadOriginal')}
                   </span>
                 </Button>
               ) : null}
               <Button
                 variant="ghost"
                 className="h-8 gap-1.5 rounded-full bg-secondary/90 px-2.5 text-[12.5px] font-medium text-foreground hover:bg-border sm:px-3"
-                aria-label="在 X 查看原推文"
-                title="在 X 查看原推文"
+                aria-label={t('post.openOriginalOnX')}
+                title={t('post.openOriginalOnX')}
                 onClick={() => window.open(post.url, '_blank', 'noreferrer')}
               >
                 <ExternalLink className="size-3.5" />
-                <span className="hidden sm:inline">原推文</span>
+                <span className="hidden sm:inline">{t('post.originalPost')}</span>
               </Button>
               <span className="mx-0.5 hidden h-4 w-px bg-border sm:block" aria-hidden="true" />
               <Button
                 variant="ghost"
                 size="icon-sm"
                 onClick={() => void handleCopy()}
-                aria-label="复制链接"
-                title="复制原推文链接"
+                aria-label={t('post.copyLink')}
+                title={t('post.copyOriginalLink')}
               >
                 {copied ? (
                   <Check className="size-4 text-[#16a34a] dark:text-[#4ade80]" />
@@ -449,8 +332,8 @@ export function PublicLightbox({
                 variant="ghost"
                 size="icon-sm"
                 onClick={onClose}
-                aria-label="关闭"
-                title="关闭 (Esc)"
+                aria-label={t('common.close')}
+                title={t('common.closeEsc')}
               >
                 <X className="size-4" />
               </Button>
@@ -485,7 +368,7 @@ export function PublicLightbox({
               ) : (
                 <div className="w-full max-w-xl rounded-2xl border border-border bg-[#f7f7f9] p-7 shadow-sm dark:bg-[#161618] sm:p-10">
                   <p className="whitespace-pre-wrap break-words text-[16px] leading-[1.75] text-foreground sm:text-[18px]">
-                    {post.text || '（纯文字灵感）'}
+                    {post.text || t('post.textInspirationPlaceholder')}
                   </p>
                 </div>
               )}
@@ -507,8 +390,8 @@ export function PublicLightbox({
               type="button"
               onClick={prevPost}
               disabled={index <= 0}
-              aria-label="上一件作品"
-              title="上一件 (←)"
+              aria-label={t('post.prevWork')}
+              title={t('post.prevWorkTitle')}
               className="absolute left-2.5 top-1/2 z-20 flex size-9 -translate-y-1/2 items-center justify-center rounded-full border border-border bg-white/92 text-foreground shadow-sm backdrop-blur-md transition hover:bg-white disabled:pointer-events-none disabled:opacity-40 dark:bg-[#1c1c20]/90 dark:hover:bg-[#26262b] sm:left-5 sm:size-10"
             >
               <ChevronLeft className="size-5" />
@@ -517,8 +400,8 @@ export function PublicLightbox({
               type="button"
               onClick={nextPost}
               disabled={index >= posts.length - 1}
-              aria-label="下一件作品"
-              title="下一件 (→)"
+              aria-label={t('post.nextWork')}
+              title={t('post.nextWorkTitle')}
               className="absolute right-2.5 top-1/2 z-20 flex size-9 -translate-y-1/2 items-center justify-center rounded-full border border-border bg-white/92 text-foreground shadow-sm backdrop-blur-md transition hover:bg-white disabled:pointer-events-none disabled:opacity-40 dark:bg-[#1c1c20]/90 dark:hover:bg-[#26262b] sm:right-5 sm:size-10"
             >
               <ChevronRight className="size-5" />
@@ -541,7 +424,7 @@ export function PublicLightbox({
                   <motion.div
                     key="public-detail-sheet"
                     role="region"
-                    aria-label="作品详情内容"
+                    aria-label={t('post.workDetailContentAria')}
                     initial={{ opacity: 0, y: 12 }}
                     animate={{ opacity: 1, y: 0 }}
                     exit={{ opacity: 0, y: 12 }}
@@ -559,7 +442,7 @@ export function PublicLightbox({
                         <div className="min-w-0">
                           <div className="flex items-center gap-1">
                             <span className="truncate text-sm font-semibold text-foreground">
-                              {post.author_name || handle || '未知作者'}
+                              {post.author_name || handle || t('common.unknownAuthor')}
                             </span>
                             {post.author_verified ? (
                               <BadgeCheck className="size-4 shrink-0 text-info" />
@@ -573,20 +456,20 @@ export function PublicLightbox({
                                 onClose()
                               }}
                               className="truncate text-xs text-muted-foreground transition-colors hover:text-foreground hover:underline"
-                              title={`查看 @${handle} 全部收藏`}
+                              title={t('post.viewAllByAuthor', { handle })}
                             >
-                              @{handle} · 查看全部
+                              @{handle} · {t('post.viewAllSuffix')}
                             </button>
                           ) : (
-                            <span className="text-xs text-subtle">归档收藏</span>
+                            <span className="text-xs text-subtle">{t('post.archivedItem')}</span>
                           )}
                         </div>
                       </div>
                       <Button
                         variant="ghost"
                         size="icon-sm"
-                        aria-label="收起详情"
-                        title="收起详情 (Esc)"
+                        aria-label={t('post.collapsePanel')}
+                        title={t('post.collapseDetailTitle')}
                         onClick={() => setDetailOpen(false)}
                       >
                         <X className="size-4" />
@@ -602,14 +485,14 @@ export function PublicLightbox({
 
                       {topicTags.length > 0 ? (
                         <div className="flex flex-wrap gap-1.5">
-                          {topicTags.map((t) => {
-                            const c = tagColor(t)
+                          {topicTags.map((tagName) => {
+                            const c = tagColor(tagName)
                             return (
                               <button
-                                key={t}
+                                key={tagName}
                                 type="button"
                                 onClick={() => {
-                                  onFilterTag(t)
+                                  onFilterTag(tagName)
                                   onClose()
                                 }}
                                 className="inline-flex h-7 items-center gap-1.5 rounded-full bg-secondary px-3 text-[12px] font-medium text-foreground transition-colors hover:bg-border"
@@ -620,7 +503,7 @@ export function PublicLightbox({
                                     style={{ backgroundColor: c }}
                                   />
                                 ) : null}
-                                {t}
+                                {formatTagName(tagName)}
                               </button>
                             )
                           })}
@@ -637,7 +520,7 @@ export function PublicLightbox({
 
           {/* Minimal Bottom Museum Placard */}
           <footer
-            aria-label="作品信息"
+            aria-label={t('post.workInfoAria')}
             className="relative z-20 shrink-0 border-t border-border/80 bg-white/85 px-3.5 py-2.5 backdrop-blur-xl dark:bg-[#0d0d0f]/85 sm:px-6 sm:py-3"
           >
             <div className="mx-auto flex w-full max-w-6xl flex-col gap-1.5 md:flex-row md:items-center md:justify-between md:gap-6">
@@ -649,7 +532,7 @@ export function PublicLightbox({
                       onFilterAuthor(handle)
                       onClose()
                     }}
-                    title={`查看 @${handle} 全部收藏`}
+                    title={t('post.viewAllByAuthor', { handle })}
                     className="shrink-0 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     <Avatar className="size-8 ring-1 ring-black/[0.06] dark:ring-white/[0.1]">
@@ -671,7 +554,7 @@ export function PublicLightbox({
                 <div className="min-w-0 flex-1 space-y-1">
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                     <span className="max-w-[12rem] truncate text-[13px] font-semibold text-foreground">
-                      {post.author_name || handle || '未知作者'}
+                      {post.author_name || handle || t('common.unknownAuthor')}
                     </span>
                     {post.author_verified ? (
                       <BadgeCheck className="-ml-1 size-3.5 shrink-0 text-info" />
@@ -684,21 +567,21 @@ export function PublicLightbox({
                           onClose()
                         }}
                         className="truncate text-[12px] text-muted-foreground transition-colors hover:text-foreground hover:underline"
-                        title={`查看 @${handle} 全部收藏`}
+                        title={t('post.viewAllByAuthor', { handle })}
                       >
                         @{handle}
                       </button>
                     ) : (
-                      <span className="text-[12px] text-subtle">归档收藏</span>
+                      <span className="text-[12px] text-subtle">{t('post.archivedItem')}</span>
                     )}
-                    {topicTags.slice(0, 4).map((t) => {
-                      const c = tagColor(t)
+                    {topicTags.slice(0, 4).map((tagName) => {
+                      const c = tagColor(tagName)
                       return (
                         <button
-                          key={t}
+                          key={tagName}
                           type="button"
                           onClick={() => {
-                            onFilterTag(t)
+                            onFilterTag(tagName)
                             onClose()
                           }}
                           className="inline-flex h-5.5 items-center gap-1 rounded-full bg-secondary px-2.5 text-[11px] font-medium text-foreground transition-colors hover:bg-border"
@@ -709,7 +592,7 @@ export function PublicLightbox({
                               style={{ backgroundColor: c }}
                             />
                           ) : null}
-                          {t}
+                          {formatTagName(tagName)}
                         </button>
                       )
                     })}
@@ -718,7 +601,7 @@ export function PublicLightbox({
                         type="button"
                         onClick={() => setDetailOpen(true)}
                         className="inline-flex h-5.5 items-center rounded-full bg-secondary px-2 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-border hover:text-foreground"
-                        title="查看全部标签与正文 (I)"
+                        title={t('post.viewAllTagsAndText')}
                       >
                         +{topicTags.length - 4}
                       </button>
@@ -729,21 +612,21 @@ export function PublicLightbox({
                     <div className="flex items-baseline gap-2">
                       <p
                         ref={captionRef}
-                        onClick={captionTruncated ? () => setDetailOpen((v) => !v) : undefined}
+                        onClick={showCaptionExpand ? () => setDetailOpen((v) => !v) : undefined}
                         className={cn(
                           'line-clamp-2 min-w-0 flex-1 break-words text-[13px] leading-[1.55] text-foreground/90 sm:text-[13.5px]',
-                          captionTruncated && 'cursor-pointer hover:text-foreground',
+                          showCaptionExpand && 'cursor-pointer hover:text-foreground',
                         )}
                       >
                         {post.text}
                       </p>
-                      {captionTruncated ? (
+                      {showCaptionExpand ? (
                         <button
                           type="button"
                           onClick={() => setDetailOpen((v) => !v)}
                           className="shrink-0 text-[12px] font-medium text-muted-foreground transition-colors hover:text-foreground"
                         >
-                          {detailOpen ? '收起' : '展开全文'}
+                          {detailOpen ? t('post.collapse') : t('post.expandText')}
                         </button>
                       ) : null}
                     </div>

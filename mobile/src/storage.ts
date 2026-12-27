@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-import type { AppConfig } from './types';
+import type { AppConfig, Locale } from './types';
 
 const STORAGE_KEY = '@xboard_mobile/config_v1';
 
@@ -8,6 +8,7 @@ export const DEFAULT_CONFIG: AppConfig = {
   servers: [],
   activeServerId: null,
   themeMode: 'system',
+  language: 'en',
   videoMutedDefault: true,
 };
 
@@ -32,10 +33,15 @@ export async function loadConfig(): Promise<AppConfig> {
       parsed.themeMode === 'system'
         ? parsed.themeMode
         : 'system';
+    const language: Locale =
+      parsed.language === 'zh' || parsed.language === 'en'
+        ? parsed.language
+        : 'en';
     return {
       servers,
       activeServerId,
       themeMode,
+      language,
       videoMutedDefault:
         typeof parsed.videoMutedDefault === 'boolean'
           ? parsed.videoMutedDefault

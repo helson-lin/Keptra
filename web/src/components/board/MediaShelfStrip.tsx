@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Play } from 'lucide-react'
 
 import { isVideoMedia } from '@/lib/format'
+import { useI18n } from '@/lib/i18n'
 import type { MediaItem } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
@@ -39,6 +40,7 @@ export function MediaShelfStrip({
   motion?: ShelfMotion
   className?: string
 }) {
+  const { t } = useI18n()
   const [hoveredIndex, setHoveredIndex] = useState<number | null>(null)
   const debounceRef = useRef<number | null>(null)
   const preloadedRef = useRef<Set<string>>(new Set())
@@ -122,7 +124,7 @@ export function MediaShelfStrip({
         'flex w-full min-w-0 max-w-[min(100%,680px)] shrink-0 items-center overflow-hidden rounded-2xl border border-border bg-card/92 px-2.5 py-2 shadow-sm backdrop-blur-md sm:inline-flex sm:w-auto sm:overflow-visible sm:pt-2.5 sm:pb-2',
         className,
       )}
-      aria-label="多帧切换条"
+      aria-label={t('media.shelfAria')}
       onWheel={(e) => e.stopPropagation()}
       onPointerLeave={handleContainerPointerLeave}
     >
@@ -139,7 +141,7 @@ export function MediaShelfStrip({
               key={m.id ?? `${m.url}-${i}`}
               type="button"
               data-shelf-slice={i}
-              aria-label={`查看第 ${i + 1} 帧`}
+              aria-label={t('media.viewFrame', { n: i + 1 })}
               aria-current={active ? 'true' : undefined}
               onPointerEnter={(e) => handlePointerEnter(i, e.pointerType)}
               onFocus={() => handleImmediateSelect(i)}
@@ -205,7 +207,7 @@ export function MediaShelfStrip({
                   mobileBtnRefs.current[i] = el
                 }}
                 type="button"
-                aria-label={`查看第 ${i + 1} 帧`}
+                aria-label={t('media.viewFrame', { n: i + 1 })}
                 aria-current={active ? 'true' : undefined}
                 onClick={(e) => {
                   e.stopPropagation()

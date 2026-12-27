@@ -11,9 +11,10 @@ import {
   sortMedia,
   SYSTEM_TAGS,
 } from '../format';
+import { tFor, useI18n } from '../i18n';
 import { extractSwatches } from '../paletteExtract';
 import type { Palette } from '../theme';
-import type { MediaItem, Post, Tag } from '../types';
+import type { Locale, MediaItem, Post, Tag } from '../types';
 import {
   BottomSheet,
   Button,
@@ -24,7 +25,11 @@ import {
   ScalePressable,
 } from './ui';
 
-function formatAspectBadge(w?: number | null, h?: number | null): string | null {
+function formatAspectBadge(
+  w: number | null | undefined,
+  h: number | null | undefined,
+  locale: Locale,
+): string | null {
   if (!w || !h || w <= 0 || h <= 0) return null;
   const r = w / h;
   if (Math.abs(r - 1) < 0.06) return '1:1';
@@ -32,7 +37,7 @@ function formatAspectBadge(w?: number | null, h?: number | null): string | null 
   if (Math.abs(r - 9 / 16) < 0.06) return '9:16';
   if (Math.abs(r - 4 / 3) < 0.06) return '4:3';
   if (Math.abs(r - 3 / 4) < 0.06) return '3:4';
-  if (r < 0.56) return '长图';
+  if (r < 0.56) return tFor(locale, 'detail.tallBadge');
   return `${r.toFixed(2)}:1`;
 }
 
@@ -61,6 +66,7 @@ export function DetailModal({
   onSaveAll: (post: Post) => void;
   onToast: (msg: string, colorDot?: string | null) => void;
 }) {
+  const { locale, t, formatTagName } = useI18n();
   // Keep last non-null post cached so BottomSheet plays full 190ms exit animation (P0-4)
   const lastPostRef = useRef<Post | null>(post);
   if (post) lastPostRef.current = post;
@@ -110,11 +116,12 @@ export function DetailModal({
   if (!activePost) return null;
 
   const handle = activePost.author_handle?.replace(/^@/, '') || null;
-  const topicTags = (activePost.tags ?? []).filter((t) => !SYSTEM_TAGS.has(t));
-  const metaParts = getMetaParts(activePost, media, currentMedia);
+  const topicTags = (activePost.tags ?? []).filter((tg) => !SYSTEM_TAGS.has(tg));
+  const metaParts = getMetaParts(activePost, media, currentMedia, locale);
   const aspectLabel = formatAspectBadge(
     currentMedia?.width ?? activePost.width,
     currentMedia?.height ?? activePost.height,
+    locale,
   );
   const exifParts = [aspectLabel, ...metaParts].filter((v): v is string =>
     Boolean(v),
@@ -180,7 +187,7 @@ export function DetailModal({
                   numberOfLines={1}
                   style={[TYPE.callout, styles.authorName, { color: palette.text }]}
                 >
-                  {activePost.author_name || handle || '未知作者'}
+                  {activePost.author_name || handle || t('common.unknownAuthor')}
                 </Text>
                 {activePost.author_verified ? (
                   <Icon
@@ -198,12 +205,12 @@ export function DetailModal({
                   }}
                 >
                   <Text style={[TYPE.caption, { color: palette.muted }]}>
-                    @{handle} · 查看全部
+                    {t('detail.viewAllByHandle', { handle })}
                   </Text>
                 </Pressable>
               ) : (
                 <Text style={[TYPE.caption, { color: palette.subtle }]}>
-                  归档收藏
+                  {t('detail.archived')}
                 </Text>
               )}
             </View>
@@ -215,7 +222,7 @@ export function DetailModal({
             color={palette.muted}
             size={32}
             iconSize={16}
-            accessibilityLabel="收起详情"
+            accessibilityLabel={t('detail.closeA11y')}
             onPress={onClose}
           />
         </View>
@@ -223,7 +230,7 @@ export function DetailModal({
       footer={
         media.length > 0 ? (
           <Button
-            label="保存当前素材"
+            label={t('detail.saveCurrent')}
             icon="download"
             palette={palette}
             variant="primary"
@@ -264,7 +271,7 @@ export function DetailModal({
                   haptic="selection"
                   onPress={() => void handlePickSwatch(hex)}
                   accessibilityRole="button"
-                  accessibilityLabel={`复制色值 ${hex}`}
+                  accessibilityLabel={t('detail.copyHexA11y', { hex })}
                   contentStyle={[
                     styles.swatchRing,
                     picked && {
@@ -303,7 +310,7 @@ export function DetailModal({
               ]}
             >
               {copiedHex
-                ? `已复制 ${copiedHex}`
+                ? t('detail.copiedHex', { hex: copiedHex })
                 : (pickedHex ?? swatches[Math.min(2, swatches.length - 1)])}
             </Text>
           </View>
@@ -312,14 +319,14 @@ export function DetailModal({
 
       {topicTags.length > 0 ? (
         <View style={styles.tagsWrap}>
-          {topicTags.map((t) => (
+          {topicTags.map((tg) => (
             <Chip
-              key={t}
-              label={t}
-              dotColor={tagColor(t)}
+              key={tg}
+              label={formatTagName(tg)}
+              dotColor={tagColor(tg)}
               palette={palette}
               onPress={() => {
-                onFilterTag(t);
+                onFilterTag(tg);
                 onClose();
               }}
             />
@@ -357,7 +364,7 @@ export function DetailModal({
       <View style={styles.actions}>
         {media.length > 1 ? (
           <Button
-            label={`下载全部 ZIP (${media.length} 项)`}
+            label={t('detail.downloadZip', { count: media.length })}
             icon="layers"
             palette={palette}
             variant="secondary"
@@ -372,7 +379,7 @@ export function DetailModal({
 
         <View style={styles.rowActions}>
           <Button
-            label={linkCopied ? '已复制链接' : '复制原推链接'}
+            label={linkCopied ? t('detail.linkCopied') : t('detail.copyLink')}
             icon={linkCopied ? 'check-circle' : 'link'}
             palette={palette}
             variant="secondary"
@@ -381,7 +388,7 @@ export function DetailModal({
             onPress={() => void handleCopy()}
           />
           <Button
-            label="在 X 查看"
+            label={t('detail.openOnX')}
             icon="external"
             palette={palette}
             variant="secondary"

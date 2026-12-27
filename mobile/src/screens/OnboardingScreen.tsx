@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import {
   KeyboardAvoidingView,
   Platform,
@@ -9,9 +10,11 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { BrandMark } from '../components/BrandMark';
+import { LanguagePickerSheet } from '../components/LanguagePickerSheet';
 import { ServerForm } from '../components/ServerForm';
 import { Button } from '../components/ui';
 import { SPACE, TYPE } from '../design/tokens';
+import { getLocaleOption, type TranslationKey, useI18n } from '../i18n';
 import type { Palette } from '../theme';
 import type { ThemeMode } from '../types';
 
@@ -21,10 +24,10 @@ const THEME_CYCLE: Record<ThemeMode, ThemeMode> = {
   dark: 'system',
 };
 
-const THEME_LABEL: Record<ThemeMode, string> = {
-  system: '跟随系统',
-  light: '浅色',
-  dark: '深色',
+const THEME_LABEL_KEY: Record<ThemeMode, TranslationKey> = {
+  system: 'theme.system',
+  light: 'theme.light',
+  dark: 'theme.dark',
 };
 
 export function OnboardingScreen({
@@ -43,6 +46,8 @@ export function OnboardingScreen({
     apiToken?: string;
   }) => void;
 }) {
+  const { locale, t } = useI18n();
+  const [langPickerOpen, setLangPickerOpen] = useState(false);
   const iconName =
     themeMode === 'dark'
       ? 'moon'
@@ -58,9 +63,18 @@ export function OnboardingScreen({
       >
         <View style={styles.topRow}>
           <Button
-            label={THEME_LABEL[themeMode]}
+            label={getLocaleOption(locale).label}
+            icon="globe"
+            accessibilityLabel={t('onboarding.toggleLanguageA11y')}
+            palette={palette}
+            variant="secondary"
+            size="sm"
+            onPress={() => setLangPickerOpen(true)}
+          />
+          <Button
+            label={t(THEME_LABEL_KEY[themeMode])}
             icon={iconName}
-            accessibilityLabel="切换外观主题"
+            accessibilityLabel={t('onboarding.toggleThemeA11y')}
             palette={palette}
             variant="secondary"
             size="sm"
@@ -75,26 +89,32 @@ export function OnboardingScreen({
           <View style={styles.hero}>
             <BrandMark size={44} palette={palette} variant="solid" />
             <Text style={[TYPE.titleLg, { color: palette.text }]}>
-              XBoard 移动端
+              Keptra
             </Text>
             <Text style={[TYPE.body, { color: palette.muted }]}>
-              连接自托管 XBoard 服务，像刷短视频一样浏览设计灵感。支持局域网、Tailscale 与 HTTPS。
+              {t('onboarding.subtitle')}
             </Text>
           </View>
 
           <View style={styles.formWrap}>
             <ServerForm
               palette={palette}
-              submitLabel="保存并进入"
+              submitLabel={t('onboarding.submit')}
               onSubmit={onConnect}
             />
           </View>
 
           <Text style={[TYPE.caption, styles.footnote, { color: palette.subtle }]}>
-            {'配置仅保存在本机。留空 API Token 将以只读模式进入，\n可随时在「设置」管理多台服务器。'}
+            {t('onboarding.footnote')}
           </Text>
         </ScrollView>
       </KeyboardAvoidingView>
+
+      <LanguagePickerSheet
+        visible={langPickerOpen}
+        palette={palette}
+        onClose={() => setLangPickerOpen(false)}
+      />
     </SafeAreaView>
   );
 }
@@ -112,6 +132,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'flex-end',
+    gap: SPACE.sm,
   },
   scrollContent: {
     flexGrow: 1,

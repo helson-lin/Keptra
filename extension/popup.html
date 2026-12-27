@@ -1,39 +1,182 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>XBoard Saver</title>
+    <title>Keptra Saver</title>
     <link rel="stylesheet" href="popup.css" />
   </head>
   <body>
-    <main>
-      <header>
-        <div class="logo">X</div>
-        <div>
-          <h1>XBoard Saver</h1>
-          <p>推文上点图标即可保存</p>
+    <main class="shell">
+      <header class="header">
+        <div class="logo-medallion" aria-hidden="true">
+          <svg viewBox="0 0 100 100" fill="currentColor">
+            <path d="M28 15A11 11 0 0 1 39 26C39 35.5 34.2 41.5 34.2 50C34.2 58.5 39 64.5 39 74A11 11 0 1 1 17 74C17 64.5 21.8 58.5 21.8 50C21.8 41.5 17 35.5 17 26A11 11 0 0 1 28 15Z" />
+            <circle cx="74" cy="26" r="11" />
+            <circle cx="52" cy="50" r="10.5" />
+            <circle cx="74" cy="74" r="11" />
+            <path d="M52.82 39.53Q60.05 35.3 63.15 27.82L73.14 36.97Q65.95 40.7 62.35 48.27Z" />
+            <path d="M52.82 60.47Q60.05 64.7 63.15 72.18L73.14 63.03Q65.95 59.3 62.35 51.73Z" />
+          </svg>
+        </div>
+
+        <div class="brand-text">
+          <div class="title-row">
+            <h1 data-i18n="popup.title">Keptra Saver</h1>
+            <span id="conn-pill" class="conn-pill" data-state="unconfigured" aria-live="polite">
+              <span class="conn-dot" aria-hidden="true"></span>
+              <span id="conn-pill-label" data-i18n="popup.pill.unconfigured">Not set</span>
+            </span>
+          </div>
+          <p class="subtitle" data-i18n="popup.subtitle">One-click X post archiving</p>
+        </div>
+
+        <div
+          id="lang-seg"
+          class="lang-seg"
+          role="radiogroup"
+          data-i18n-aria-label="popup.localeToggleTitle"
+          data-i18n-title="popup.localeToggleTitle"
+          aria-label="Switch language"
+          title="Switch language"
+        >
+          <button type="button" class="lang-btn" role="radio" data-locale="en" aria-checked="true">
+            EN
+          </button>
+          <button type="button" class="lang-btn" role="radio" data-locale="zh-CN" aria-checked="false">
+            中
+          </button>
         </div>
       </header>
 
-      <label for="server-url">XBoard 地址</label>
-      <input id="server-url" type="url" placeholder="https://xboard.example.com" />
+      <section id="quick-save" class="quick-save" hidden aria-label="Quick save current post">
+        <div class="quick-save-meta">
+          <span class="quick-save-eyebrow" data-i18n="popup.quickSave.eyebrow">Current X post</span>
+          <span id="quick-save-handle" class="quick-save-handle"></span>
+        </div>
+        <button id="quick-save-btn" class="btn btn-quick" type="button" data-state="idle">
+          <span class="btn-icon" id="quick-save-icon" aria-hidden="true">
+            <svg viewBox="10 8 82 84" fill="currentColor">
+              <path d="M28 15A11 11 0 0 1 39 26C39 35.5 34.2 41.5 34.2 50C34.2 58.5 39 64.5 39 74A11 11 0 1 1 17 74C17 64.5 21.8 58.5 21.8 50C21.8 41.5 17 35.5 17 26A11 11 0 0 1 28 15Z" />
+              <circle cx="74" cy="26" r="11" />
+              <circle cx="52" cy="50" r="10.5" />
+              <circle cx="74" cy="74" r="11" />
+              <path d="M52.82 39.53Q60.05 35.3 63.15 27.82L73.14 36.97Q65.95 40.7 62.35 48.27Z" />
+              <path d="M52.82 60.47Q60.05 64.7 63.15 72.18L73.14 63.03Q65.95 59.3 62.35 51.73Z" />
+            </svg>
+          </span>
+          <span id="quick-save-label" data-i18n="popup.quickSave.action">Save post</span>
+        </button>
+      </section>
 
-      <label for="api-token">API Token</label>
-      <input id="api-token" type="password" placeholder="xb_..." />
+      <form id="config-form" class="form" novalidate>
+        <div class="field">
+          <label for="server-url" data-i18n="popup.serverUrlLabel">Keptra URL</label>
+          <div class="input-wrap">
+            <input
+              id="server-url"
+              type="url"
+              inputmode="url"
+              spellcheck="false"
+              autocomplete="url"
+              placeholder="http://127.0.0.1:8765"
+              data-i18n-placeholder="popup.serverUrlPlaceholder"
+            />
+            <button
+              id="open-dashboard"
+              class="input-action"
+              type="button"
+              disabled
+              data-i18n-title="popup.openDashboard"
+              data-i18n-aria-label="popup.openDashboard"
+              title="Open Keptra dashboard"
+              aria-label="Open Keptra dashboard"
+            >
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M7 17 17 7" />
+                <path d="M7 7h10v10" />
+              </svg>
+            </button>
+          </div>
+        </div>
 
-      <p id="status" role="status" aria-live="polite"></p>
+        <div class="field">
+          <label for="api-token" data-i18n="popup.apiTokenLabel">API Token</label>
+          <div class="input-wrap">
+            <input
+              id="api-token"
+              class="mono"
+              type="password"
+              spellcheck="false"
+              autocomplete="off"
+              placeholder="xb_..."
+              data-i18n-placeholder="popup.apiTokenPlaceholder"
+            />
+            <button
+              id="toggle-token"
+              class="input-action"
+              type="button"
+              aria-pressed="false"
+              data-i18n-title="popup.showToken"
+              data-i18n-aria-label="popup.showToken"
+              title="Show API Token"
+              aria-label="Show API Token"
+            >
+              <svg class="icon-eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0" />
+                <circle cx="12" cy="12" r="3" />
+              </svg>
+              <svg class="icon-eye-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden>
+                <path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49" />
+                <path d="M14.084 14.158a3 3 0 0 1-4.242-4.242" />
+                <path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143" />
+                <path d="m2 2 20 20" />
+              </svg>
+            </button>
+          </div>
+        </div>
 
-      <div class="actions">
-        <button id="test" class="secondary" type="button">测试连接</button>
-        <button id="save-config" class="primary" type="button">保存</button>
-      </div>
+        <div id="status-banner" class="status-banner" role="status" aria-live="polite" hidden>
+          <span id="status-icon" class="status-icon" aria-hidden="true"></span>
+          <span id="status-text" class="status-text"></span>
+        </div>
 
-      <p class="hint">
-        配置好后刷新 X 页面：每条推文的转发 / 点赞那一行末尾会多一个归档图标，
-        点它直接把链接推进下载队列。
-      </p>
+        <div class="actions">
+          <button id="test" class="btn btn-secondary" type="button">
+            <span class="btn-spinner" aria-hidden="true" hidden></span>
+            <span id="test-label" data-i18n="popup.testConnection">Test Connection</span>
+          </button>
+          <button id="save-config" class="btn btn-primary" type="submit">
+            <span id="save-check" class="btn-check" aria-hidden="true" hidden>
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M3.5 8.5 6.5 11.5 12.5 4.8" />
+              </svg>
+            </span>
+            <span id="save-label" data-i18n="popup.save">Save</span>
+          </button>
+        </div>
+      </form>
+
+      <details id="guide" class="guide">
+        <summary>
+          <svg class="guide-chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="m6 4 4 4-4 4" />
+          </svg>
+          <span data-i18n="popup.guide.summary">How it works</span>
+        </summary>
+        <ol class="guide-list">
+          <li data-i18n="popup.guide.step1">
+            Copy your API Token from Keptra Settings → Browser Extension.
+          </li>
+          <li data-i18n="popup.guide.step2">
+            Click the Liquid K icon at the end of any X post’s action bar to queue it. After first
+            install, refresh open X tabs once.
+          </li>
+        </ol>
+      </details>
     </main>
+
+    <script src="i18n.js"></script>
     <script src="popup.js"></script>
   </body>
 </html>

@@ -176,6 +176,44 @@ def verify_token(token: str | None) -> str | None:
 
 
 # --------------------------------------------------------------------------
+# Short-lived, path-scoped media signatures (avoids leaking API token in URLs)
+# --------------------------------------------------------------------------
+
+MEDIA_SIG_TTL = 3600
+
+
+def _normalize_media_path(path: str) -> str:
+    norm = path.strip().replace("\\", "/")
+    if norm.startswith("/media/"):
+        norm = norm[len("/media/"):]
+    return norm.lstrip("/")
+
+
+def sign_media_token(path: str, ttl: int = MEDIA_SIG_TTL) -> str:
+    """Create a short-lived HMAC signature bound to a single media path."""
+    norm = _normalize_media_path(path)
+    exp = int(time.time()) + max(30, min(86400, int(ttl)))
+    sig = _sign(f"media:{norm}:{exp}".encode("utf-8"))[:32]
+    return f"{exp}.{sig}"
+
+
+def verify_media_token(token: str | None, path: str) -> bool:
+    """Verify a short-lived path-scoped media signature."""
+    if not token or "." not in token:
+        return False
+    try:
+        exp_str, sig = token.rsplit(".", 1)
+        exp = int(exp_str)
+        if exp < int(time.time()):
+            return False
+        norm = _normalize_media_path(path)
+        expected = _sign(f"media:{norm}:{exp}".encode("utf-8"))[:32]
+        return hmac.compare_digest(sig, expected)
+    except Exception:
+        return False
+
+
+# --------------------------------------------------------------------------
 # API tokens (long-lived static bearer tokens for automation / extensions)
 # --------------------------------------------------------------------------
 

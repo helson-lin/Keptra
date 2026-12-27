@@ -7,11 +7,11 @@ export interface ParsedPairing {
   apiToken?: string;
 }
 
-const PAIRING_URI_RE = /xboard:\/\/connect\?[^\s"'<>]+/i;
+const PAIRING_URI_RE = /(?:keptra|xboard):\/\/connect\?[^\s"'<>]+/i;
 
 /**
- * Parse an `xboard://connect?url=...&remote=...&token=...&name=...` pairing link
- * or a JSON object exported from XBoard Web Settings.
+ * Parse a `keptra://connect?...` or `xboard://connect?...` pairing link
+ * or a JSON object exported from Web Settings.
  */
 export function parsePairingPayload(raw: string): ParsedPairing | null {
   const text = (raw ?? '').trim();
@@ -21,7 +21,7 @@ export function parsePairingPayload(raw: string): ParsedPairing | null {
   const uriMatch = PAIRING_URI_RE.exec(text);
   if (uriMatch) {
     try {
-      const normalized = uriMatch[0].replace(/^xboard:\/\//i, 'https://');
+      const normalized = uriMatch[0].replace(/^(?:keptra|xboard):\/\//i, 'https://');
       const parsed = new URL(normalized);
       const rawUrl = parsed.searchParams.get('url') ?? '';
       const rawRemote = parsed.searchParams.get('remote') ?? '';

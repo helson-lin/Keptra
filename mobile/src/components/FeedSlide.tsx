@@ -1,5 +1,4 @@
 import {
-  type ComponentRef,
   memo,
   useCallback,
   useEffect,
@@ -14,382 +13,33 @@ import {
   type LayoutChangeEvent,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
-  PanResponder,
   Platform,
-  Pressable,
   ScrollView,
-  type ScrollViewInstance,
   StyleSheet,
   Text,
   UIManager,
   View,
 } from 'react-native';
-import { Image, type ImageLoadEventData } from 'expo-image';
+import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as Haptics from 'expo-haptics';
 
-import {
-  MONO_FONT,
-  MOTION,
-  RADIUS,
-  SHADOW,
-  SPACE,
-  TYPE,
-} from '../design/tokens';
+import { MOTION, RADIUS, SPACE, TYPE } from '../design/tokens';
 import { isVideoMedia, sortMedia } from '../format';
+import { useI18n } from '../i18n';
 import type { Palette } from '../theme';
 import type { MediaItem, Post, Tag } from '../types';
+import { FeedSlideFooter } from './feed/FeedSlideFooter';
+import { ACTIVE_TILE_H, FilmstripScrubber } from './feed/FilmstripScrubber';
+import { getDisplayRatio, TightImageFrame } from './feed/TightImageFrame';
 import { FeedVideoPlayer } from './FeedVideoPlayer';
-import {
-  Icon,
-  IconButton,
-  prefetchImages,
-  ProgressiveImage,
-  ScalePressable,
-} from './ui';
+import { IconButton, prefetchImages } from './ui';
 
 if (
   Platform.OS === 'android' &&
   UIManager.setLayoutAnimationEnabledExperimental
 ) {
   UIManager.setLayoutAnimationEnabledExperimental(true);
-}
-
-const MIN_STAGE_RATIO = 0.56; // 9:16 soft clamp prevents skinny tall bookmark strips
-const MAX_STAGE_RATIO = 1.91;
-
-// Apple Photos morphing filmstrip geometry
-const SLICE_W = 18;
-const SLICE_H = 30;
-const ACTIVE_TILE_W = 34;
-const ACTIVE_TILE_H = 36;
-const SLICE_GAP = 4;
-const ACTIVE_BREATH_MARGIN = 5;
-
-function getDisplayRatio(item?: MediaItem | null, fallbackRatio = 1): number {
-  const raw =
-    item?.width && item?.height && item.width > 0 && item.height > 0
-      ? item.width / item.height
-      : fallbackRatio;
-  return Math.max(MIN_STAGE_RATIO, Math.min(MAX_STAGE_RATIO, raw));
-}
-
-/**
- * Aspect-ratio fitted image frame with soft 9:16 clamping for ultra-tall
- * infographics/palettes, tap-to-lightbox, long-press Gallery Focus, and
- * hairline border overlay. Zero corner buttons so artwork corners stay 100% pure.
- */
-function TightImageFrame({
-  item,
-  maxWidth,
-  maxHeight,
-  palette,
-  onPress,
-  onLongPress,
-  onPressOut,
-  onRatioResolved,
-}: {
-  item: MediaItem;
-  maxWidth: number;
-  maxHeight: number;
-  palette: Palette;
-  onPress: () => void;
-  onLongPress: () => void;
-  onPressOut: () => void;
-  onRatioResolved?: (ratio: number) => void;
-}) {
-  const [loadedRatio, setLoadedRatio] = useState<number | null>(null);
-
-  const rawRatio =
-    item.width && item.height && item.width > 0 && item.height > 0
-      ? item.width / item.height
-      : (loadedRatio ?? 1);
-
-  const isUltraTall = rawRatio < MIN_STAGE_RATIO;
-  const displayRatio = Math.max(
-    MIN_STAGE_RATIO,
-    Math.min(MAX_STAGE_RATIO, rawRatio),
-  );
-
-  const maxW = Math.max(120, maxWidth);
-  const maxH = Math.max(120, maxHeight);
-  const fitW = Math.min(maxW, maxH * displayRatio);
-  const fitH = fitW / displayRatio;
-
-  const handleLoad = useCallback(
-    (e: ImageLoadEventData) => {
-      const w = e.source?.width;
-      const h = e.source?.height;
-      if (w && h && w > 0 && h > 0) {
-        const r = w / h;
-        setLoadedRatio(r);
-        onRatioResolved?.(r);
-      }
-    },
-    [onRatioResolved],
-  );
-
-  return (
-    <Pressable
-      onPress={onPress}
-      onLongPress={onLongPress}
-      onPressOut={onPressOut}
-      delayLongPress={260}
-      accessibilityRole="button"
-      accessibilityLabel={isUltraTall ? '长图，轻点全屏滚动查看' : '轻点全屏查看大图'}
-      style={[
-        styles.imgFrame,
-        {
-          width: fitW,
-          height: fitH,
-          backgroundColor: palette.surface,
-        },
-      ]}
-    >
-      <ProgressiveImage
-        uri={item.url}
-        palette={palette}
-        contentFit="cover"
-        contentPosition={isUltraTall ? 'top' : 'center'}
-        priority="high"
-        transition={220}
-        showCenterSpinner
-        retryable
-        onLoad={handleLoad}
-        style={styles.fullImg}
-      />
-
-      {isUltraTall ? (
-        <>
-          <LinearGradient
-            pointerEvents="none"
-            colors={['rgba(0, 0, 0, 0)', 'rgba(0, 0, 0, 0.44)']}
-            start={{ x: 0.5, y: 0 }}
-            end={{ x: 0.5, y: 1 }}
-            style={styles.tallFade}
-          />
-          <View pointerEvents="none" style={styles.tallBadge}>
-            <Icon name="expand" size={11} color="#FFFFFF" />
-            <Text style={[TYPE.micro, styles.tallBadgeText]}>
-              长图 · 轻点全览
-            </Text>
-          </View>
-        </>
-      ) : null}
-
-      <View
-        pointerEvents="none"
-        style={[styles.imgBorderOverlay, { borderColor: palette.hairline }]}
-      />
-    </Pressable>
-  );
-}
-
-/**
- * Frameless Apple Photos-style morphing filmstrip scrubber:
- * - Uses absolute pageX + measureInWindow so real-device touch scrubbing never jumps across child slices (P0-3)
- * - Inactive slices collapse to 18x30 (dark opacity 0.72 so dark artworks stay crisp)
- * - Active tile morphs smoothly to 34x36 with 5pt breathing margins on both sides
- * - Compact subtle tabular counter sits right beside the filmstrip so artwork corners remain 100% pure
- */
-function FilmstripScrubber({
-  media,
-  posterUrl,
-  activeIndex,
-  palette,
-  maxWidth,
-  onSelect,
-}: {
-  media: MediaItem[];
-  posterUrl?: string | null;
-  activeIndex: number;
-  palette: Palette;
-  maxWidth: number;
-  onSelect: (idx: number, animated?: boolean) => void;
-}) {
-  const scrollRef = useRef<ScrollViewInstance>(null);
-  const stripRef = useRef<ComponentRef<typeof View>>(null);
-  const stripMetricsRef = useRef({ left: 0, width: 0 });
-  const lastScrubIdxRef = useRef(activeIndex);
-  const mediaLenRef = useRef(media.length);
-  mediaLenRef.current = media.length;
-  const onSelectRef = useRef(onSelect);
-  onSelectRef.current = onSelect;
-
-  const counterReserve = 42;
-  const availW = Math.max(120, maxWidth - 32 - counterReserve);
-  const estimatedContentW =
-    (media.length - 1) * (SLICE_W + SLICE_GAP) +
-    ACTIVE_TILE_W +
-    ACTIVE_BREATH_MARGIN * 2 +
-    16;
-  const overflows = estimatedContentW > availW;
-
-  useEffect(() => {
-    if (!overflows) return;
-    const approxX = activeIndex * (SLICE_W + SLICE_GAP);
-    const target = Math.max(0, approxX - availW / 2 + ACTIVE_TILE_W / 2);
-    scrollRef.current?.scrollTo({ x: target, animated: true });
-  }, [activeIndex, availW, overflows]);
-
-  const measureStrip = useCallback(() => {
-    stripRef.current?.measureInWindow((x, _y, w) => {
-      if (w > 0) {
-        stripMetricsRef.current = { left: x, width: w };
-      }
-    });
-  }, []);
-
-  const pickIndexFromPageX = useCallback((pageX: number) => {
-    const { left, width } = stripMetricsRef.current;
-    if (width <= 0) return;
-    const ratio = Math.max(0, Math.min(0.9999, (pageX - left) / width));
-    const idx = Math.min(
-      mediaLenRef.current - 1,
-      Math.max(0, Math.floor(ratio * mediaLenRef.current)),
-    );
-    if (idx !== lastScrubIdxRef.current) {
-      lastScrubIdxRef.current = idx;
-      if (Platform.OS !== 'web') {
-        void Haptics.selectionAsync().catch(() => {});
-      }
-      onSelectRef.current(idx, false);
-    }
-  }, []);
-
-  // True absolute-coordinate scrubbing works cleanly on real iOS/Android touch screens
-  const panResponder = useMemo(
-    () =>
-      PanResponder.create({
-        onMoveShouldSetPanResponder: (_, g) =>
-          !overflows &&
-          Math.abs(g.dx) > 6 &&
-          Math.abs(g.dx) > Math.abs(g.dy) * 1.35,
-        onPanResponderGrant: (e) => {
-          lastScrubIdxRef.current = activeIndex;
-          const pageX = e.nativeEvent.pageX;
-          if (stripMetricsRef.current.width > 0) {
-            pickIndexFromPageX(pageX);
-          } else {
-            stripRef.current?.measureInWindow((x, _y, w) => {
-              if (w > 0) {
-                stripMetricsRef.current = { left: x, width: w };
-                pickIndexFromPageX(pageX);
-              }
-            });
-          }
-        },
-        onPanResponderMove: (e) => {
-          pickIndexFromPageX(e.nativeEvent.pageX);
-        },
-      }),
-    [activeIndex, overflows, pickIndexFromPageX],
-  );
-
-  const fadeLeftColors = palette.isDark
-    ? ([palette.bg, 'rgba(16, 16, 16, 0)'] as const)
-    : ([palette.bg, 'rgba(255, 255, 255, 0)'] as const);
-  const fadeRightColors = palette.isDark
-    ? (['rgba(16, 16, 16, 0)', palette.bg] as const)
-    : (['rgba(255, 255, 255, 0)', palette.bg] as const);
-
-  const inactiveOpacity = palette.isDark ? 0.72 : 0.58;
-
-  const tiles = media.map((m, j) => {
-    const active = j === activeIndex;
-    const vid = isVideoMedia(m);
-    const thumbUri = vid ? posterUrl : m.url;
-    return (
-      <ScalePressable
-        key={String(m.id ?? `${m.url}-${j}`)}
-        pressScale={0.9}
-        haptic="selection"
-        hitSlop={{ top: 8, bottom: 8, left: 2, right: 2 }}
-        onPress={() => onSelect(j, true)}
-        accessibilityLabel={`第 ${j + 1} 帧`}
-        style={active ? styles.activeTileOuter : undefined}
-        contentStyle={[
-          active ? styles.activeTile : styles.sliceTile,
-          active && !palette.isDark && SHADOW.thumb,
-          {
-            backgroundColor: palette.surface,
-            borderColor: active ? palette.text : palette.hairline,
-            borderWidth: active ? 1.5 : StyleSheet.hairlineWidth,
-            opacity: active ? 1 : inactiveOpacity,
-          },
-        ]}
-      >
-        {thumbUri ? (
-          <ProgressiveImage
-            uri={thumbUri}
-            palette={palette}
-            contentFit="cover"
-            transition={140}
-            style={styles.fullImg}
-          />
-        ) : null}
-        {vid ? (
-          <View style={styles.thumbPlayOverlay}>
-            <Icon name="play" size={active ? 11 : 8} color="#FFFFFF" />
-          </View>
-        ) : null}
-      </ScalePressable>
-    );
-  });
-
-  return (
-    <View style={[styles.filmstripRow, { maxWidth: maxWidth - 32 }]}>
-      <View style={[styles.filmstripHost, { maxWidth: availW }]}>
-        {overflows ? (
-          <>
-            <ScrollView
-              ref={scrollRef}
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.filmstripScroll}
-            >
-              {tiles}
-            </ScrollView>
-            <LinearGradient
-              pointerEvents="none"
-              colors={fadeLeftColors}
-              start={{ x: 0, y: 0.5 }}
-              end={{ x: 1, y: 0.5 }}
-              style={styles.filmstripFadeLeft}
-            />
-            <LinearGradient
-              pointerEvents="none"
-              colors={fadeRightColors}
-              start={{ x: 0, y: 0.5 }}
-              end={{ x: 1, y: 0.5 }}
-              style={styles.filmstripFadeRight}
-            />
-          </>
-        ) : (
-          <View
-            ref={stripRef}
-            onLayout={measureStrip}
-            style={styles.filmstripStatic}
-            {...panResponder.panHandlers}
-          >
-            {tiles}
-          </View>
-        )}
-      </View>
-
-      <Text
-        numberOfLines={1}
-        style={[
-          TYPE.micro,
-          MONO_FONT,
-          styles.filmstripCounter,
-          { color: palette.subtle },
-        ]}
-      >
-        {activeIndex + 1}/{media.length}
-      </Text>
-    </View>
-  );
 }
 
 export const FeedSlide = memo(function FeedSlide({
@@ -436,6 +86,7 @@ export const FeedSlide = memo(function FeedSlide({
   onSaveCurrent: (post: Post, media: MediaItem | null) => void;
   onCopyLink: (post: Post) => void;
 }) {
+  const { t } = useI18n();
   const [mediaIndex, setMediaIndex] = useState(0);
   const [fallbackRatio, setFallbackRatio] = useState(1);
   const [stageSize, setStageSize] = useState({
@@ -468,7 +119,8 @@ export const FeedSlide = memo(function FeedSlide({
   const safeIdx = media.length ? Math.min(mediaIndex, media.length - 1) : 0;
   const currentMedia = media.length ? media[safeIdx] : null;
   const handle = post.author_handle?.replace(/^@/, '') || null;
-  const displayName = post.author_name || (handle ? `@${handle}` : '未知作者');
+  const displayName =
+    post.author_name || (handle ? `@${handle}` : t('common.unknownAuthor'));
   const cleanCaption = useMemo(
     () => (post.text ?? '').replace(/\s+/g, ' ').trim(),
     [post.text],
@@ -494,7 +146,6 @@ export const FeedSlide = memo(function FeedSlide({
     [width],
   );
 
-  // Sync back when user changes frame inside fullscreen ImageLightbox (P0-2)
   useEffect(() => {
     if (
       typeof syncedMediaIndex === 'number' &&
@@ -508,14 +159,12 @@ export const FeedSlide = memo(function FeedSlide({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [syncedMediaIndex, media.length, scrollCarouselTo]);
 
-  // Ensure horizontal carousel stays locked on safeIdx when returning from another tab or modal
   useEffect(() => {
     if (isActive && media.length > 1 && safeIdx > 0) {
       scrollCarouselTo(safeIdx, false);
     }
   }, [isActive, media.length, safeIdx, scrollCarouselTo]);
 
-  // Prefetch next 2 carousel frames when this multi-image slide is active
   useEffect(() => {
     if (!isActive || media.length <= 1) return;
     const upcoming: (string | null | undefined)[] = [];
@@ -528,13 +177,11 @@ export const FeedSlide = memo(function FeedSlide({
     prefetchImages(upcoming);
   }, [isActive, media, safeIdx]);
 
-  // Ambient glow source for dark mode (Idea 4)
   const ambientUri = useMemo(() => {
     if (!currentMedia) return null;
     return isVideoMedia(currentMedia) ? post.poster_url : currentMedia.url;
   }, [currentMedia, post.poster_url]);
 
-  // Scroll Depth interpolation (Idea 1)
   const safeH = Math.max(1, height);
   const inputRange = [
     (slideIndex - 1) * safeH,
@@ -626,7 +273,6 @@ export const FeedSlide = memo(function FeedSlide({
     [onOpenLightbox, post],
   );
 
-  // Unified 16pt Swiss horizontal rail (width - 32) + tight 14pt artwork-to-filmstrip binding (P0-3 + P1-2)
   const railMaxW = Math.max(120, width - 32);
   const usableStageH = Math.max(200, stageSize.height - SPACE.sm);
   const maxCarouselH = Math.max(
@@ -634,21 +280,23 @@ export const FeedSlide = memo(function FeedSlide({
     media.length > 1 ? usableStageH - 58 : usableStageH,
   );
 
-  // Bind carousel height tightly to actual tallest/first frame height so filmstrip hugs 14pt below artwork!
-  const leadRatio = getDisplayRatio(media[0], fallbackRatio);
-  const boundFrameW = Math.min(railMaxW, maxCarouselH * leadRatio);
-  const boundCarouselH = Math.min(
-    maxCarouselH,
-    Math.max(180, Math.round(boundFrameW / leadRatio) + 4),
-  );
+  const boundCarouselH = useMemo(() => {
+    if (media.length <= 1) return maxCarouselH;
+    let maxH = 0;
+    for (const item of media) {
+      const r = getDisplayRatio(item, fallbackRatio);
+      const frameW = Math.min(railMaxW, maxCarouselH * r);
+      const frameH = Math.round(frameW / r) + 4;
+      if (frameH > maxH) maxH = frameH;
+    }
+    return Math.min(maxCarouselH, Math.max(180, maxH));
+  }, [media, fallbackRatio, railMaxW, maxCarouselH]);
 
-  // Optical gallery hang: lift square/landscape single cards ~4% above geometric center (P1-2)
   const isWideOrSquare =
     media.length === 1 && getDisplayRatio(media[0], fallbackRatio) >= 0.85;
 
   return (
     <View style={[styles.slide, { width, height, backgroundColor: palette.bg }]}>
-      {/* Pure Gallery Stage with Scroll Depth & Gallery Focus Scale */}
       <Animated.View
         style={[
           styles.stage,
@@ -660,7 +308,6 @@ export const FeedSlide = memo(function FeedSlide({
         ]}
         onLayout={onStageLayout}
       >
-        {/* Darkroom Ambient Bounce Glow (Idea 4 — clipped & fully dissolved into #101010) */}
         {palette.isDark && ambientUri && isNearby ? (
           <View pointerEvents="none" style={styles.ambientWrap}>
             <Animated.View
@@ -708,7 +355,13 @@ export const FeedSlide = memo(function FeedSlide({
               showsHorizontalScrollIndicator={false}
               keyExtractor={(m, idx) => String(m.id ?? `${m.url}-${idx}`)}
               onMomentumScrollEnd={handleCarouselMomentumEnd}
-              style={{ width, height: boundCarouselH }}
+              style={{
+                width,
+                height: boundCarouselH,
+                flexGrow: 0,
+                flexShrink: 0,
+              }}
+              contentContainerStyle={styles.carouselContent}
               getItemLayout={(_, idx) => ({
                 length: width,
                 offset: width * idx,
@@ -744,7 +397,6 @@ export const FeedSlide = memo(function FeedSlide({
               )}
             />
 
-            {/* Frameless Apple Photos Morphing Filmstrip locked 14pt beneath artwork (P0-3) */}
             <Animated.View
               pointerEvents={focusMode ? 'none' : 'auto'}
               style={[
@@ -822,145 +474,35 @@ export const FeedSlide = memo(function FeedSlide({
                   palette={palette}
                   size={34}
                   iconSize={16}
-                  accessibilityLabel="查看详情"
+                  accessibilityLabel={t('slide.viewDetailsA11y')}
                   onPress={() => onOpenDetail(post, 0)}
                 />
               </View>
               <Text style={[TYPE.body, styles.textOnlyBody, { color: palette.text }]}>
-                {post.text || '（纯文字灵感）'}
+                {post.text || t('common.textOnlyPlaceholder')}
               </Text>
             </View>
           </ScrollView>
         )}
       </Animated.View>
 
-      {/* Douyin-style Minimal Editorial Footer aligned on 16pt Swiss grid + single-thumb actions (P1-1 + P1-2) */}
       {media.length > 0 ? (
-        <Animated.View
-          pointerEvents={focusMode ? 'none' : 'auto'}
-          style={[
-            styles.creditFooter,
-            {
-              paddingBottom: Math.max(14, bottomInset + 4),
-              opacity: chromeOpacity,
-              transform: [{ translateY: chromeShiftY }],
-            },
-          ]}
-        >
-          <View style={styles.creditRow}>
-            <ScalePressable
-              pressScale={0.94}
-              haptic="selection"
-              disabled={!handle}
-              onPress={() => {
-                if (handle) onFilterAuthor(handle);
-              }}
-              hitSlop={4}
-              accessibilityRole={handle ? 'button' : undefined}
-              accessibilityLabel={handle ? `查看 @${handle} 全部作品` : displayName}
-              style={styles.creditAuthorFlex}
-              contentStyle={styles.creditAuthorBtn}
-            >
-              {post.author_avatar ? (
-                <Image
-                  source={{ uri: post.author_avatar }}
-                  contentFit="cover"
-                  style={[
-                    styles.creditAvatar,
-                    {
-                      backgroundColor: palette.surface,
-                      borderColor: palette.hairline,
-                    },
-                  ]}
-                />
-              ) : (
-                <View
-                  style={[
-                    styles.creditAvatar,
-                    styles.creditAvatarFallback,
-                    {
-                      backgroundColor: palette.surface,
-                      borderColor: palette.hairline,
-                    },
-                  ]}
-                >
-                  <Text
-                    style={[
-                      TYPE.micro,
-                      styles.creditAvatarText,
-                      { color: palette.text },
-                    ]}
-                  >
-                    {displayName.slice(0, 2).toUpperCase()}
-                  </Text>
-                </View>
-              )}
-              <Text
-                numberOfLines={1}
-                style={[
-                  TYPE.callout,
-                  styles.creditName,
-                  { color: palette.text },
-                ]}
-              >
-                {displayName}
-              </Text>
-              {post.author_verified ? (
-                <Icon name="check-circle" size={13} color={palette.info} />
-              ) : null}
-              {handle && post.author_name ? (
-                <Text
-                  numberOfLines={1}
-                  style={[TYPE.caption, styles.creditHandle, { color: palette.subtle }]}
-                >
-                  @{handle}
-                </Text>
-              ) : null}
-            </ScalePressable>
-
-            {/* Whisper-quiet right-aligned thumb-zone icons (zero pill clutter, 46pt HIG hit targets) */}
-            <View style={styles.creditActions}>
-              <IconButton
-                icon="download"
-                iconSize={17}
-                size={34}
-                color={palette.muted}
-                palette={palette}
-                accessibilityLabel="保存素材"
-                onPress={() => onSaveCurrent(post, currentMedia)}
-              />
-              <IconButton
-                icon="more"
-                iconSize={17}
-                size={34}
-                color={palette.muted}
-                palette={palette}
-                accessibilityLabel="查看详情"
-                onPress={() => onOpenDetail(post, safeIdx)}
-              />
-            </View>
-          </View>
-
-          {cleanCaption ? (
-            <Pressable
-              onPress={() => onOpenDetail(post, safeIdx)}
-              hitSlop={{ top: 4, bottom: 6, left: 0, right: 0 }}
-              accessibilityRole="button"
-              accessibilityLabel="查看完整描述与详情"
-            >
-              <Text
-                numberOfLines={2}
-                style={[
-                  TYPE.subhead,
-                  styles.creditCaption,
-                  { color: palette.muted },
-                ]}
-              >
-                {cleanCaption}
-              </Text>
-            </Pressable>
-          ) : null}
-        </Animated.View>
+        <FeedSlideFooter
+          post={post}
+          handle={handle}
+          displayName={displayName}
+          cleanCaption={cleanCaption}
+          currentMedia={currentMedia}
+          safeIdx={safeIdx}
+          bottomInset={bottomInset}
+          palette={palette}
+          focusMode={focusMode}
+          chromeOpacity={chromeOpacity}
+          chromeShiftY={chromeShiftY}
+          onFilterAuthor={onFilterAuthor}
+          onSaveCurrent={onSaveCurrent}
+          onOpenDetail={onOpenDetail}
+        />
       ) : null}
     </View>
   );
@@ -982,9 +524,15 @@ const styles = StyleSheet.create({
     paddingBottom: 22,
   },
   multiGroup: {
+    width: '100%',
+    flexGrow: 0,
+    flexShrink: 0,
     alignItems: 'center',
     justifyContent: 'center',
     gap: 14,
+  },
+  carouselContent: {
+    alignItems: 'center',
   },
   ambientWrap: {
     position: 'absolute',
@@ -1018,121 +566,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  imgFrame: {
-    borderRadius: RADIUS.xl,
-    overflow: 'hidden',
-    position: 'relative',
-  },
-  imgBorderOverlay: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    borderRadius: RADIUS.xl,
-    borderWidth: StyleSheet.hairlineWidth,
-  },
-  fullImg: {
-    width: '100%',
-    height: '100%',
-  },
-  tallFade: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 0,
-    height: 44,
-  },
-  tallBadge: {
-    position: 'absolute',
-    right: 10,
-    bottom: 10,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 9,
-    paddingVertical: 4,
-    borderRadius: RADIUS.full,
-    backgroundColor: 'rgba(16, 16, 18, 0.62)',
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(255, 255, 255, 0.24)',
-  },
-  tallBadgeText: {
-    color: '#FFFFFF',
-    fontWeight: '600',
-  },
   filmstripDock: {
     height: ACTIVE_TILE_H + 4,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  filmstripRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 10,
-  },
-  filmstripHost: {
-    position: 'relative',
-    alignItems: 'center',
-    justifyContent: 'center',
-    height: ACTIVE_TILE_H + 4,
-  },
-  filmstripScroll: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: SLICE_GAP,
-    paddingHorizontal: 18,
-  },
-  filmstripStatic: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: SLICE_GAP,
-    paddingHorizontal: 4,
-  },
-  filmstripFadeLeft: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    bottom: 0,
-    width: 22,
-  },
-  filmstripFadeRight: {
-    position: 'absolute',
-    top: 0,
-    right: 0,
-    bottom: 0,
-    width: 22,
-  },
-  filmstripCounter: {
-    fontWeight: '600',
-    flexShrink: 0,
-  },
-  sliceTile: {
-    width: SLICE_W,
-    height: SLICE_H,
-    borderRadius: 5,
-    overflow: 'hidden',
-    position: 'relative',
-  },
-  activeTileOuter: {
-    marginHorizontal: ACTIVE_BREATH_MARGIN,
-  },
-  activeTile: {
-    width: ACTIVE_TILE_W,
-    height: ACTIVE_TILE_H,
-    borderRadius: 8,
-    overflow: 'hidden',
-    position: 'relative',
-  },
-  thumbPlayOverlay: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    backgroundColor: 'rgba(0, 0, 0, 0.35)',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -1157,59 +592,5 @@ const styles = StyleSheet.create({
   },
   textOnlyBody: {
     lineHeight: 26,
-  },
-  creditFooter: {
-    paddingHorizontal: SPACE.lg,
-    paddingTop: SPACE.xs,
-    gap: 4,
-  },
-  creditRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: SPACE.sm,
-  },
-  creditAuthorFlex: {
-    flex: 1,
-    minWidth: 0,
-  },
-  creditAuthorBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 7,
-    minWidth: 0,
-  },
-  creditActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 2,
-    marginRight: -6,
-    flexShrink: 0,
-  },
-  creditAvatar: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-    borderWidth: StyleSheet.hairlineWidth,
-  },
-  creditAvatarFallback: {
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  creditAvatarText: {
-    fontWeight: '700',
-    fontSize: 9,
-  },
-  creditName: {
-    fontWeight: '600',
-    flexShrink: 1,
-  },
-  creditHandle: {
-    fontWeight: '400',
-    flexShrink: 2,
-  },
-  creditCaption: {
-    lineHeight: 20,
-    fontWeight: '400',
   },
 });

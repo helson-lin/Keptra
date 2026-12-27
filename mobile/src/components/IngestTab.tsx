@@ -1,14 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Platform,
-  Pressable,
   RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
-  type TextStyle,
   View,
 } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
@@ -16,99 +13,38 @@ import * as Haptics from 'expo-haptics';
 
 import { fetchJobs, retryJob, submitDownload } from '../api';
 import { MONO_FONT, RADIUS, SPACE, TYPE } from '../design/tokens';
-import {
-  extractTweetUrls,
-  humanizeError,
-  parseJobMeta,
-  timeAgo,
-} from '../format';
+import { extractTweetUrls } from '../format';
+import { tFor, type TranslationKey, useI18n } from '../i18n';
 import type { Palette } from '../theme';
-import type { ActiveRouteKind, Job, ServerProfile } from '../types';
-import {
-  BottomGlassScrim,
-  Button,
-  Chip,
-  Divider,
-  Icon,
-  ScalePressable,
-  ToggleSwitch,
-} from './ui';
+import type { ActiveRouteKind, Job, Locale, ServerProfile } from '../types';
+import { IngestComposerCard } from './ingest/IngestComposerCard';
+import { JobRowCard } from './ingest/JobRowCard';
+import { ReadonlyTokenGuide } from './ingest/ReadonlyTokenGuide';
+import { BottomGlassScrim, Chip, Icon, ScalePressable } from './ui';
 
 type JobFilter = 'all' | 'active' | 'failed' | 'done';
 
-const JOB_FILTERS: { key: JobFilter; label: string }[] = [
-  { key: 'all', label: '全部' },
-  { key: 'active', label: '进行中' },
-  { key: 'failed', label: '失败' },
-  { key: 'done', label: '已完成' },
+const JOB_FILTERS: { key: JobFilter; labelKey: TranslationKey }[] = [
+  { key: 'all', labelKey: 'jobs.filterAll' },
+  { key: 'active', labelKey: 'jobs.filterActive' },
+  { key: 'failed', labelKey: 'jobs.filterFailed' },
+  { key: 'done', labelKey: 'jobs.filterDone' },
 ];
 
-const WEB_INPUT_RESET =
-  Platform.OS === 'web'
-    ? ({ outlineStyle: 'none' } as unknown as TextStyle)
-    : undefined;
-
-function normalizeProgress(raw?: number | null): number | null {
-  if (typeof raw !== 'number' || !Number.isFinite(raw)) return null;
-  const pct = raw > 0 && raw <= 1 ? raw * 100 : raw;
-  return Math.max(0, Math.min(100, Math.round(pct)));
-}
-
-function formatStageLabel(
-  stage?: string | null,
-  message?: string | null,
-): string | null {
-  const s = (stage ?? '').trim().toLowerCase();
-  if (s === 'fetch' || s === 'metadata' || s === 'info' || s === 'extract') {
-    return '解析推文';
-  }
-  if (s === 'download' || s === 'downloading' || s === 'media') {
-    return '下载媒体';
-  }
-  if (
-    s === 'transcode' ||
-    s === 'process' ||
-    s === 'postprocess' ||
-    s === 'ffmpeg'
-  ) {
-    return '处理媒体';
-  }
-  if (s === 'tag' || s === 'tagging' || s === 'ai') return '自动归类';
-  if (s === 'upload' || s === 'r2' || s === 'sync') return '同步存储';
-  if (message?.trim()) return message.trim();
-  return null;
-}
-
-function jobStatusMeta(
-  status: string,
-  palette: Palette,
-): { label: string; color: string } {
-  switch (status) {
-    case 'done':
-      return { label: '已完成', color: palette.success };
-    case 'running':
-      return { label: '处理中', color: palette.info };
-    case 'failed':
-      return { label: '失败', color: palette.danger };
-    default:
-      return { label: '排队中', color: palette.subtle };
-  }
-}
-
-function emptyFilterMessage(filter: JobFilter): string {
+function emptyFilterMessage(filter: JobFilter, locale: Locale): string {
   switch (filter) {
     case 'failed':
-      return '太棒了，暂无失败任务';
+      return tFor(locale, 'jobs.emptyFailed');
     case 'active':
-      return '当前没有正在处理的任务';
+      return tFor(locale, 'jobs.emptyActive');
     case 'done':
-      return '暂无已完成的任务';
+      return tFor(locale, 'jobs.emptyDone');
     default:
-      return '暂无近期下载任务';
+      return tFor(locale, 'jobs.emptyAll');
   }
 }
 
-export function IngestTab({
+export const IngestTab = memo(function IngestTab({
   palette,
   topInset,
   server,
@@ -137,9 +73,9 @@ export function IngestTab({
   onToast: (msg: string) => void;
   bottomClearance?: number;
 }) {
+  const { locale, t } = useI18n();
   const effectiveBaseUrl = activeBaseUrl || server.baseUrl;
   const [rawUrls, setRawUrls] = useState('');
-  const [inputFocused, setInputFocused] = useState(false);
   const [autoTag, setAutoTag] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [jobs, setJobs] = useState<Job[]>([]);
@@ -159,7 +95,6 @@ export function IngestTab({
   const submitMsgTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const parsedUrls = useMemo(() => extractTweetUrls(rawUrls), [rawUrls]);
-  const hasRawInput = rawUrls.trim().length > 0;
 
   useEffect(() => {
     return () => {
@@ -199,23 +134,28 @@ export function IngestTab({
     [onJobsCompleted],
   );
 
+  const jobsCountRef = useRef(0);
+  jobsCountRef.current = jobs.length;
+
   const loadJobs = useCallback(
-    async (asRefresh = false) => {
+    async (asRefresh = false, silent = false) => {
       if (!hasToken || !server.apiToken) return;
       if (asRefresh) setRefreshing(true);
-      else setLoadingJobs(true);
+      else if (!silent) setLoadingJobs(true);
       setJobsError(null);
       try {
         const items = await fetchJobs(effectiveBaseUrl, server.apiToken, 20);
         applyJobList(items);
       } catch (err) {
-        setJobsError(err instanceof Error ? err.message : '加载任务失败');
+        setJobsError(
+          err instanceof Error ? err.message : t('ingest.loadJobsFailed'),
+        );
       } finally {
         setLoadingJobs(false);
         setRefreshing(false);
       }
     },
-    [hasToken, effectiveBaseUrl, server.apiToken, applyJobList],
+    [hasToken, effectiveBaseUrl, server.apiToken, applyJobList, t],
   );
 
   useEffect(() => {
@@ -223,9 +163,18 @@ export function IngestTab({
   }, [server.id]);
 
   useEffect(() => {
-    if (isFocused && hasToken) {
-      void loadJobs(false);
-    }
+    if (!isFocused || !hasToken) return;
+    // Defer network/state update slightly until after tab-switch spring starts so switching to "+" stays 120fps
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const raf = requestAnimationFrame(() => {
+      timer = setTimeout(() => {
+        void loadJobs(false, jobsCountRef.current > 0);
+      }, 160);
+    });
+    return () => {
+      cancelAnimationFrame(raf);
+      if (timer) clearTimeout(timer);
+    };
   }, [isFocused, hasToken, loadJobs]);
 
   const counts = useMemo(() => {
@@ -260,10 +209,10 @@ export function IngestTab({
     applyJobList,
   ]);
 
-  const handlePaste = async () => {
+  const handlePaste = useCallback(async () => {
     const clip = (await Clipboard.getStringAsync()).trim();
     if (!clip) {
-      onToast('剪贴板为空');
+      onToast(t('ingest.clipboardEmpty'));
       return;
     }
     const extracted = extractTweetUrls(clip);
@@ -272,18 +221,23 @@ export function IngestTab({
       prev.trim() ? `${prev.trim()}\n${toAppend}` : toAppend,
     );
     setSubmitMsg(null);
-  };
+  }, [onToast, t]);
 
-  const handleClearInput = () => {
+  const handleClearInput = useCallback(() => {
     setRawUrls('');
     setSubmitMsg(null);
-  };
+  }, []);
 
-  const handleSubmit = async () => {
+  const handleChangeUrls = useCallback((v: string) => {
+    setRawUrls(v);
+    setSubmitMsg((prev) => (prev && !prev.ok ? null : prev));
+  }, []);
+
+  const handleSubmit = useCallback(async () => {
     if (!server.apiToken) return;
     const trimmed = rawUrls.trim();
     if (!trimmed) {
-      flashSubmitMsg({ ok: false, text: '请先粘贴至少一条 X / Twitter 链接' });
+      flashSubmitMsg({ ok: false, text: t('ingest.pasteRequired') });
       return;
     }
     const lines =
@@ -309,8 +263,11 @@ export function IngestTab({
           ok: true,
           text:
             res.rejected.length > 0
-              ? `已提交 ${res.queued} 条，忽略 ${res.rejected.length} 条无效链接`
-              : `已提交 ${res.queued} 条任务，完成后自动同步到画廊`,
+              ? t('ingest.queuedPartial', {
+                  queued: res.queued,
+                  rejected: res.rejected.length,
+                })
+              : t('ingest.queuedAll', { queued: res.queued }),
         });
         if (res.job_ids?.length) {
           onJobsQueued?.(res.job_ids);
@@ -321,38 +278,51 @@ export function IngestTab({
           ok: false,
           text:
             parsedUrls.length === 0
-              ? '未识别到有效的 X / Twitter 推文链接'
-              : '提交失败，请检查链接格式',
+              ? t('ingest.noValidLink')
+              : t('feed.submitFailedFormat'),
         });
       }
     } catch (err) {
       flashSubmitMsg({
         ok: false,
-        text: err instanceof Error ? err.message : '提交失败',
+        text: err instanceof Error ? err.message : t('ingest.submitFailed'),
       });
     } finally {
       setSubmitting(false);
     }
-  };
+  }, [
+    server.apiToken,
+    rawUrls,
+    parsedUrls,
+    effectiveBaseUrl,
+    autoTag,
+    flashSubmitMsg,
+    onJobsQueued,
+    loadJobs,
+    t,
+  ]);
 
-  const handleRetry = async (jobId: string) => {
-    if (!server.apiToken || retryingIds.has(jobId)) return;
-    setRetryingIds((prev) => new Set(prev).add(jobId));
-    try {
-      const res = await retryJob(effectiveBaseUrl, server.apiToken, jobId);
-      onToast('已重新加入下载队列');
-      if (res.job_id) onJobsQueued?.([res.job_id]);
-      void loadJobs(false);
-    } catch (err) {
-      onToast(err instanceof Error ? err.message : '重试失败');
-    } finally {
-      setRetryingIds((prev) => {
-        const next = new Set(prev);
-        next.delete(jobId);
-        return next;
-      });
-    }
-  };
+  const handleRetry = useCallback(
+    async (jobId: string) => {
+      if (!server.apiToken || retryingIds.has(jobId)) return;
+      setRetryingIds((prev) => new Set(prev).add(jobId));
+      try {
+        const res = await retryJob(effectiveBaseUrl, server.apiToken, jobId);
+        onToast(t('ingest.requeued'));
+        if (res.job_id) onJobsQueued?.([res.job_id]);
+        void loadJobs(false);
+      } catch (err) {
+        onToast(err instanceof Error ? err.message : t('ingest.retryFailed'));
+      } finally {
+        setRetryingIds((prev) => {
+          const next = new Set(prev);
+          next.delete(jobId);
+          return next;
+        });
+      }
+    },
+    [server.apiToken, retryingIds, effectiveBaseUrl, onToast, onJobsQueued, loadJobs, t],
+  );
 
   const handleRetryAllFailed = async () => {
     if (!server.apiToken || retryingAll) return;
@@ -374,26 +344,29 @@ export function IngestTab({
         }),
       );
       if (okCount > 0) {
-        onToast(`已重新提交 ${okCount} 条失败任务`);
+        onToast(t('ingest.retriedBatch', { count: okCount }));
         if (queuedIds.length) onJobsQueued?.(queuedIds);
         void loadJobs(false);
       } else {
-        onToast('批量重试失败，请稍后再试');
+        onToast(t('ingest.retryBatchFailed'));
       }
     } finally {
       setRetryingAll(false);
     }
   };
 
-  const handleCopyJobUrl = async (url: string) => {
-    if (Platform.OS !== 'web') {
-      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(
-        () => {},
-      );
-    }
-    await Clipboard.setStringAsync(url);
-    onToast('已复制推文链接');
-  };
+  const handleCopyJobUrl = useCallback(
+    async (url: string) => {
+      if (Platform.OS !== 'web') {
+        void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(
+          () => {},
+        );
+      }
+      await Clipboard.setStringAsync(url);
+      onToast(t('ingest.copiedLink'));
+    },
+    [onToast, t],
+  );
 
   const filteredJobs = useMemo(
     () =>
@@ -408,12 +381,8 @@ export function IngestTab({
     [jobs, jobFilter],
   );
 
-  const submitLabel =
-    parsedUrls.length > 0 ? `提交 (${parsedUrls.length})` : '提交入库';
-
   return (
     <View style={[styles.root, { backgroundColor: palette.bg }]}>
-      {/* Unified Left-Aligned Display Header (matches DiscoverTab — P0-1) */}
       <View
         style={[
           styles.header,
@@ -425,7 +394,9 @@ export function IngestTab({
       >
         <View style={styles.titleRow}>
           <View style={styles.titleLeft}>
-            <Text style={[TYPE.titleLg, { color: palette.text }]}>入库</Text>
+            <Text style={[TYPE.titleLg, { color: palette.text }]}>
+              {t('ingest.title')}
+            </Text>
             {hasToken && counts.active > 0 ? (
               <Text
                 style={[
@@ -435,7 +406,7 @@ export function IngestTab({
                   { color: palette.info },
                 ]}
               >
-                {counts.active} 进行中
+                {t('ingest.activeCount', { count: counts.active })}
               </Text>
             ) : null}
           </View>
@@ -446,7 +417,9 @@ export function IngestTab({
             disabled={!onOpenProfile}
             onPress={onOpenProfile}
             accessibilityRole="button"
-            accessibilityLabel={`当前服务器 ${server.name}，点击切换或设置`}
+            accessibilityLabel={t('ingest.serverBadgeA11y', {
+              name: server.name,
+            })}
             contentStyle={[
               styles.serverBadge,
               { backgroundColor: palette.surface },
@@ -465,7 +438,7 @@ export function IngestTab({
               style={[TYPE.micro, MONO_FONT, { color: palette.muted }]}
             >
               {server.remoteUrl && activeRoute === 'remote'
-                ? `穿透 · ${server.name}`
+                ? t('ingest.tunnelPrefix', { name: server.name })
                 : server.name}
             </Text>
           </ScalePressable>
@@ -490,309 +463,27 @@ export function IngestTab({
         }
       >
         {!hasToken ? (
-          <View style={styles.readonlyCard}>
-            <View
-              style={[
-                styles.readonlyIcon,
-                { backgroundColor: palette.groupSurface },
-              ]}
-            >
-              <Icon
-                name="key"
-                size={26}
-                color={palette.text}
-                strokeWidth={1.65}
-              />
-            </View>
-            <Text style={[TYPE.headline, { color: palette.text }]}>
-              当前为只读浏览模式
-            </Text>
-            <Text
-              style={[
-                TYPE.subhead,
-                styles.readonlyDesc,
-                { color: palette.muted },
-              ]}
-            >
-              {
-                '填写 API Token 后，即可直接粘贴 X 推文链接\n一键入库，并实时查看任务进度。'
-              }
-            </Text>
-            <View
-              style={[
-                styles.stepsBox,
-                { backgroundColor: palette.groupSurface },
-              ]}
-            >
-              <View style={styles.stepRow}>
-                <Text
-                  style={[
-                    TYPE.caption,
-                    MONO_FONT,
-                    styles.stepNum,
-                    { color: palette.subtle },
-                  ]}
-                >
-                  01
-                </Text>
-                <Text
-                  style={[
-                    TYPE.subhead,
-                    styles.stepText,
-                    { color: palette.muted },
-                  ]}
-                >
-                  打开 Web 管理台 →{' '}
-                  <Text style={[styles.stepStrong, { color: palette.text }]}>
-                    「设置」
-                  </Text>
-                </Text>
-              </View>
-              <View style={styles.stepRow}>
-                <Text
-                  style={[
-                    TYPE.caption,
-                    MONO_FONT,
-                    styles.stepNum,
-                    { color: palette.subtle },
-                  ]}
-                >
-                  02
-                </Text>
-                <Text
-                  style={[
-                    TYPE.subhead,
-                    styles.stepText,
-                    { color: palette.muted },
-                  ]}
-                >
-                  在「
-                  <Text style={[styles.stepStrong, { color: palette.text }]}>
-                    API Token
-                  </Text>
-                  」栏生成或复制密钥
-                </Text>
-              </View>
-              <View style={styles.stepRow}>
-                <Text
-                  style={[
-                    TYPE.caption,
-                    MONO_FONT,
-                    styles.stepNum,
-                    { color: palette.subtle },
-                  ]}
-                >
-                  03
-                </Text>
-                <Text
-                  style={[
-                    TYPE.subhead,
-                    styles.stepText,
-                    { color: palette.muted },
-                  ]}
-                >
-                  点击下方按钮粘贴并保存
-                </Text>
-              </View>
-            </View>
-            <Button
-              label="去配置 API Token"
-              accessibilityLabel="去配置 API Token"
-              palette={palette}
-              variant="primary"
-              size="lg"
-              fullWidth
-              onPress={onOpenTokenSettings}
-              style={styles.readonlyBtnSpacing}
-            />
-            {onOpenProfile ? (
-              <Button
-                label="切换已有服务器"
-                accessibilityLabel="切换已有服务器"
-                palette={palette}
-                variant="ghost"
-                size="sm"
-                onPress={onOpenProfile}
-              />
-            ) : null}
-          </View>
+          <ReadonlyTokenGuide
+            palette={palette}
+            onOpenTokenSettings={onOpenTokenSettings}
+            onOpenProfile={onOpenProfile}
+          />
         ) : (
           <>
-            {/* Full-Width Apple Inset Grouped Composer Card (P0-2) */}
-            <View
-              style={[
-                styles.composerCard,
-                { backgroundColor: palette.groupSurface },
-              ]}
-            >
-              <View
-                style={[
-                  styles.urlInputBox,
-                  {
-                    backgroundColor: palette.bg,
-                    borderColor: inputFocused
-                      ? palette.focusBorder
-                      : palette.dividerSubtle,
-                  },
-                ]}
-              >
-                <TextInput
-                  value={rawUrls}
-                  onChangeText={(v) => {
-                    setRawUrls(v);
-                    if (submitMsg && !submitMsg.ok) setSubmitMsg(null);
-                  }}
-                  onFocus={() => setInputFocused(true)}
-                  onBlur={() => setInputFocused(false)}
-                  multiline
-                  placeholder="粘贴 X 推文链接（支持多行或分享文案）…"
-                  placeholderTextColor={palette.subtle}
-                  autoCapitalize="none"
-                  autoCorrect={false}
-                  accessibilityLabel="推文链接输入框"
-                  style={[
-                    MONO_FONT,
-                    styles.urlInput,
-                    WEB_INPUT_RESET,
-                    { color: palette.text },
-                  ]}
-                />
+            <IngestComposerCard
+              palette={palette}
+              rawUrls={rawUrls}
+              parsedCount={parsedUrls.length}
+              autoTag={autoTag}
+              submitting={submitting}
+              submitMsg={submitMsg}
+              onChangeUrls={handleChangeUrls}
+              onClearUrls={handleClearInput}
+              onToggleAutoTag={setAutoTag}
+              onPaste={() => void handlePaste()}
+              onSubmit={() => void handleSubmit()}
+            />
 
-                {hasRawInput ? (
-                  <View
-                    style={[
-                      styles.parseBar,
-                      { borderTopColor: palette.dividerSubtle },
-                    ]}
-                  >
-                    <View style={styles.parseLeft}>
-                      <View
-                        style={[
-                          styles.parseDot,
-                          {
-                            backgroundColor:
-                              parsedUrls.length > 0
-                                ? palette.success
-                                : palette.danger,
-                          },
-                        ]}
-                      />
-                      <Text
-                        style={[
-                          TYPE.caption,
-                          {
-                            color:
-                              parsedUrls.length > 0
-                                ? palette.success
-                                : palette.danger,
-                          },
-                        ]}
-                      >
-                        {parsedUrls.length > 0 ? (
-                          <>
-                            已识别{' '}
-                            <Text style={MONO_FONT}>{parsedUrls.length}</Text>{' '}
-                            条推文
-                          </>
-                        ) : (
-                          '未识别到有效 X 链接'
-                        )}
-                      </Text>
-                    </View>
-                    <Pressable
-                      onPress={handleClearInput}
-                      hitSlop={8}
-                      accessibilityRole="button"
-                      accessibilityLabel="清空输入"
-                    >
-                      <Text style={[TYPE.caption, { color: palette.subtle }]}>
-                        清空
-                      </Text>
-                    </Pressable>
-                  </View>
-                ) : null}
-              </View>
-
-              {/* Auto-Tag Option Row */}
-              <View style={styles.optionRow}>
-                <View style={styles.optionTextWrap}>
-                  <Text
-                    style={[
-                      TYPE.subhead,
-                      styles.optionTitle,
-                      { color: palette.text },
-                    ]}
-                  >
-                    自动归类
-                  </Text>
-                  <Text style={[TYPE.micro, { color: palette.subtle }]}>
-                    自动识别主题标签与媒介类型
-                  </Text>
-                </View>
-                <ToggleSwitch
-                  value={autoTag}
-                  onValueChange={setAutoTag}
-                  palette={palette}
-                  accessibilityLabel="自动归类"
-                />
-              </View>
-
-              {submitMsg ? (
-                <View
-                  style={[
-                    styles.msgBox,
-                    {
-                      backgroundColor: submitMsg.ok
-                        ? palette.successSoft
-                        : palette.dangerSoft,
-                    },
-                  ]}
-                >
-                  <Icon
-                    name={submitMsg.ok ? 'check-circle' : 'alert-circle'}
-                    size={14}
-                    color={submitMsg.ok ? palette.success : palette.danger}
-                  />
-                  <Text
-                    style={[
-                      TYPE.caption,
-                      styles.msgText,
-                      {
-                        color: submitMsg.ok ? palette.success : palette.danger,
-                      },
-                    ]}
-                  >
-                    {submitMsg.text}
-                  </Text>
-                </View>
-              ) : null}
-
-              <Divider palette={palette} variant="subtle" inset="none" />
-
-              {/* Symmetrical Composer Action Row */}
-              <View style={styles.composerActions}>
-                <Button
-                  label="粘贴剪贴板"
-                  icon="clipboard"
-                  palette={palette}
-                  variant="secondary"
-                  size="md"
-                  onPress={() => void handlePaste()}
-                />
-                <Button
-                  label={submitLabel}
-                  palette={palette}
-                  variant="primary"
-                  size="md"
-                  flex
-                  loading={submitting}
-                  disabled={!hasRawInput}
-                  onPress={() => void handleSubmit()}
-                />
-              </View>
-            </View>
-
-            {/* Recent Jobs Management Section (P1-1 + P1-2 + P1-3) */}
             <View style={styles.activitySection}>
               <View style={styles.sectionHeaderRow}>
                 <View style={styles.sectionTitleLeft}>
@@ -803,7 +494,7 @@ export function IngestTab({
                       { color: palette.muted },
                     ]}
                   >
-                    近期任务
+                    {t('ingest.recentJobs')}
                   </Text>
                   {hasActiveJobs ? (
                     <View style={styles.liveSyncBadge}>
@@ -814,7 +505,7 @@ export function IngestTab({
                         ]}
                       />
                       <Text style={[TYPE.micro, { color: palette.subtle }]}>
-                        自动同步
+                        {t('ingest.autoSync')}
                       </Text>
                     </View>
                   ) : null}
@@ -843,7 +534,7 @@ export function IngestTab({
                             { color: palette.danger },
                           ]}
                         >
-                          全部重试
+                          {t('ingest.retryAll')}
                         </Text>
                       )}
                     </ScalePressable>
@@ -863,13 +554,12 @@ export function IngestTab({
                       <Icon name="refresh" size={14} color={palette.muted} />
                     )}
                     <Text style={[TYPE.caption, { color: palette.muted }]}>
-                      刷新
+                      {t('common.refresh')}
                     </Text>
                   </ScalePressable>
                 </View>
               </View>
 
-              {/* Status Filter Chips with Live Counts & Semantic Dots (P1-3) */}
               <View style={styles.filterRow}>
                 {JOB_FILTERS.map((f) => {
                   const cnt = counts[f.key];
@@ -882,7 +572,7 @@ export function IngestTab({
                   return (
                     <Chip
                       key={f.key}
-                      label={f.label}
+                      label={t(f.labelKey)}
                       count={jobs.length > 0 ? cnt : undefined}
                       dotColor={dotColor}
                       palette={palette}
@@ -894,7 +584,6 @@ export function IngestTab({
                 })}
               </View>
 
-              {/* Zero-Flicker Initial Loader / Error / Empty / Grouped Task Card (P0-3 + P1-1) */}
               {loadingJobs && jobs.length === 0 ? (
                 <View
                   style={[
@@ -938,7 +627,7 @@ export function IngestTab({
                       { color: palette.subtle },
                     ]}
                   >
-                    {emptyFilterMessage(jobFilter)}
+                    {emptyFilterMessage(jobFilter, locale)}
                   </Text>
                 </View>
               ) : (
@@ -948,200 +637,18 @@ export function IngestTab({
                     { backgroundColor: palette.groupSurface },
                   ]}
                 >
-                  {filteredJobs.map((job, idx) => {
-                    const st = jobStatusMeta(job.status, palette);
-                    const meta = parseJobMeta(job.url);
-                    const isLast = idx === filteredJobs.length - 1;
-                    const isRunning = job.status === 'running';
-                    const isDone = job.status === 'done';
-                    const isFailed = job.status === 'failed';
-                    const stageLabel = isRunning
-                      ? formatStageLabel(job.stage, job.message)
-                      : null;
-                    const progress = isRunning
-                      ? normalizeProgress(job.progress)
-                      : null;
-                    const isRetrying = retryingIds.has(job.id);
-                    const canOpen = isDone && Boolean(onOpenPost);
-
-                    return (
-                      <View key={job.id}>
-                        <ScalePressable
-                          pressScale={canOpen ? 0.988 : 1}
-                          haptic={canOpen ? 'selection' : 'none'}
-                          onPress={
-                            canOpen
-                              ? () =>
-                                  onOpenPost?.(job.post_id ?? null, job.url)
-                              : undefined
-                          }
-                          onLongPress={() => void handleCopyJobUrl(job.url)}
-                          delayLongPress={320}
-                          accessibilityRole={canOpen ? 'button' : undefined}
-                          accessibilityLabel={
-                            canOpen
-                              ? `查看 ${meta.author ?? meta.fallback} 的作品，长按复制链接`
-                              : `${meta.author ?? meta.fallback} ${st.label}，长按复制链接`
-                          }
-                          contentStyle={styles.jobRow}
-                        >
-                          {/* Row 1: Indicator + Author First + Short ID + Relative Time */}
-                          <View style={styles.jobTopRow}>
-                            <View style={styles.statusSlot}>
-                              {isRunning ? (
-                                <ActivityIndicator
-                                  size="small"
-                                  color={palette.info}
-                                  style={styles.miniSpinner}
-                                />
-                              ) : (
-                                <View
-                                  style={[
-                                    styles.statusDot,
-                                    { backgroundColor: st.color },
-                                  ]}
-                                />
-                              )}
-                            </View>
-
-                            <View style={styles.jobAuthorGroup}>
-                              <Text
-                                numberOfLines={1}
-                                style={[
-                                  TYPE.callout,
-                                  styles.jobAuthor,
-                                  { color: palette.text },
-                                ]}
-                              >
-                                {meta.author ?? meta.fallback}
-                              </Text>
-                              {meta.author && meta.shortId ? (
-                                <Text
-                                  numberOfLines={1}
-                                  style={[
-                                    TYPE.micro,
-                                    MONO_FONT,
-                                    { color: palette.subtle },
-                                  ]}
-                                >
-                                  {meta.shortId}
-                                </Text>
-                              ) : null}
-                            </View>
-
-                            {job.created_at ? (
-                              <Text
-                                numberOfLines={1}
-                                style={[
-                                  TYPE.micro,
-                                  MONO_FONT,
-                                  styles.jobTime,
-                                  { color: palette.subtle },
-                                ]}
-                              >
-                                {timeAgo(job.created_at)}
-                              </Text>
-                            ) : null}
-                          </View>
-
-                          {/* Row 2: Semantic Status / Stage / Progress % + Contextual Right Action */}
-                          <View style={styles.jobSubRow}>
-                            <View style={styles.jobStatusLine}>
-                              <Text
-                                numberOfLines={1}
-                                style={[
-                                  TYPE.caption,
-                                  styles.jobStatusText,
-                                  { color: st.color },
-                                ]}
-                              >
-                                {st.label}
-                                {stageLabel ? ` · ${stageLabel}` : ''}
-                              </Text>
-                              {progress !== null ? (
-                                <Text
-                                  style={[
-                                    TYPE.micro,
-                                    MONO_FONT,
-                                    styles.progressPct,
-                                    { color: palette.info },
-                                  ]}
-                                >
-                                  {progress}%
-                                </Text>
-                              ) : null}
-                            </View>
-
-                            {isFailed ? (
-                              <Button
-                                label="重试"
-                                palette={palette}
-                                variant="secondary"
-                                size="sm"
-                                loading={isRetrying}
-                                onPress={() => void handleRetry(job.id)}
-                              />
-                            ) : canOpen ? (
-                              <Icon
-                                name="chevron-right"
-                                size={15}
-                                color={palette.subtle}
-                              />
-                            ) : null}
-                          </View>
-
-                          {/* Row 3a: 2px Precision Progress Hairline for Active Running Job */}
-                          {isRunning && progress !== null ? (
-                            <View
-                              style={[
-                                styles.progressTrack,
-                                { backgroundColor: palette.divider },
-                              ]}
-                            >
-                              <View
-                                style={[
-                                  styles.progressFill,
-                                  {
-                                    backgroundColor: palette.info,
-                                    width: `${Math.max(4, progress)}%`,
-                                  },
-                                ]}
-                              />
-                            </View>
-                          ) : null}
-
-                          {/* Row 3b: Soft Tinted Error Pill for Failed Job */}
-                          {isFailed && job.error ? (
-                            <View
-                              style={[
-                                styles.errorBox,
-                                { backgroundColor: palette.dangerSoft },
-                              ]}
-                            >
-                              <Text
-                                numberOfLines={2}
-                                style={[
-                                  TYPE.caption,
-                                  styles.errorText,
-                                  { color: palette.danger },
-                                ]}
-                              >
-                                {humanizeError(job.error)}
-                              </Text>
-                            </View>
-                          ) : null}
-                        </ScalePressable>
-
-                        {!isLast ? (
-                          <Divider
-                            palette={palette}
-                            variant="subtle"
-                            inset="content"
-                          />
-                        ) : null}
-                      </View>
-                    );
-                  })}
+                  {filteredJobs.map((job, idx) => (
+                    <JobRowCard
+                      key={job.id}
+                      job={job}
+                      palette={palette}
+                      isLast={idx === filteredJobs.length - 1}
+                      isRetrying={retryingIds.has(job.id)}
+                      onOpenPost={onOpenPost}
+                      onCopyUrl={(url) => void handleCopyJobUrl(url)}
+                      onRetry={(id) => void handleRetry(id)}
+                    />
+                  ))}
                 </View>
               )}
             </View>
@@ -1152,7 +659,7 @@ export function IngestTab({
       <BottomGlassScrim palette={palette} height={bottomClearance + 14} />
     </View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   root: {
@@ -1199,120 +706,6 @@ const styles = StyleSheet.create({
   bodyCentered: {
     flexGrow: 1,
     justifyContent: 'center',
-  },
-  readonlyCard: {
-    paddingHorizontal: SPACE.xxl,
-    paddingBottom: SPACE.xxxl,
-    alignItems: 'center',
-    gap: SPACE.md,
-  },
-  readonlyIcon: {
-    width: 52,
-    height: 52,
-    borderRadius: 26,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  readonlyDesc: {
-    lineHeight: 21,
-    textAlign: 'center',
-  },
-  stepsBox: {
-    width: '100%',
-    borderRadius: 14,
-    paddingHorizontal: SPACE.lg,
-    paddingVertical: 14,
-    gap: SPACE.sm,
-    marginTop: SPACE.xxs,
-  },
-  stepRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 10,
-  },
-  stepNum: {
-    width: 20,
-    fontWeight: '600',
-    paddingTop: 1,
-  },
-  stepText: {
-    flex: 1,
-  },
-  stepStrong: {
-    fontWeight: '600',
-  },
-  readonlyBtnSpacing: {
-    marginTop: SPACE.xxs,
-  },
-  composerCard: {
-    marginHorizontal: SPACE.lg,
-    borderRadius: RADIUS.xl,
-    padding: SPACE.md,
-    gap: SPACE.md,
-  },
-  urlInputBox: {
-    borderRadius: RADIUS.lg,
-    borderWidth: 1,
-    overflow: 'hidden',
-  },
-  urlInput: {
-    width: '100%',
-    minHeight: 84,
-    maxHeight: 152,
-    fontSize: 12.5,
-    lineHeight: 20,
-    paddingHorizontal: SPACE.md,
-    paddingVertical: 10,
-    textAlignVertical: 'top',
-  },
-  parseBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: SPACE.sm,
-    paddingHorizontal: SPACE.md,
-    paddingVertical: 7,
-    borderTopWidth: StyleSheet.hairlineWidth,
-  },
-  parseLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  parseDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-  },
-  optionRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: SPACE.md,
-    paddingHorizontal: SPACE.xxs,
-  },
-  optionTextWrap: {
-    flex: 1,
-    gap: 1,
-  },
-  optionTitle: {
-    fontWeight: '500',
-  },
-  msgBox: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 7,
-    paddingHorizontal: SPACE.md,
-    paddingVertical: 8,
-    borderRadius: RADIUS.md,
-  },
-  msgText: {
-    flex: 1,
-  },
-  composerActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: SPACE.sm,
   },
   activitySection: {
     paddingHorizontal: SPACE.lg,
@@ -1373,87 +766,5 @@ const styles = StyleSheet.create({
   },
   emptyText: {
     textAlign: 'center',
-  },
-  jobRow: {
-    paddingHorizontal: SPACE.lg,
-    paddingVertical: 13,
-    gap: 5,
-  },
-  jobTopRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: SPACE.sm,
-  },
-  statusSlot: {
-    width: 14,
-    height: 14,
-    alignItems: 'center',
-    justifyContent: 'center',
-    flexShrink: 0,
-  },
-  miniSpinner: {
-    transform: [{ scale: 0.65 }],
-  },
-  statusDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-  },
-  jobAuthorGroup: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'baseline',
-    gap: 6,
-    minWidth: 0,
-  },
-  jobAuthor: {
-    flexShrink: 1,
-  },
-  jobTime: {
-    flexShrink: 0,
-  },
-  jobSubRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: SPACE.sm,
-    paddingLeft: 22,
-    minHeight: 20,
-  },
-  jobStatusLine: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    minWidth: 0,
-  },
-  jobStatusText: {
-    fontWeight: '500',
-    flexShrink: 1,
-  },
-  progressPct: {
-    fontWeight: '600',
-    flexShrink: 0,
-  },
-  progressTrack: {
-    marginLeft: 22,
-    marginTop: 2,
-    height: 2,
-    borderRadius: 1,
-    overflow: 'hidden',
-  },
-  progressFill: {
-    height: '100%',
-    borderRadius: 1,
-  },
-  errorBox: {
-    marginLeft: 22,
-    marginTop: 3,
-    paddingHorizontal: 9,
-    paddingVertical: 6,
-    borderRadius: RADIUS.sm,
-  },
-  errorText: {
-    lineHeight: 17,
   },
 });

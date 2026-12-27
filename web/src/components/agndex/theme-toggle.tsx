@@ -9,18 +9,20 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
+import { useI18n, type TranslationKey } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
 type ThemeIcon = ComponentType<SVGProps<SVGSVGElement>>
 
-const themes: { value: Theme; label: string; icon: ThemeIcon }[] = [
-  { value: 'light', label: 'Light', icon: SunIcon },
-  { value: 'dark', label: 'Dark', icon: MoonIcon },
-  { value: 'system', label: 'System', icon: MonitorIcon },
+const themes: { value: Theme; labelKey: TranslationKey; icon: ThemeIcon }[] = [
+  { value: 'light', labelKey: 'common.lightMode', icon: SunIcon },
+  { value: 'dark', labelKey: 'common.darkMode', icon: MoonIcon },
+  { value: 'system', labelKey: 'common.systemMode', icon: MonitorIcon },
 ]
 
 export function ThemeToggle() {
   const { theme, setTheme } = useTheme()
+  const { t } = useI18n()
   const ActiveIcon =
     themes.find((item) => item.value === theme)?.icon ?? MonitorIcon
 
@@ -31,7 +33,7 @@ export function ThemeToggle() {
           buttonVariants({ variant: 'ghost', size: 'icon' }),
           'size-6 text-muted-foreground',
         )}
-        aria-label="Theme"
+        aria-label={t('common.theme')}
       >
         <ActiveIcon />
       </DropdownMenuTrigger>
@@ -40,14 +42,14 @@ export function ThemeToggle() {
           value={theme}
           onValueChange={(value) => setTheme(value as Theme)}
         >
-          {themes.map(({ value, label, icon: Icon }) => (
+          {themes.map(({ value, labelKey, icon: Icon }) => (
             <DropdownMenuRadioItem
               key={value}
               value={value}
               className="font-normal text-muted-foreground data-[state=checked]:font-medium data-[state=checked]:text-foreground"
             >
               <Icon className="size-4" />
-              {label}
+              {t(labelKey)}
             </DropdownMenuRadioItem>
           ))}
         </DropdownMenuRadioGroup>

@@ -14,6 +14,7 @@ import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 import { isValidTweetUrl } from '@/lib/format'
+import { useI18n } from '@/lib/i18n'
 
 export function AddPostsDialog({
   open,
@@ -30,6 +31,7 @@ export function AddPostsDialog({
   autoTag: boolean
   onAutoTag: (value: boolean) => void
 }) {
+  const { t } = useI18n()
   const [raw, setRaw] = useState('')
 
   const { validUrls, invalidCount } = useMemo(() => {
@@ -57,15 +59,15 @@ export function AddPostsDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="min-w-0 overflow-hidden sm:max-w-lg">
         <DialogHeader className="min-w-0">
-          <DialogTitle>添加推文</DialogTitle>
+          <DialogTitle>{t('addPosts.title')}</DialogTitle>
           <DialogDescription>
-            粘贴 X 推文链接，每行一个，支持批量导入。
+            {t('addPosts.desc')}
           </DialogDescription>
         </DialogHeader>
 
         <div className="min-w-0 space-y-4">
           <div className="min-w-0 space-y-2">
-            <Label htmlFor="xboard-urls">推文链接</Label>
+            <Label htmlFor="xboard-urls">{t('addPosts.urlsLabel')}</Label>
             <Textarea
               id="xboard-urls"
               value={raw}
@@ -77,10 +79,10 @@ export function AddPostsDialog({
             />
             <p className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
               <Link2 className="size-3.5 shrink-0" />
-              <span>已识别 {validUrls.length} 个有效链接</span>
+              <span>{t('addPosts.validCount', { count: validUrls.length })}</span>
               {invalidCount > 0 ? (
                 <span className="text-[#a91d22] dark:text-[#ff948e]">
-                  （{invalidCount} 条无效格式将被跳过）
+                  {t('addPosts.invalidCount', { count: invalidCount })}
                 </span>
               ) : null}
             </p>
@@ -89,10 +91,10 @@ export function AddPostsDialog({
           <div className="flex min-w-0 items-center justify-between gap-3 rounded-lg border border-border p-3">
             <div className="min-w-0 space-y-0.5">
               <Label htmlFor="xboard-autotag" className="text-sm">
-                自动归类标签
+                {t('addPosts.autoTagLabel')}
               </Label>
               <p className="break-words text-xs text-muted-foreground">
-                按设置中的关键词与媒体规则自动生成标签
+                {t('addPosts.autoTagDesc')}
               </p>
             </div>
             <Switch
@@ -105,7 +107,7 @@ export function AddPostsDialog({
 
         <DialogFooter className="min-w-0">
           <Button variant="outline" onClick={() => onOpenChange(false)}>
-            取消
+            {t('common.cancel')}
           </Button>
           <Button
             className="gap-1.5"
@@ -113,7 +115,7 @@ export function AddPostsDialog({
             disabled={!validUrls.length || busy}
           >
             <Download />
-            加入下载队列
+            {t('addPosts.submit')}
           </Button>
         </DialogFooter>
       </DialogContent>

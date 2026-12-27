@@ -24,6 +24,7 @@ import {
 } from '@/components/ui/table'
 import type { Tag } from '@/lib/types'
 import { hexToRgba, tagInk } from '@/lib/format'
+import { useI18n } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
 export function TagsPage({
@@ -45,6 +46,7 @@ export function TagsPage({
   onOpenSettings?: () => void
   busy: boolean
 }) {
+  const { t, formatTagName } = useI18n()
   const [tab, setTab] = useState<'created' | 'presets'>('created')
   const [creating, setCreating] = useState(false)
   const [renaming, setRenaming] = useState<Tag | null>(null)
@@ -75,24 +77,26 @@ export function TagsPage({
     <div className="space-y-4">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <h1 className="text-lg font-semibold tracking-tight">标签</h1>
+          <h1 className="text-lg font-semibold tracking-tight">{t('tags.title')}</h1>
           <p className="mt-0.5 text-xs text-muted-foreground">
-            已创建 {dbTags.length} 个标签
-            {presetTags.length > 0 ? `，另有 ${presetTags.length} 个归类规则预设` : ''}
-            {` · ${untagged} 条推文未归类`}
+            {t('tags.summaryCreated', { count: dbTags.length })}
+            {presetTags.length > 0
+              ? t('tags.summaryPresets', { count: presetTags.length })
+              : ''}
+            {t('tags.summaryUntagged', { count: untagged })}
           </p>
         </div>
         <Button size="sm" className="h-9 shrink-0 gap-1.5" onClick={openCreate}>
           <Plus />
-          <span className="sm:hidden">新建</span>
-          <span className="hidden sm:inline">新建标签</span>
+          <span className="sm:hidden">{t('tags.newShort')}</span>
+          <span className="hidden sm:inline">{t('tags.newTag')}</span>
         </Button>
       </div>
 
       {/* Segmented tabs separating persisted DB tags from read-only rule presets */}
       <div
         role="tablist"
-        aria-label="标签分类"
+        aria-label={t('tags.tabAria')}
         className="inline-flex h-9 items-center rounded-full border border-border bg-secondary p-0.5"
       >
         <button
@@ -107,7 +111,7 @@ export function TagsPage({
               : 'text-muted-foreground hover:text-foreground',
           )}
         >
-          已创建
+          {t('tags.tabCreated')}
           <span className="font-mono text-[11px] tabular-nums text-subtle">
             {dbTags.length}
           </span>
@@ -124,7 +128,7 @@ export function TagsPage({
               : 'text-muted-foreground hover:text-foreground',
           )}
         >
-          规则预设
+          {t('tags.tabPresets')}
           <span className="font-mono text-[11px] tabular-nums text-subtle">
             {presetTags.length}
           </span>
@@ -136,9 +140,9 @@ export function TagsPage({
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>标签</TableHead>
-                <TableHead className="w-24 text-right">推文数</TableHead>
-                <TableHead className="w-24 text-right">操作</TableHead>
+                <TableHead>{t('tags.colTag')}</TableHead>
+                <TableHead className="w-24 text-right">{t('tags.colPosts')}</TableHead>
+                <TableHead className="w-24 text-right">{t('tags.colActions')}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -148,11 +152,13 @@ export function TagsPage({
                     colSpan={3}
                     className="h-24 text-center text-sm text-muted-foreground"
                   >
-                    {tab === 'created' ? '还没有已创建的标签' : '暂无未启用的规则预设'}
+                    {tab === 'created' ? t('tags.emptyCreated') : t('tags.emptyPresets')}
                   </TableCell>
                 </TableRow>
               ) : (
-                visibleTags.map((tag) => (
+                visibleTags.map((tag) => {
+                  const displayName = formatTagName(tag.name)
+                  return (
                   <TableRow key={tag.name}>
                     <TableCell className="py-2.5">
                       <div className="flex items-center gap-2">
@@ -168,11 +174,11 @@ export function TagsPage({
                                 tag.color ?? 'var(--muted-foreground)',
                             }}
                           />
-                          {tag.name}
+                          {displayName}
                         </button>
                         {tag.id === null ? (
                           <Badge variant="secondary" className="text-[10.5px]">
-                            规则预设
+                            {t('tags.presetBadge')}
                           </Badge>
                         ) : null}
                       </div>
@@ -188,8 +194,8 @@ export function TagsPage({
                             variant="ghost"
                             className="size-9 text-muted-foreground hover:text-foreground"
                             onClick={() => openRename(tag)}
-                            aria-label={`编辑标签「${tag.name}」`}
-                            title={`编辑「${tag.name}」`}
+                            aria-label={t('tags.editTagAria', { name: displayName })}
+                            title={t('tags.editTagTitle', { name: displayName })}
                           >
                             <Pencil className="size-4" />
                           </Button>
@@ -199,8 +205,8 @@ export function TagsPage({
                             className="size-9 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
                             onClick={() => onDelete(tag)}
                             disabled={busy}
-                            aria-label={`删除标签「${tag.name}」`}
-                            title={`删除「${tag.name}」`}
+                            aria-label={t('tags.deleteTagAria', { name: displayName })}
+                            title={t('tags.deleteTagTitle', { name: displayName })}
                           >
                             <Trash2 className="size-4" />
                           </Button>
@@ -211,17 +217,18 @@ export function TagsPage({
                           variant="outline"
                           className="h-8 gap-1 text-xs"
                           onClick={onOpenSettings}
-                          title="该标签来自归类规则预设，前往设置修改规则"
+                          title={t('tags.editRulesTitle')}
                         >
                           <Settings2 className="size-3.5" />
-                          编辑规则
+                          {t('tags.editRules')}
                         </Button>
                       ) : (
-                        <span className="text-xs text-subtle">预设</span>
+                        <span className="text-xs text-subtle">{t('tags.presetShort')}</span>
                       )}
                     </TableCell>
                   </TableRow>
-                ))
+                  )
+                })
               )}
             </TableBody>
           </Table>
@@ -237,12 +244,12 @@ export function TagsPage({
       >
         <DialogContent className="agndex-dashboard sm:max-w-sm">
           <DialogHeader>
-            <DialogTitle>新建标签</DialogTitle>
-            <DialogDescription>标签用于对推文分类与筛选。</DialogDescription>
+            <DialogTitle>{t('tags.createTitle')}</DialogTitle>
+            <DialogDescription>{t('tags.createDesc')}</DialogDescription>
           </DialogHeader>
           <div className="space-y-3">
             <div className="space-y-2">
-              <Label htmlFor="tag-name">名称</Label>
+              <Label htmlFor="tag-name">{t('tags.nameLabel')}</Label>
               <Input
                 id="tag-name"
                 value={name}
@@ -250,12 +257,12 @@ export function TagsPage({
                   setName(e.target.value)
                   setFormError('')
                 }}
-                placeholder="例如：技术"
+                placeholder={t('tags.namePlaceholder')}
                 autoFocus
               />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="tag-color">颜色</Label>
+              <Label htmlFor="tag-color">{t('tags.colorLabel')}</Label>
               <div className="flex items-center gap-2">
                 <input
                   id="tag-color"
@@ -272,7 +279,7 @@ export function TagsPage({
                     borderColor: hexToRgba(color, 0.5),
                   }}
                 >
-                  {name || '预览'}
+                  {name ? formatTagName(name) : t('tags.preview')}
                 </Badge>
               </div>
             </div>
@@ -288,7 +295,7 @@ export function TagsPage({
               disabled={saving}
               onClick={() => setCreating(false)}
             >
-              取消
+              {t('common.cancel')}
             </Button>
             <Button
               className="gap-1.5"
@@ -301,7 +308,7 @@ export function TagsPage({
                   setCreating(false)
                 } catch (err) {
                   setFormError(
-                    err instanceof Error ? err.message : '创建标签失败，请重试',
+                    err instanceof Error ? err.message : t('tags.createFailed'),
                   )
                 } finally {
                   setSaving(false)
@@ -309,7 +316,7 @@ export function TagsPage({
               }}
             >
               <TagIcon />
-              {saving ? '创建中…' : '创建'}
+              {saving ? t('common.creating') : t('common.create')}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -324,14 +331,14 @@ export function TagsPage({
       >
         <DialogContent className="agndex-dashboard sm:max-w-sm">
           <DialogHeader>
-            <DialogTitle>编辑标签</DialogTitle>
+            <DialogTitle>{t('tags.editTitle')}</DialogTitle>
             <DialogDescription>
-              修改名称或颜色，所有关联推文会同步更新。
+              {t('tags.editDesc')}
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-3">
             <div className="space-y-2">
-              <Label htmlFor="tag-rename">名称</Label>
+              <Label htmlFor="tag-rename">{t('tags.nameLabel')}</Label>
               <Input
                 id="tag-rename"
                 value={name}
@@ -343,7 +350,7 @@ export function TagsPage({
               />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="tag-rename-color">颜色</Label>
+              <Label htmlFor="tag-rename-color">{t('tags.colorLabel')}</Label>
               <div className="flex items-center gap-2">
                 <input
                   id="tag-rename-color"
@@ -360,7 +367,7 @@ export function TagsPage({
                     borderColor: hexToRgba(color, 0.5),
                   }}
                 >
-                  {name || '预览'}
+                  {name ? formatTagName(name) : t('tags.preview')}
                 </Badge>
               </div>
             </div>
@@ -376,7 +383,7 @@ export function TagsPage({
               disabled={saving}
               onClick={() => setRenaming(null)}
             >
-              取消
+              {t('common.cancel')}
             </Button>
             <Button
               disabled={
@@ -395,14 +402,14 @@ export function TagsPage({
                   setRenaming(null)
                 } catch (err) {
                   setFormError(
-                    err instanceof Error ? err.message : '保存标签失败，请重试',
+                    err instanceof Error ? err.message : t('tags.saveFailed'),
                   )
                 } finally {
                   setSaving(false)
                 }
               }}
             >
-              {saving ? '保存中…' : '保存'}
+              {saving ? t('common.saving') : t('common.save')}
             </Button>
           </DialogFooter>
         </DialogContent>

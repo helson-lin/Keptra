@@ -1,16 +1,19 @@
 """Background download pipeline: metadata -> media -> storage -> auto tagging."""
 from __future__ import annotations
 
+import logging
 import shutil
 import threading
-import traceback
+import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Callable
 
-from . import db, downloader, tagger, storage
+from . import db, downloader, events, tagger, storage
 from .config import DATA_DIR, MEDIA_DIR, load_settings
+
+logger = logging.getLogger("xboard.jobs")
 
 
 class JobRunner:
@@ -33,6 +36,9 @@ class JobRunner:
                 )
             return self._executor
 
+    def _emit_job(self, job_id: str, **fields) -> None:
+        events.bus.publish("job", {"id": job_id, **fields})
+
     def submit(self, url: str, auto_tag: bool | None = None) -> str:
         with self._submit_lock:
             tweet_id = downloader.parse_tweet_id(url)
@@ -41,7 +47,15 @@ class JobRunner:
                 if existing:
                     return str(existing["id"])
             job_id = uuid.uuid4().hex[:12]
-            db.create_job(job_id, url, tweet_id)
+            db.create_job(job_id, url, tweet_id, auto_tag=auto_tag)
+            self._emit_job(
+                job_id,
+                url=url,
+                post_id=tweet_id,
+                status="queued",
+                stage="排队中",
+                progress=0.0,
+            )
             return self.enqueue_existing(job_id, url, auto_tag=auto_tag)
 
     def enqueue_existing(
@@ -58,15 +72,20 @@ class JobRunner:
     ) -> None:
         settings = load_settings()
         staging_dir: Path | None = None
-        db.update_job(job_id, status="running", stage="解析链接",
-                      progress=0.02, started_at=db.now())
+        last_progress_emit = 0.0
+
+        def set_job(**fields) -> None:
+            db.update_job(job_id, **fields)
+            self._emit_job(job_id, **fields)
+
+        set_job(status="running", stage="解析链接", progress=0.02, started_at=db.now())
         try:
             tweet_id = downloader.parse_tweet_id(url)
             if not tweet_id:
                 raise downloader.DownloadError(
                     "无法识别的链接，请使用 https://x.com/<用户>/status/<id> 形式"
                 )
-            db.update_job(job_id, post_id=tweet_id, stage="获取推文信息", progress=0.06)
+            set_job(post_id=tweet_id, stage="获取推文信息", progress=0.06)
 
             meta = downloader.fetch_tweet_meta(tweet_id)
 
@@ -114,9 +133,15 @@ class JobRunner:
             # 1) video via yt-dlp (fallback to direct MP4 when metadata exposes a stream URL)
             if has_video or meta is None:
                 def on_progress(fraction: float, stage: str) -> None:
-                    db.update_job(job_id, progress=0.1 + fraction * 0.7, stage=stage)
+                    nonlocal last_progress_emit
+                    prog = 0.1 + fraction * 0.7
+                    db.update_job(job_id, progress=prog, stage=stage)
+                    now_ts = time.monotonic()
+                    if fraction >= 1.0 or (now_ts - last_progress_emit) >= 0.25:
+                        last_progress_emit = now_ts
+                        self._emit_job(job_id, status="running", progress=prog, stage=stage)
 
-                db.update_job(job_id, stage="下载视频", progress=0.1)
+                set_job(stage="下载视频", progress=0.1)
                 try:
                     media_items.append(
                         downloader.download_video(
@@ -139,7 +164,7 @@ class JobRunner:
 
             # 2) photos (also the fallback when a tweet has no video)
             if has_photos:
-                db.update_job(job_id, stage="下载图片", progress=0.85)
+                set_job(stage="下载图片", progress=0.85)
                 saved, failed = downloader.download_photos(meta, dest_dir)
                 media_items.extend(saved)
                 errors.extend(failed)
@@ -171,7 +196,7 @@ class JobRunner:
                 post["duration"] = video.get("duration") or post.get("duration")
 
             if storage.enabled():
-                db.update_job(job_id, stage="上传媒体和头像到 R2", progress=0.90)
+                set_job(stage="上传媒体和头像到 R2", progress=0.90)
                 storage.store_post_assets(post, media_items, dest_dir)
             db.replace_media(tweet_id, media_items)
             post["status"] = "ready"
@@ -185,17 +210,22 @@ class JobRunner:
                 else bool(auto_tag)
             )
             if should_auto_tag:
-                db.update_job(job_id, stage="自动归类", progress=0.94)
+                set_job(stage="自动归类", progress=0.94)
                 apply_auto_tags(tweet_id, settings)
                 post["tagged_at"] = db.now()
                 db.upsert_post(post)
 
-            db.update_job(
-                job_id, status="done", stage="完成", progress=1.0,
-                message=f"{len(media_items)} 个媒体文件", finished_at=db.now(),
+            set_job(
+                status="done",
+                stage="完成",
+                progress=1.0,
+                post_id=tweet_id,
+                message=f"{len(media_items)} 个媒体文件",
+                finished_at=db.now(),
             )
             if self.on_post_ready:
                 self.on_post_ready()
+            events.bus.publish("post", {"action": "ready", "post_id": tweet_id})
             if staging_dir is not None and settings.get("keep_ytdlp_json"):
                 sidecars = list(staging_dir.glob("*.info.json"))
                 if sidecars:
@@ -205,8 +235,13 @@ class JobRunner:
                         shutil.copy2(sidecar, archive / sidecar.name)
         except Exception as exc:  # noqa: BLE001
             detail = f"{exc}"
-            db.update_job(job_id, status="failed", stage="失败", error=detail,
-                          message=detail, finished_at=db.now())
+            set_job(
+                status="failed",
+                stage="失败",
+                error=detail,
+                message=detail,
+                finished_at=db.now(),
+            )
             tweet_id = downloader.parse_tweet_id(url)
             if tweet_id:
                 row = db.get_post(tweet_id)
@@ -217,7 +252,8 @@ class JobRunner:
                         "id": tweet_id, "url": url, "status": "failed", "error": detail,
                         "media_kind": "text", "added_at": db.now(),
                     })
-            traceback.print_exc()
+                events.bus.publish("post", {"action": "failed", "post_id": tweet_id})
+            logger.warning("Job %s failed for %s: %s", job_id, url, detail, exc_info=True)
         finally:
             if staging_dir is not None and staging_dir.exists():
                 shutil.rmtree(staging_dir, ignore_errors=True)

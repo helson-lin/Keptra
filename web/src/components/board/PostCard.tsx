@@ -29,6 +29,7 @@ import {
   humanizeError,
   isVideoMedia,
 } from '@/lib/format'
+import { useI18n, type TranslationKey } from '@/lib/i18n'
 import type { MediaItem, Post } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
@@ -50,12 +51,12 @@ function cleanPreviewText(text?: string | null): string {
     .trim()
 }
 
-function getKindLabel(kind?: string | null): string {
-  if (kind === 'video') return '视频'
-  if (kind === 'image') return '图片'
-  if (kind === 'mixed') return '图文+视频'
-  if (kind === 'gif') return '动图'
-  return '文字'
+function getKindKey(kind?: string | null): TranslationKey {
+  if (kind === 'video') return 'kind.video'
+  if (kind === 'image') return 'kind.image'
+  if (kind === 'mixed') return 'kind.mixed'
+  if (kind === 'gif') return 'kind.gif'
+  return 'kind.text'
 }
 
 function AuthorAvatarBadge({
@@ -125,6 +126,7 @@ function CardVideo({
   compact?: boolean
   altText: string
 }) {
+  const { t } = useI18n()
   const ref = useRef<HTMLVideoElement>(null)
   const [active, setActive] = useState(false)
   const [playing, setPlaying] = useState(false)
@@ -173,7 +175,7 @@ function CardVideo({
       onBlur={stop}
       className="relative block max-h-[420px] w-full overflow-hidden bg-secondary"
       style={{ aspectRatio: compact ? 1 : aspectRatio }}
-      aria-label={`播放视频：${altText}`}
+      aria-label={t('post.playVideo', { alt: altText })}
     >
       {post.poster_url ? (
         <img
@@ -222,13 +224,14 @@ function CardActionsMenu({
   readOnly?: boolean
   triggerClassName?: string
 }) {
+  const { t } = useI18n()
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <button
           type="button"
           onClick={(e) => e.stopPropagation()}
-          aria-label="更多操作"
+          aria-label={t('common.moreActions')}
           className={triggerClassName}
         >
           <MoreHorizontal className="size-4" />
@@ -237,7 +240,7 @@ function CardActionsMenu({
       <DropdownMenuContent align="end" className="agndex-dashboard w-36">
         <DropdownMenuItem onClick={() => onOpen(post)}>
           <StickyNote className="size-4" />
-          查看详情
+          {t('post.viewDetails')}
         </DropdownMenuItem>
         <DropdownMenuItem
           onClick={() =>
@@ -245,18 +248,18 @@ function CardActionsMenu({
           }
         >
           <Download className="size-4" />
-          下载素材
+          {t('post.downloadMedia')}
         </DropdownMenuItem>
         <DropdownMenuItem onClick={() => window.open(post.url, '_blank', 'noreferrer')}>
           <ExternalLink className="size-4" />
-          在 X 打开
+          {t('post.openOnX')}
         </DropdownMenuItem>
         {!readOnly && onDelete ? (
           <>
             <DropdownMenuSeparator />
             <DropdownMenuItem variant="destructive" onClick={() => onDelete(post)}>
               <Trash2 className="size-4" />
-              删除
+              {t('common.delete')}
             </DropdownMenuItem>
           </>
         ) : null}
@@ -279,6 +282,7 @@ function PostMedia({
   onDelete?: (p: Post) => void
   altText: string
 }) {
+  const { t } = useI18n()
   const media = useMemo(
     () =>
       [...(post.media ?? [])]
@@ -314,7 +318,7 @@ function PostMedia({
             'block w-full overflow-hidden bg-secondary',
             multiple ? 'aspect-square' : 'max-h-[420px]',
           )}
-          aria-label={`查看图片：${altText}`}
+          aria-label={t('post.viewImage', { alt: altText })}
         >
           <img
             src={item.url}
@@ -351,7 +355,7 @@ function PostMedia({
       {/* Tall image indicator */}
       {isTall && !multiple ? (
         <span className="pointer-events-none absolute right-2.5 bottom-2.5 rounded-full bg-black/75 px-2 py-0.5 text-[10px] font-medium text-white backdrop-blur-sm">
-          长图
+          {t('kind.tallImage')}
         </span>
       ) : null}
 
@@ -360,7 +364,7 @@ function PostMedia({
         <>
           <button
             type="button"
-            aria-label="上一张"
+            aria-label={t('post.prevImage')}
             onClick={(e) => {
               e.stopPropagation()
               setSelected((index - 1 + media.length) % media.length)
@@ -371,7 +375,7 @@ function PostMedia({
           </button>
           <button
             type="button"
-            aria-label="下一张"
+            aria-label={t('post.nextImage')}
             onClick={(e) => {
               e.stopPropagation()
               setSelected((index + 1) % media.length)
@@ -392,8 +396,8 @@ function PostMedia({
             if (readOnly) triggerPublicDownload(post.id)
             else triggerDownload(post.id)
           }}
-          aria-label="下载素材"
-          title="下载素材"
+          aria-label={t('post.downloadMedia')}
+          title={t('post.downloadMedia')}
           className="flex size-8 items-center justify-center rounded-full bg-white/92 text-[#111113] shadow-md ring-1 ring-black/[0.06] transition-colors duration-100 hover:bg-white dark:bg-[#1c1c20]/90 dark:text-[#f5f5f7] dark:ring-white/[0.12]"
         >
           <Download className="size-3.5" />
@@ -404,8 +408,8 @@ function PostMedia({
             e.stopPropagation()
             window.open(post.url, '_blank', 'noreferrer')
           }}
-          aria-label="在 X 打开"
-          title="在 X 打开"
+          aria-label={t('post.openOnX')}
+          title={t('post.openOnX')}
           className="flex size-8 items-center justify-center rounded-full bg-white/92 text-[#111113] shadow-md ring-1 ring-black/[0.06] transition-colors duration-100 hover:bg-white dark:bg-[#1c1c20]/90 dark:text-[#f5f5f7] dark:ring-white/[0.12]"
         >
           <ArrowUpRight className="size-3.5" />
@@ -421,14 +425,14 @@ function PostMedia({
         ) : null}
       </div>
 
-      {/* Bottom-left hover "查看详情" pill */}
+      {/* Bottom-left hover "View details" pill */}
       {!isVideo ? (
         <button
           type="button"
           onClick={() => onOpen(post)}
           className="absolute bottom-2.5 left-2.5 z-20 hidden h-8 items-center rounded-full bg-white/94 px-3 text-[12px] font-semibold text-[#111113] opacity-0 shadow-md ring-1 ring-black/[0.06] transition-opacity duration-100 hover:bg-white group-hover:opacity-100 dark:bg-[#f5f5f7] dark:text-[#0d0d0f] sm:inline-flex"
         >
-          查看详情
+          {t('post.viewDetails')}
         </button>
       ) : null}
     </div>
@@ -444,6 +448,7 @@ export const PostCard = memo(function PostCard({
   readOnly,
   variant = 'grid',
 }: PostCardProps) {
+  const { locale, t, formatTagName } = useI18n()
   const failed = post.status === 'failed'
   const mediaList = useMemo(
     () =>
@@ -457,18 +462,24 @@ export const PostCard = memo(function PostCard({
 
   const cleanedText = useMemo(() => cleanPreviewText(post.text), [post.text])
   const handle = post.author_handle?.replace(/^@/, '')
-  const authorLabel = handle ? `@${handle}` : post.author_name || '未知作者'
+  const authorLabel = handle ? `@${handle}` : post.author_name || t('common.unknownAuthor')
   const authorInitial = (post.author_name || handle || 'X').charAt(0).toUpperCase()
   const firstTag = post.tags[0]
+  const firstTagLabel = firstTag ? formatTagName(firstTag) : undefined
   const extraTags = post.tags.length > 1 ? post.tags.length - 1 : 0
   const tagDot = firstTag ? tagColor(firstTag) : undefined
-  const kindLabel = getKindLabel(post.media_kind)
+  const kindLabel = t(getKindKey(post.media_kind))
   const sizeNum = post.total_size ?? post.size_bytes
   const sizeText = sizeNum && sizeNum > 0 ? formatSize(sizeNum) : ''
   const dateLabel = formatSmartDate(post.created_at)
   const dateTitle = formatDateTime(post.created_at)
-  const errInfo = useMemo(() => (failed ? humanizeError(post.error) : null), [failed, post.error])
-  const altText = cleanedText ? cleanedText.slice(0, 60) : `${authorLabel}的${kindLabel}`
+  const errInfo = useMemo(
+    () => (failed ? humanizeError(post.error, locale) : null),
+    [failed, post.error, locale],
+  )
+  const altText = cleanedText
+    ? cleanedText.slice(0, 60)
+    : t('post.authorKind', { author: authorLabel, kind: kindLabel })
 
   // ---------------------------------------------------------------------------
   // Horizontal List Variant (Compact Archive Management Row)
@@ -490,7 +501,7 @@ export const PostCard = memo(function PostCard({
           type="button"
           onClick={() => onOpen(post)}
           className="relative h-[74px] w-[92px] shrink-0 overflow-hidden rounded-[10px] bg-secondary after:pointer-events-none after:absolute after:inset-0 after:z-10 after:rounded-[inherit] after:ring-1 after:ring-inset after:ring-black/[0.08] dark:after:bg-black/[0.03] dark:after:ring-white/[0.12] sm:h-[84px] sm:w-[104px]"
-          aria-label="查看详情"
+          aria-label={t('post.viewDetails')}
         >
           {thumbSrc ? (
             <img
@@ -520,7 +531,7 @@ export const PostCard = memo(function PostCard({
             </div>
           ) : (
             <div className="flex size-full items-center justify-center bg-[#f7f7f9] text-xs font-medium text-subtle dark:bg-[#161618]">
-              文字
+              {t('kind.text')}
             </div>
           )}
           {post.duration ? (
@@ -529,24 +540,24 @@ export const PostCard = memo(function PostCard({
             </span>
           ) : mediaList.length > 1 ? (
             <span className="absolute right-1.5 bottom-1.5 rounded-full bg-black/70 px-1.5 py-0.5 font-mono text-[9.5px] text-white">
-              {mediaList.length} 图
+              {t('kind.imagesCountBadge', { n: mediaList.length })}
             </span>
           ) : null}
         </button>
 
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-1.5 text-[11.5px] text-muted-foreground">
-            {firstTag ? (
+            {firstTagLabel ? (
               <span className="inline-flex shrink-0 items-center gap-1">
                 <span
                   className="size-1.5 rounded-full"
                   style={{ backgroundColor: tagDot ?? 'var(--brand)' }}
                 />
-                <span>{firstTag}</span>
+                <span>{firstTagLabel}</span>
                 {extraTags > 0 ? <span className="opacity-65">+{extraTags}</span> : null}
               </span>
             ) : null}
-            {firstTag ? <span className="opacity-40">·</span> : null}
+            {firstTagLabel ? <span className="opacity-40">·</span> : null}
             <span className="truncate">{authorLabel}</span>
             {dateLabel ? (
               <>
@@ -566,7 +577,10 @@ export const PostCard = memo(function PostCard({
             onClick={() => onOpen(post)}
             className="mt-1 block w-full truncate text-left text-[14px] font-medium text-foreground hover:underline"
           >
-            {cleanedText || (failed ? '下载失败的归档链接' : `${authorLabel}的${kindLabel}归档`)}
+            {cleanedText ||
+              (failed
+                ? t('post.failedLink')
+                : t('post.authorArchive', { author: authorLabel, kind: kindLabel }))}
           </button>
 
           {post.note ? (
@@ -595,7 +609,7 @@ export const PostCard = memo(function PostCard({
               onClick={() =>
                 readOnly ? triggerPublicDownload(post.id) : triggerDownload(post.id)
               }
-              aria-label="下载素材"
+              aria-label={t('post.downloadMedia')}
               className="flex size-9 items-center justify-center rounded-lg border border-border bg-background text-muted-foreground hover:text-foreground"
             >
               <Download className="size-4" />
@@ -625,7 +639,7 @@ export const PostCard = memo(function PostCard({
                 className="inline-flex h-8 items-center gap-1 rounded-lg border border-border bg-background px-2.5 text-xs text-foreground transition-colors hover:border-border-strong hover:bg-secondary"
               >
                 <Download className="size-3.5" />
-                <span>下载</span>
+                <span>{t('common.download')}</span>
               </button>
             ) : null}
             <button
@@ -634,13 +648,13 @@ export const PostCard = memo(function PostCard({
               className="inline-flex h-8 items-center gap-1 rounded-lg border border-border bg-background px-2.5 text-xs text-foreground transition-colors hover:border-border-strong hover:bg-secondary"
             >
               <Maximize2 className="size-3" />
-              <span>详情</span>
+              <span>{t('post.detailsShort')}</span>
             </button>
             {!readOnly && onDelete ? (
               <button
                 type="button"
                 onClick={() => onDelete(post)}
-                aria-label="删除"
+                aria-label={t('common.delete')}
                 className="flex size-8 items-center justify-center rounded-lg border border-transparent text-muted-foreground transition-colors hover:border-destructive/30 hover:bg-destructive/10 hover:text-destructive"
               >
                 <Trash2 className="size-3.5" />
@@ -678,14 +692,14 @@ export const PostCard = memo(function PostCard({
           <div>
             <span className="inline-flex items-center gap-1.5 rounded-full bg-[#fdecec] px-2 py-0.5 text-[11px] font-medium text-[#a91d22] dark:bg-[#3b1c1c] dark:text-[#ff948e]">
               <AlertTriangle className="size-3 shrink-0" />
-              下载失败
+              {t('post.downloadFailedBadge')}
             </span>
             <p className="mt-3 line-clamp-2 text-[13.5px] font-medium leading-relaxed text-[#7f1d1d] dark:text-[#fca5a5]">
-              {errInfo?.summary || '无法解析或抓取该链接'}
+              {errInfo?.summary || t('post.cannotParseLink')}
             </p>
           </div>
           <span className="mt-4 font-mono text-[10.5px] tracking-[0.06em] text-[#a91d22]/80 dark:text-[#ff948e]/80">
-            {dateLabel ? `FAILED · ${dateLabel}` : '点击查看详情或重试'}
+            {dateLabel ? `FAILED · ${dateLabel}` : t('post.clickToRetry')}
           </span>
         </button>
       ) : (
@@ -696,10 +710,10 @@ export const PostCard = memo(function PostCard({
           className="relative flex min-h-[180px] w-full flex-col justify-between rounded-[13px] border border-border bg-[#f7f7f9] p-5 text-left transition-colors duration-100 hover:border-border-strong hover:bg-[#f2f2f5] dark:bg-[#161618] dark:hover:bg-[#1b1b1e] sm:min-h-[210px] sm:rounded-[16px] sm:p-6"
         >
           <p className="line-clamp-6 break-words whitespace-pre-wrap text-[14.5px] leading-[1.68] text-foreground sm:text-[15px]">
-            {cleanedText || '（纯文字推文）'}
+            {cleanedText || t('post.textPostPlaceholder')}
           </p>
           <div className="mt-4 flex items-center justify-between gap-2 text-[11px] text-subtle">
-            <span>纯文字</span>
+            <span>{t('kind.pureText')}</span>
             <span className="tabular-nums" title={dateTitle || undefined}>
               {dateLabel}
             </span>
@@ -796,7 +810,7 @@ export const PostCard = memo(function PostCard({
               </>
             ) : null}
           </div>
-          {firstTag ? (
+          {firstTagLabel ? (
             <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-secondary px-1.5 py-0.5 text-[10px] text-muted-foreground">
               {tagDot ? (
                 <span
@@ -804,13 +818,13 @@ export const PostCard = memo(function PostCard({
                   style={{ backgroundColor: tagDot }}
                 />
               ) : null}
-              <span className="max-w-[56px] truncate">{firstTag}</span>
+              <span className="max-w-[56px] truncate">{firstTagLabel}</span>
             </span>
           ) : null}
         </div>
 
         {/* Desktop tag pill */}
-        {firstTag ? (
+        {firstTagLabel ? (
           <span className="mt-0.5 hidden shrink-0 items-center gap-1 rounded-full bg-secondary px-2 py-0.5 text-[11px] text-muted-foreground sm:inline-flex">
             {tagDot ? (
               <span
@@ -818,7 +832,7 @@ export const PostCard = memo(function PostCard({
                 style={{ backgroundColor: tagDot }}
               />
             ) : null}
-            <span className="max-w-[76px] truncate">{firstTag}</span>
+            <span className="max-w-[76px] truncate">{firstTagLabel}</span>
           </span>
         ) : null}
       </div>

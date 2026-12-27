@@ -1,14 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import {
-  Check,
   ChevronsDownUp,
   ChevronsUpDown,
-  Copy,
-  Download,
-  Eye,
-  EyeOff,
-  KeyRound,
-  RefreshCw,
   RotateCcw,
   Save,
   SlidersHorizontal,
@@ -16,10 +9,10 @@ import {
 } from 'lucide-react'
 
 import { CollapsibleSettingsCard } from '@/components/settings/CollapsibleSettingsCard'
+import { PluginSettingsCard } from '@/components/settings/PluginSettingsCard'
 import { TunnelSettingsCard } from '@/components/settings/TunnelSettingsCard'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Separator } from '@/components/ui/separator'
@@ -27,6 +20,7 @@ import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 import { useToast } from '@/components/ui/toast'
 import { api } from '@/lib/api'
+import { useI18n } from '@/lib/i18n'
 import type { Settings } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
@@ -68,31 +62,6 @@ function loadOpenSections(): Record<SectionKey, boolean> {
   }
 }
 
-async function copyTextWithFallback(text: string): Promise<boolean> {
-  if (navigator.clipboard && window.isSecureContext) {
-    try {
-      await navigator.clipboard.writeText(text)
-      return true
-    } catch {
-      /* fall through to legacy textarea copy */
-    }
-  }
-  try {
-    const el = document.createElement('textarea')
-    el.value = text
-    el.setAttribute('readonly', '')
-    el.style.position = 'fixed'
-    el.style.opacity = '0'
-    document.body.appendChild(el)
-    el.select()
-    const ok = document.execCommand('copy')
-    el.remove()
-    return ok
-  } catch {
-    return false
-  }
-}
-
 export function SettingsPage({
   settings,
   onSave,
@@ -103,21 +72,43 @@ export function SettingsPage({
   busy: boolean
 }) {
   const toast = useToast()
-  const [concurrency, setConcurrency] = useState('2')
-  const [maxHeight, setMaxHeight] = useState('0')
-  const [autoTag, setAutoTag] = useState(false)
-  const [publicRequireAuth, setPublicRequireAuth] = useState(false)
+  const { t } = useI18n()
+  const origConc = String(settings?.concurrent_downloads ?? settings?.concurrency ?? 2)
+  const origHeight = String(settings?.max_height ?? 0)
+  const origAutoTag = Boolean(settings?.auto_tag)
+  const origPublicAuth = Boolean(settings?.public_require_auth)
+  const settingsSig = `${origConc}:${origHeight}:${origAutoTag}:${origPublicAuth}`
+
+  const [draft, setDraft] = useState<{
+    sig: string
+    concurrency?: string
+    maxHeight?: string
+    autoTag?: boolean
+    publicRequireAuth?: boolean
+  }>({ sig: '' })
+
+  const activeDraft = draft.sig === settingsSig ? draft : null
+  const concurrency = activeDraft?.concurrency ?? origConc
+  const maxHeight = activeDraft?.maxHeight ?? origHeight
+  const autoTag = activeDraft?.autoTag ?? origAutoTag
+  const publicRequireAuth = activeDraft?.publicRequireAuth ?? origPublicAuth
+
+  const setConcurrency = (value: string) =>
+    setDraft((prev) => ({ ...(prev.sig === settingsSig ? prev : { sig: settingsSig }), concurrency: value }))
+  const setMaxHeight = (value: string) =>
+    setDraft((prev) => ({ ...(prev.sig === settingsSig ? prev : { sig: settingsSig }), maxHeight: value }))
+  const setAutoTag = (value: boolean) =>
+    setDraft((prev) => ({ ...(prev.sig === settingsSig ? prev : { sig: settingsSig }), autoTag: value }))
+  const setPublicRequireAuth = (value: boolean) =>
+    setDraft((prev) => ({ ...(prev.sig === settingsSig ? prev : { sig: settingsSig }), publicRequireAuth: value }))
+
   const [rules, setRules] = useState('')
   const [savedRules, setSavedRules] = useState('')
   const [rulesDirty, setRulesDirty] = useState(false)
   const [rulesError, setRulesError] = useState<string | null>(null)
   const [saveError, setSaveError] = useState<string | null>(null)
   const [pluginToken, setPluginToken] = useState('')
-  const [tokenVisible, setTokenVisible] = useState(false)
   const [tokenLoading, setTokenLoading] = useState(true)
-  const [tokenRotating, setTokenRotating] = useState(false)
-  const [confirmRotate, setConfirmRotate] = useState(false)
-  const [tokenCopied, setTokenCopied] = useState(false)
   const [openSections, setOpenSections] =
     useState<Record<SectionKey, boolean>>(loadOpenSections)
 
@@ -158,14 +149,6 @@ export function SettingsPage({
   }
 
   useEffect(() => {
-    if (!settings) return
-    setConcurrency(String(settings.concurrent_downloads ?? settings.concurrency ?? 2))
-    setMaxHeight(String(settings.max_height ?? 0))
-    setAutoTag(Boolean(settings.auto_tag))
-    setPublicRequireAuth(Boolean(settings.public_require_auth))
-  }, [settings])
-
-  useEffect(() => {
     let alive = true
     api
       .rules()
@@ -185,7 +168,6 @@ export function SettingsPage({
 
   useEffect(() => {
     let alive = true
-    setTokenLoading(true)
     api
       .apiToken()
       .then(({ token }) => {
@@ -202,47 +184,15 @@ export function SettingsPage({
 
   const settingsDirty = useMemo(() => {
     if (!settings) return false
-    const origConc = String(settings.concurrent_downloads ?? settings.concurrency ?? 2)
-    const origHeight = String(settings.max_height ?? 0)
-    const origAutoTag = Boolean(settings.auto_tag)
-    const origPublicAuth = Boolean(settings.public_require_auth)
     return (
       concurrency !== origConc ||
       maxHeight !== origHeight ||
       autoTag !== origAutoTag ||
       publicRequireAuth !== origPublicAuth
     )
-  }, [settings, concurrency, maxHeight, autoTag, publicRequireAuth])
+  }, [settings, concurrency, origConc, maxHeight, origHeight, autoTag, origAutoTag, publicRequireAuth, origPublicAuth])
 
   const isDirty = settingsDirty || rulesDirty
-
-  const copyPluginToken = async () => {
-    if (!pluginToken) return
-    const ok = await copyTextWithFallback(pluginToken)
-    if (ok) {
-      setTokenCopied(true)
-      toast.success('已复制插件 API Token')
-      window.setTimeout(() => setTokenCopied(false), 1800)
-    } else {
-      toast.error('复制失败，请手动选中 Token 复制')
-    }
-  }
-
-  const rotatePluginToken = async () => {
-    setTokenRotating(true)
-    try {
-      const { token } = await api.rotateApiToken()
-      setPluginToken(token)
-      setTokenVisible(true)
-      setTokenCopied(false)
-      setConfirmRotate(false)
-      toast.success('已生成新的 API Token，旧 Token 已失效')
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : '重新生成 Token 失败')
-    } finally {
-      setTokenRotating(false)
-    }
-  }
 
   const formatRulesJson = () => {
     try {
@@ -250,17 +200,12 @@ export function SettingsPage({
       setRules(JSON.stringify(parsed, null, 2))
       setRulesError(null)
     } catch {
-      setRulesError('归类规则不是有效的 JSON 格式，无法格式化')
+      setRulesError(t('settings.rulesInvalidJsonFormat'))
     }
   }
 
   const resetChanges = () => {
-    if (settings) {
-      setConcurrency(String(settings.concurrent_downloads ?? settings.concurrency ?? 2))
-      setMaxHeight(String(settings.max_height ?? 0))
-      setAutoTag(Boolean(settings.auto_tag))
-      setPublicRequireAuth(Boolean(settings.public_require_auth))
-    }
+    setDraft({ sig: '' })
     setRules(savedRules)
     setRulesDirty(false)
     setRulesError(null)
@@ -275,7 +220,7 @@ export function SettingsPage({
       try {
         parsed = JSON.parse(rules)
       } catch {
-        setRulesError('归类规则不是有效的 JSON 格式')
+        setRulesError(t('settings.rulesInvalidJson'))
         setOpenSections((prev) => ({ ...prev, autoTag: true }))
         return
       }
@@ -285,7 +230,7 @@ export function SettingsPage({
         Array.isArray(parsed) ||
         !('categories' in parsed)
       ) {
-        setRulesError('规则 JSON 必须是一个包含 categories 的对象')
+        setRulesError(t('settings.rulesMissingCategories'))
         setOpenSections((prev) => ({ ...prev, autoTag: true }))
         return
       }
@@ -296,7 +241,7 @@ export function SettingsPage({
         setSavedRules(pretty)
         setRulesDirty(false)
       } catch (err) {
-        const msg = err instanceof Error ? err.message : '保存规则失败'
+        const msg = err instanceof Error ? err.message : t('settings.rulesSaveFailed')
         setRulesError(msg)
         toast.error(msg)
         return
@@ -315,9 +260,9 @@ export function SettingsPage({
         auto_tag: autoTag,
         public_require_auth: publicRequireAuth,
       })
-      toast.success('设置已保存')
+      toast.success(t('settings.saved'))
     } catch (err) {
-      const msg = err instanceof Error ? err.message : '保存设置失败，请重试'
+      const msg = err instanceof Error ? err.message : t('settings.saveFailed')
       setSaveError(msg)
       toast.error(msg)
     }
@@ -337,9 +282,9 @@ export function SettingsPage({
     <div className="grid w-full gap-4 pb-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <h1 className="text-lg font-semibold tracking-tight">设置</h1>
+          <h1 className="text-lg font-semibold tracking-tight">{t('settings.title')}</h1>
           <p className="mt-0.5 text-xs text-muted-foreground">
-            管理下载并发、自动归类规则、内网穿透与浏览器插件认证
+            {t('settings.subtitle')}
           </p>
         </div>
         <div className="flex shrink-0 items-center gap-2">
@@ -355,7 +300,7 @@ export function SettingsPage({
             ) : (
               <ChevronsUpDown className="size-3.5" />
             )}
-            {allExpanded ? '全部收起' : '全部展开'}
+            {allExpanded ? t('settings.collapseAll') : t('settings.expandAll')}
           </Button>
           {isDirty ? (
             <Button
@@ -367,7 +312,7 @@ export function SettingsPage({
               onClick={resetChanges}
             >
               <RotateCcw className="size-3.5" />
-              重置
+              {t('common.reset')}
             </Button>
           ) : null}
           <Button
@@ -381,35 +326,37 @@ export function SettingsPage({
             onClick={() => void handleSave()}
           >
             <Save className="size-3.5" />
-            {busy ? '保存中…' : '保存设置'}
+            {busy ? t('common.saving') : t('settings.saveSettings')}
           </Button>
         </div>
       </div>
 
       <CollapsibleSettingsCard
         id="download"
-        title="下载"
-        description="yt-dlp 抓取分辨率、并发与 X 登录 Cookie 配置"
+        title={t('settings.downloadTitle')}
+        description={t('settings.downloadDesc')}
         icon={<SlidersHorizontal className="size-4" />}
         open={openSections.download}
         onToggle={() => toggleSection('download')}
         summary={
           <>
             <Badge variant="secondary" className="font-mono text-[11px] font-normal">
-              并发 {concurrency}
+              {t('settings.concurrencyBadge', { n: concurrency })}
             </Badge>
             <Badge variant="outline" className="font-mono text-[11px] font-normal">
-              {Number(maxHeight) > 0 ? `${maxHeight}p` : '原始画质'}
+              {Number(maxHeight) > 0 ? `${maxHeight}p` : t('settings.originalQuality')}
             </Badge>
             <Badge variant={cookiesPresent ? 'secondary' : 'outline'} className="font-normal">
-              Cookie {cookiesPresent ? '已配置' : '未配置'}
+              {cookiesPresent
+                ? t('settings.cookieBadgeConfigured')
+                : t('settings.cookieBadgeMissing')}
             </Badge>
           </>
         }
       >
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-2">
-            <Label htmlFor="set-conc">并发下载数</Label>
+            <Label htmlFor="set-conc">{t('settings.concurrencyLabel')}</Label>
             <Input
               id="set-conc"
               type="number"
@@ -418,10 +365,10 @@ export function SettingsPage({
               value={concurrency}
               onChange={(e) => setConcurrency(e.target.value)}
             />
-            <p className="text-xs text-muted-foreground">范围 1–8，默认 2</p>
+            <p className="text-xs text-muted-foreground">{t('settings.concurrencyHelp')}</p>
           </div>
           <div className="space-y-2">
-            <Label htmlFor="set-h">最大高度</Label>
+            <Label htmlFor="set-h">{t('settings.maxHeightLabel')}</Label>
             <Input
               id="set-h"
               type="number"
@@ -430,7 +377,7 @@ export function SettingsPage({
               onChange={(e) => setMaxHeight(e.target.value)}
             />
             <p className="text-xs text-muted-foreground">
-              单位像素 px，0 = 保持原始分辨率
+              {t('settings.maxHeightHelp')}
             </p>
           </div>
         </div>
@@ -439,32 +386,34 @@ export function SettingsPage({
 
         <div className="space-y-1">
           <div className="flex items-center justify-between gap-3">
-            <Label className="text-sm">X 登录 Cookie</Label>
+            <Label className="text-sm">{t('settings.xCookiesLabel')}</Label>
             <Badge variant={cookiesPresent ? 'secondary' : 'outline'}>
-              {cookiesPresent ? '已配置' : '未配置'}
+              {cookiesPresent ? t('settings.cookieConfigured') : t('settings.cookieMissing')}
             </Badge>
           </div>
           <p className="text-xs text-muted-foreground">
-            将 Netscape 格式 Cookie 放入 <code className="rounded bg-secondary px-1 py-0.5 font-mono text-[11px]">config/cookies.txt</code>，用于抓取需要登录的内容
+            {t('settings.xCookiesHelpBefore')}
+            <code className="rounded bg-secondary px-1 py-0.5 font-mono text-[11px]">config/cookies.txt</code>
+            {t('settings.xCookiesHelpAfter')}
           </p>
         </div>
       </CollapsibleSettingsCard>
 
       <CollapsibleSettingsCard
         id="autoTag"
-        title="自动归类"
-        description="下载完成后按关键词规则自动为推文生成标签"
+        title={t('settings.autoTagTitle')}
+        description={t('settings.autoTagDesc')}
         icon={<Sparkles className="size-4" />}
         open={openSections.autoTag}
         onToggle={() => toggleSection('autoTag')}
         summary={
           <>
             <Badge variant={autoTag ? 'secondary' : 'outline'} className="font-normal">
-              {autoTag ? '已开启' : '已关闭'}
+              {autoTag ? t('settings.enabled') : t('settings.disabled')}
             </Badge>
             {categoryCount > 0 ? (
               <Badge variant="outline" className="font-mono text-[11px] font-normal">
-                {categoryCount} 个分类
+                {t('settings.categoriesCount', { count: categoryCount })}
               </Badge>
             ) : null}
           </>
@@ -473,15 +422,15 @@ export function SettingsPage({
         <div className="flex items-center justify-between gap-3 rounded-lg border border-border p-3">
           <div className="space-y-0.5">
             <Label htmlFor="set-autotag" className="text-sm">
-              启用自动归类
+              {t('settings.enableAutoTag')}
             </Label>
             <p className="text-xs text-muted-foreground">
-              新推文入库后立即按规则打标签
+              {t('settings.enableAutoTagDesc')}
             </p>
           </div>
           <Switch
             id="set-autotag"
-            aria-label="启用自动归类"
+            aria-label={t('settings.enableAutoTag')}
             checked={autoTag}
             onCheckedChange={setAutoTag}
           />
@@ -489,7 +438,7 @@ export function SettingsPage({
 
         <div className="space-y-2">
           <div className="flex items-center justify-between gap-2">
-            <Label htmlFor="set-rules">归类规则（JSON）</Label>
+            <Label htmlFor="set-rules">{t('settings.rulesLabel')}</Label>
             <Button
               type="button"
               variant="ghost"
@@ -497,7 +446,7 @@ export function SettingsPage({
               className="h-7 px-2 text-xs text-muted-foreground hover:text-foreground"
               onClick={formatRulesJson}
             >
-              格式化 JSON
+              {t('settings.formatJson')}
             </Button>
           </div>
           <Textarea
@@ -519,7 +468,7 @@ export function SettingsPage({
           ) : (
             <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
               <Sparkles className="size-3.5 shrink-0" />
-              JSON 格式的分类与关键词规则（需包含 categories 字段）
+              {t('settings.rulesHint')}
             </p>
           )}
         </div>
@@ -533,92 +482,14 @@ export function SettingsPage({
         onToggle={() => toggleSection('tunnel')}
       />
 
-      <CollapsibleSettingsCard
-        id="plugin"
-        title="浏览器插件"
-        description="从 X 页面一键提交推文链接，使用独立 API Token 认证"
-        icon={<KeyRound className="size-4" />}
+      <PluginSettingsCard
+        pluginToken={pluginToken}
+        tokenLoading={tokenLoading}
+        onTokenChange={setPluginToken}
         open={openSections.plugin}
         onToggle={() => toggleSection('plugin')}
-        summary={
-          <Badge variant={pluginToken ? 'secondary' : 'outline'} className="font-normal">
-            {tokenLoading ? '加载中…' : pluginToken ? 'Token 已就绪' : '未加载'}
-          </Badge>
-        }
-      >
-        <div className="flex flex-col gap-3 rounded-lg border border-border p-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="min-w-0">
-            <p className="text-sm font-medium">XBoard Saver</p>
-            <p className="mt-0.5 text-xs text-muted-foreground">
-              支持 Chrome 与 Edge，下载 ZIP 后解压并加载已解压的扩展程序
-            </p>
-          </div>
-          <Button asChild variant="outline" className="h-9 shrink-0 gap-1.5">
-            <a href={api.pluginDownloadUrl()} download>
-              <Download />
-              下载插件
-            </a>
-          </Button>
-        </div>
+      />
 
-        <Separator />
-
-        <div className="space-y-2">
-          <div className="flex items-center justify-between gap-3">
-            <Label htmlFor="plugin-api-token">插件 API Token</Label>
-            <span className="text-xs text-muted-foreground">
-              请勿分享给不可信的人
-            </span>
-          </div>
-          <div className="flex min-w-0 flex-col gap-2 sm:flex-row">
-            <Input
-              id="plugin-api-token"
-              type={tokenVisible ? 'text' : 'password'}
-              value={tokenLoading ? '正在加载…' : pluginToken}
-              readOnly
-              className="min-w-0 flex-1 font-mono text-xs"
-            />
-            <div className="flex shrink-0 gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                size="icon"
-                onClick={() => setTokenVisible((visible) => !visible)}
-                disabled={tokenLoading || !pluginToken}
-                aria-label={tokenVisible ? '隐藏 Token' : '显示 Token'}
-                title={tokenVisible ? '隐藏 Token' : '显示 Token'}
-              >
-                {tokenVisible ? <EyeOff /> : <Eye />}
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                className="h-9 gap-1.5"
-                onClick={() => void copyPluginToken()}
-                disabled={tokenLoading || !pluginToken}
-              >
-                {tokenCopied ? <Check /> : <Copy />}
-                {tokenCopied ? '已复制' : '复制'}
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                className="h-9 gap-1.5"
-                onClick={() => setConfirmRotate(true)}
-                disabled={tokenLoading || tokenRotating}
-              >
-                <RefreshCw className={tokenRotating ? 'animate-spin' : undefined} />
-                重新生成
-              </Button>
-            </div>
-          </div>
-          <p className="text-xs text-muted-foreground">
-            插件服务器地址填写当前 XBoard 站点地址；重新生成会使旧 Token 立即失效。
-          </p>
-        </div>
-      </CollapsibleSettingsCard>
-
-      {/* Sticky unsaved banner — only appears when changes or errors exist */}
       {isDirty || saveError ? (
         <div className="sticky bottom-4 z-10 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card px-4 py-3 shadow-md">
           <div className="flex min-w-0 items-center gap-2 text-xs">
@@ -634,7 +505,7 @@ export function SettingsPage({
                 saveError ? 'text-destructive' : 'text-foreground',
               )}
             >
-              {saveError ?? '有未保存的更改'}
+              {saveError ?? t('settings.unsavedChanges')}
             </span>
           </div>
           <div className="flex shrink-0 items-center gap-2">
@@ -648,7 +519,7 @@ export function SettingsPage({
                 onClick={resetChanges}
               >
                 <RotateCcw className="size-3.5" />
-                重置
+                {t('common.reset')}
               </Button>
             ) : null}
             <Button
@@ -658,22 +529,11 @@ export function SettingsPage({
               onClick={() => void handleSave()}
             >
               <Save className="size-3.5" />
-              {busy ? '保存中…' : '保存设置'}
+              {busy ? t('common.saving') : t('settings.saveSettings')}
             </Button>
           </div>
         </div>
       ) : null}
-
-      <ConfirmDialog
-        open={confirmRotate}
-        onOpenChange={setConfirmRotate}
-        title="重新生成插件 API Token？"
-        description="重新生成后，已安装浏览器插件和脚本中的旧 Token 将立即失效，需要重新配置。"
-        confirmLabel="确定重新生成"
-        variant="destructive"
-        busy={tokenRotating}
-        onConfirm={rotatePluginToken}
-      />
     </div>
   )
 }

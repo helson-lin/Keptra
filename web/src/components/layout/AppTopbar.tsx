@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef } from 'react'
 import {
   Download,
   ExternalLink,
+  Globe,
   LayoutGrid,
   LogOut,
   Menu,
@@ -22,17 +23,22 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
+import { LanguageSwitcher } from '@/components/layout/LanguageSwitcher'
+import { LOCALE_OPTIONS, type Locale, useI18n, type TranslationKey } from '@/lib/i18n'
 import type { PageKey, Stats } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
-const NAV_ITEMS: { key: PageKey; label: string; icon: typeof LayoutGrid }[] = [
-  { key: 'board', label: '看板', icon: LayoutGrid },
-  { key: 'tags', label: '标签', icon: TagIcon },
-  { key: 'jobs', label: '任务', icon: Download },
-  { key: 'settings', label: '设置', icon: Settings },
+const NAV_ITEMS: { key: PageKey; labelKey: TranslationKey; icon: typeof LayoutGrid }[] = [
+  { key: 'board', labelKey: 'nav.board', icon: LayoutGrid },
+  { key: 'tags', labelKey: 'nav.tags', icon: TagIcon },
+  { key: 'jobs', labelKey: 'nav.jobs', icon: Download },
+  { key: 'settings', labelKey: 'nav.settings', icon: Settings },
 ]
 
 const FOCUS_RING =
@@ -62,6 +68,7 @@ export function AppTopbar({
   onLogout: () => void
 }) {
   const { resolvedTheme, setTheme } = useTheme()
+  const { locale, setLocale, t } = useI18n()
   const isDark = resolvedTheme === 'dark'
   const searchRef = useRef<HTMLInputElement>(null)
 
@@ -103,9 +110,9 @@ export function AppTopbar({
 
   return (
     <header className="sticky top-0 z-30 shrink-0 border-b border-border/80 bg-white/88 backdrop-blur-md dark:bg-[#0d0d0f]/85">
-      <div className="mx-auto flex h-[56px] w-full items-center justify-between gap-3 px-4 sm:px-6 lg:grid lg:h-[62px] lg:grid-cols-[1fr_minmax(320px,460px)_1fr] lg:px-8">
+      <div className="mx-auto flex h-[56px] w-full items-center justify-between gap-3 px-4 sm:px-6 lg:h-[62px] lg:gap-4 lg:px-8">
         {/* Left: Brand Lockup + Desktop Horizontal Nav Tabs */}
-        <div className="flex min-w-0 items-center gap-6">
+        <div className="flex shrink-0 items-center gap-4 xl:gap-6">
           <button
             type="button"
             onClick={() => onNavigate('board')}
@@ -113,15 +120,15 @@ export function AppTopbar({
               'group flex shrink-0 items-center gap-2 rounded-lg text-left text-foreground',
               FOCUS_RING,
             )}
-            aria-label="返回看板"
+            aria-label={t('nav.backToBoard')}
           >
             <XBoardLogo className="size-5 shrink-0" />
             <span className="text-[17px] font-semibold leading-none tracking-[-0.025em]">
-              XBoard
+              Keptra
             </span>
           </button>
 
-          <nav aria-label="主导航" className="hidden items-center gap-1 md:flex">
+          <nav aria-label={t('nav.mainNav')} className="hidden items-center gap-1 md:flex">
             {NAV_ITEMS.map((item) => {
               const active = page === item.key
               const count = countFor(item.key)
@@ -139,7 +146,7 @@ export function AppTopbar({
                       : 'text-muted-foreground hover:bg-secondary/60 hover:text-foreground',
                   )}
                 >
-                  <span>{item.label}</span>
+                  <span>{t(item.labelKey)}</span>
                   {count !== null ? (
                     <span
                       className={cn(
@@ -160,7 +167,7 @@ export function AppTopbar({
 
         {/* Center: Search Capsule (only shown on Board so typing never jumps pages unexpectedly) */}
         {page === 'board' ? (
-          <div className="relative hidden lg:block">
+          <div className="relative hidden min-w-[200px] max-w-[440px] flex-1 lg:block">
             <Search className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
             <input
               ref={searchRef}
@@ -168,15 +175,15 @@ export function AppTopbar({
               type="text"
               value={q}
               onChange={(e) => onQ(e.target.value)}
-              placeholder="搜索推文、作者或标签…"
-              aria-label={`搜索推文、作者或标签（${shortcutLabel}）`}
+              placeholder={t('nav.searchPlaceholder')}
+              aria-label={t('nav.searchAria', { shortcut: shortcutLabel })}
               className="h-10 w-full rounded-full border border-transparent bg-secondary pl-10 pr-16 text-[13.5px] text-foreground outline-none transition-colors placeholder:text-muted-foreground hover:border-border focus:border-foreground/50 focus:bg-card focus:ring-[3px] focus:ring-ring/12 dark:focus:ring-ring/20"
             />
             {q ? (
               <button
                 type="button"
                 onClick={() => onQ('')}
-                aria-label="清空搜索"
+                aria-label={t('nav.clearSearch')}
                 className={cn(
                   'absolute right-3 top-1/2 flex size-6 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground hover:text-foreground',
                   FOCUS_RING,
@@ -191,29 +198,31 @@ export function AppTopbar({
             )}
           </div>
         ) : (
-          <div className="hidden lg:block" aria-hidden="true" />
+          <div className="hidden flex-1 lg:block" aria-hidden="true" />
         )}
 
-        {/* Right: Primary Add CTA + Theme + Account/Mobile Nav */}
+        {/* Right: Primary Add CTA + Language + Theme + Account/Mobile Nav */}
         <div className="flex shrink-0 items-center justify-end gap-2">
           <button
             type="button"
             onClick={onAdd}
-            aria-label="添加推文"
+            aria-label={t('nav.addPost')}
             className={cn(
               'inline-flex h-9 items-center justify-center gap-1.5 rounded-full bg-primary px-3 text-[13px] font-medium text-primary-foreground transition-opacity hover:opacity-90 sm:px-4',
               FOCUS_RING,
             )}
           >
             <Plus className="size-4" strokeWidth={2.2} />
-            <span className="hidden sm:inline">添加推文</span>
+            <span className="hidden sm:inline">{t('nav.addPost')}</span>
           </button>
+
+          <LanguageSwitcher variant="pill" className="hidden sm:inline-flex" />
 
           <button
             type="button"
             onClick={() => setTheme(isDark ? 'light' : 'dark')}
-            aria-label={isDark ? '切换到浅色模式' : '切换到深色模式'}
-            title={isDark ? '切换到浅色模式' : '切换到深色模式'}
+            aria-label={isDark ? t('common.switchToLight') : t('common.switchToDark')}
+            title={isDark ? t('common.switchToLight') : t('common.switchToDark')}
             className={cn(
               'hidden size-9 items-center justify-center rounded-full border border-border bg-card text-muted-foreground transition-colors hover:border-border-strong hover:text-foreground sm:flex',
               FOCUS_RING,
@@ -227,7 +236,7 @@ export function AppTopbar({
             <DropdownMenuTrigger asChild>
               <button
                 type="button"
-                aria-label="菜单与账户"
+                aria-label={t('nav.menuAccount')}
                 className={cn(
                   'flex size-9 items-center justify-center rounded-full border border-border bg-card text-muted-foreground transition-colors hover:border-border-strong hover:text-foreground',
                   FOCUS_RING,
@@ -250,7 +259,7 @@ export function AppTopbar({
                       className={cn(page === item.key && 'bg-secondary font-medium')}
                     >
                       <Icon className="size-4" />
-                      <span>{item.label}</span>
+                      <span>{t(item.labelKey)}</span>
                       {count !== null ? (
                         <span className="ml-auto font-mono text-xs text-muted-foreground">
                           {count}
@@ -264,23 +273,41 @@ export function AppTopbar({
 
               <DropdownMenuItem onClick={onRefresh} disabled={refreshing}>
                 <RefreshCw className={cn('size-4', refreshing && 'animate-spin')} />
-                <span>刷新数据</span>
+                <span>{t('nav.refreshData')}</span>
               </DropdownMenuItem>
+              <div className="sm:hidden">
+                <DropdownMenuSeparator />
+                <DropdownMenuLabel className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                  <Globe className="size-3.5" />
+                  <span>{t('common.switchLanguage')}</span>
+                </DropdownMenuLabel>
+                <DropdownMenuRadioGroup
+                  value={locale}
+                  onValueChange={(v) => setLocale(v as Locale)}
+                >
+                  {LOCALE_OPTIONS.map((opt) => (
+                    <DropdownMenuRadioItem key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </DropdownMenuRadioItem>
+                  ))}
+                </DropdownMenuRadioGroup>
+                <DropdownMenuSeparator />
+              </div>
               <DropdownMenuItem
                 onClick={() => setTheme(isDark ? 'light' : 'dark')}
                 className="sm:hidden"
               >
                 {isDark ? <Sun className="size-4" /> : <Moon className="size-4" />}
-                <span>{isDark ? '浅色模式' : '深色模式'}</span>
+                <span>{isDark ? t('common.lightMode') : t('common.darkMode')}</span>
               </DropdownMenuItem>
               <DropdownMenuItem onClick={() => window.open('/', '_blank', 'noreferrer')}>
                 <ExternalLink className="size-4" />
-                <span>打开公开看板</span>
+                <span>{t('nav.openPublicBoard')}</span>
               </DropdownMenuItem>
               <DropdownMenuSeparator />
               <DropdownMenuItem variant="destructive" onClick={onLogout}>
                 <LogOut className="size-4" />
-                <span>退出登录</span>
+                <span>{t('nav.logout')}</span>
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
