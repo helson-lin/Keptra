@@ -1,6 +1,6 @@
 """Lightweight in-process pub/sub bus for real-time Server-Sent Events (SSE).
 
-XBoard runs as a single API worker (SQLite + in-process job runner), so an
+Keptra runs as a single API worker (SQLite + in-process job runner), so an
 in-memory fan-out bus bridges worker threads (``JobRunner``) and async FastAPI
 SSE streams with zero external broker overhead.
 """

@@ -78,7 +78,7 @@ export function TagsPage({
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <h1 className="text-lg font-semibold tracking-tight">{t('tags.title')}</h1>
-          <p className="mt-0.5 text-xs text-muted-foreground">
+          <p className="mt-0.5 text-pretty text-[13px] leading-relaxed text-muted-foreground">
             {t('tags.summaryCreated', { count: dbTags.length })}
             {presetTags.length > 0
               ? t('tags.summaryPresets', { count: presetTags.length })

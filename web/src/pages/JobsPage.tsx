@@ -123,7 +123,7 @@ export function JobsPage({
       <div className="flex items-center gap-2">
         <div className="mr-auto">
           <h1 className="text-lg font-semibold tracking-tight">{t('jobs.title')}</h1>
-          <p className="mt-0.5 text-xs text-muted-foreground">
+          <p className="mt-0.5 text-pretty text-[13px] leading-relaxed text-muted-foreground">
             {t('jobs.summary', { all: counts.all, active: counts.active })}
             {counts.failed > 0 ? t('jobs.summaryFailed', { failed: counts.failed }) : ''}
           </p>

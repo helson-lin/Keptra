@@ -13,7 +13,7 @@ from typing import Callable
 from . import db, downloader, events, tagger, storage
 from .config import DATA_DIR, MEDIA_DIR, load_settings
 
-logger = logging.getLogger("xboard.jobs")
+logger = logging.getLogger("keptra.jobs")
 
 
 class JobRunner:
@@ -32,7 +32,7 @@ class JobRunner:
                 if self._executor is not None:
                     self._executor.shutdown(wait=False)
                 self._executor = ThreadPoolExecutor(
-                    max_workers=wanted, thread_name_prefix="xboard-dl"
+                    max_workers=wanted, thread_name_prefix="keptra-dl"
                 )
             return self._executor
 

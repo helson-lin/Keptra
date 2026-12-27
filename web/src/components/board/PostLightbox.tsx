@@ -287,7 +287,7 @@ export function PostLightbox({
               </div>
             ) : (
               <div className="w-full max-w-lg rounded-2xl border border-border bg-[#f7f7f9] p-6 dark:bg-[#161618] sm:p-10">
-                <p className="whitespace-pre-wrap break-words text-[16px] leading-[1.75] text-foreground sm:text-[18px]">
+                <p className="prose-reading whitespace-pre-wrap break-words text-[16px] leading-[1.75] text-foreground sm:text-[18px]">
                   {post.text || t('post.textPostPlaceholder')}
                 </p>
                 {post.created_at ? (
@@ -417,7 +417,7 @@ export function PostLightbox({
 
             <div className="flex-1 space-y-4 px-4 pb-4">
               {post.text ? (
-                <p className="whitespace-pre-wrap break-words text-[15px] leading-[1.7]">
+                <p className="prose-reading text-pretty whitespace-pre-wrap break-words text-[15px] leading-[1.7]">
                   {post.text}
                 </p>
               ) : null}

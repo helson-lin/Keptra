@@ -300,7 +300,7 @@ function MobileFeedSlide({
           </div>
         ) : (
           <div className="mx-4 max-h-full overflow-y-auto overscroll-contain rounded-2xl border border-border bg-[#f7f7f9] p-6 shadow-sm dark:bg-[#161618]">
-            <p className="whitespace-pre-wrap break-words text-[16px] leading-[1.75] text-foreground">
+            <p className="prose-reading whitespace-pre-wrap break-words text-[16px] leading-[1.75] text-foreground">
               {post.text || t('post.textInspirationPlaceholder')}
             </p>
           </div>
@@ -401,7 +401,7 @@ function MobileFeedSlide({
                   ref={captionRef}
                   onClick={captionTruncated ? onOpenDetail : undefined}
                   className={cn(
-                    'line-clamp-2 min-w-0 flex-1 break-words text-[13px] leading-[1.55] text-foreground/90',
+                    'line-clamp-2 min-w-0 flex-1 break-words text-pretty text-[13px] leading-[1.55] text-foreground/90',
                     captionTruncated && 'cursor-pointer',
                   )}
                 >
@@ -791,7 +791,7 @@ export function PublicMobileFeed({
 
               <div className="mt-4 space-y-4">
                 {activePost.text ? (
-                  <p className="select-text whitespace-pre-wrap break-words text-[14.5px] leading-[1.75] text-foreground">
+                  <p className="prose-reading select-text whitespace-pre-wrap break-words text-[14.5px] leading-[1.75] text-foreground">
                     {activePost.text}
                   </p>
                 ) : null}

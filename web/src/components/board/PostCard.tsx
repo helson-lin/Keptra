@@ -709,7 +709,7 @@ export const PostCard = memo(function PostCard({
           onClick={() => onOpen(post)}
           className="relative flex min-h-[180px] w-full flex-col justify-between rounded-[13px] border border-border bg-[#f7f7f9] p-5 text-left transition-colors duration-100 hover:border-border-strong hover:bg-[#f2f2f5] dark:bg-[#161618] dark:hover:bg-[#1b1b1e] sm:min-h-[210px] sm:rounded-[16px] sm:p-6"
         >
-          <p className="line-clamp-6 break-words whitespace-pre-wrap text-[14.5px] leading-[1.68] text-foreground sm:text-[15px]">
+          <p className="line-clamp-6 break-words whitespace-pre-wrap text-pretty text-[14.5px] leading-[1.68] text-foreground sm:text-[15px]">
             {cleanedText || t('post.textPostPlaceholder')}
           </p>
           <div className="mt-4 flex items-center justify-between gap-2 text-[11px] text-subtle">

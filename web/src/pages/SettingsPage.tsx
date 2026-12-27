@@ -26,7 +26,7 @@ import { cn } from '@/lib/utils'
 
 type SectionKey = 'download' | 'autoTag' | 'tunnel' | 'plugin'
 
-const OPEN_SECTIONS_STORAGE_KEY = 'xboard_settings_open_sections_v1'
+const OPEN_SECTIONS_STORAGE_KEY = 'keptra_settings_open_sections_v1'
 const DEFAULT_OPEN_SECTIONS: Record<SectionKey, boolean> = {
   download: true,
   autoTag: false,
@@ -283,7 +283,7 @@ export function SettingsPage({
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <h1 className="text-lg font-semibold tracking-tight">{t('settings.title')}</h1>
-          <p className="mt-0.5 text-xs text-muted-foreground">
+          <p className="mt-0.5 text-pretty text-[13px] leading-relaxed text-muted-foreground">
             {t('settings.subtitle')}
           </p>
         </div>

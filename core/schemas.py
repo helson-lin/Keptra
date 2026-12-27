@@ -1,4 +1,4 @@
-"""Pydantic request and response schemas for XBoard HTTP endpoints.
+"""Pydantic request and response schemas for Keptra HTTP endpoints.
 
 These models act as the single source of truth for FastAPI request validation
 and multi-client TypeScript type generation (``scripts/gen_ts_types.py``).

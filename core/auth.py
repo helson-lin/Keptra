@@ -1,4 +1,4 @@
-"""Authentication for XBoard.
+"""Authentication for Keptra.
 
 Username/password login backed by stateless, HMAC-signed session cookies, plus
 an in-memory login rate limiter to blunt brute-force attempts.
@@ -11,7 +11,7 @@ Security notes
   the HMAC is keyed by a per-install secret stored in ``config/secret.key``.
   This survives process restarts without a server-side session table.
 * Credentials live in ``config/auth.json`` (username + salt + iterations +
-  hash). ``XBOARD_USERNAME`` / ``XBOARD_PASSWORD`` env vars take precedence
+  hash). ``KEPTRA_USERNAME`` / ``KEPTRA_PASSWORD`` env vars take precedence
   and are never persisted.
 * On first run (no env password and no auth.json) a random password is
   generated and written to auth.json; the plaintext is surfaced once via
@@ -34,7 +34,7 @@ from .config import CONFIG_DIR
 AUTH_FILE = CONFIG_DIR / "auth.json"
 SECRET_FILE = CONFIG_DIR / "secret.key"
 
-COOKIE_NAME = "xboard_session"
+COOKIE_NAME = "keptra_session"
 TOKEN_TTL = 7 * 24 * 3600  # 7 days
 DEFAULT_USERNAME = "admin"
 PBKDF2_ITERATIONS = 260_000
@@ -66,8 +66,8 @@ class AuthManager:
         self.generated_password: str | None = None
 
     def configure(self) -> None:
-        env_user = os.environ.get("XBOARD_USERNAME")
-        env_pass = os.environ.get("XBOARD_PASSWORD")
+        env_user = os.environ.get("KEPTRA_USERNAME")
+        env_pass = os.environ.get("KEPTRA_PASSWORD")
         if env_pass:
             self.username = env_user or DEFAULT_USERNAME
             self._salt = _new_salt()
@@ -218,7 +218,7 @@ def verify_media_token(token: str | None, path: str) -> bool:
 # --------------------------------------------------------------------------
 
 API_TOKEN_FILE = CONFIG_DIR / "api_token.json"
-API_TOKEN_PREFIX = "xb_"
+API_TOKEN_PREFIX = "kt_"
 
 _api_token: str | None = None
 _generated_api_token: str | None = None
@@ -239,7 +239,7 @@ def _write_api_token(token: str) -> None:
 def get_api_token() -> str:
     """Return the persistent API token, creating it on first use.
 
-    Resolution order: ``XBOARD_API_TOKEN`` env var, then the persisted file,
+    Resolution order: ``KEPTRA_API_TOKEN`` env var, then the persisted file,
     then a freshly generated value written to the file. The generated value
     is surfaced once via :func:`take_generated_api_token`.
     """
@@ -247,7 +247,7 @@ def get_api_token() -> str:
     if _api_token is not None:
         return _api_token
 
-    env = os.environ.get("XBOARD_API_TOKEN")
+    env = os.environ.get("KEPTRA_API_TOKEN")
     if env:
         _api_token = env
         return _api_token

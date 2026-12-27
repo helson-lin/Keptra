@@ -1,4 +1,4 @@
-"""Detached XBoard supervisor with automatic restart and a single-instance lock."""
+"""Detached Keptra supervisor with automatic restart and a single-instance lock."""
 import fcntl
 import os
 from pathlib import Path
@@ -33,7 +33,7 @@ def supervise():
     signal.signal(signal.SIGINT, stop)
     try:
         while not stopping:
-            print(time.strftime("%Y-%m-%d %H:%M:%S"), "Starting XBoard", flush=True)
+            print(time.strftime("%Y-%m-%d %H:%M:%S"), "Starting Keptra", flush=True)
             child = subprocess.Popen(
                 [sys.executable, "-m", "uvicorn", "app:app", "--host", "0.0.0.0",
                  "--port", os.environ.get("PORT", "8765"), "--log-level", "info"],
@@ -49,7 +49,7 @@ def supervise():
                     break
                 time.sleep(0.5)
             if not stopping:
-                print("XBoard exited; restarting in 3 seconds", flush=True)
+                print("Keptra exited; restarting in 3 seconds", flush=True)
                 time.sleep(3)
     finally:
         pidfile.unlink(missing_ok=True)

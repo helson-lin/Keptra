@@ -1,9 +1,10 @@
 {
   "expo": {
     "name": "Keptra",
-    "slug": "xboard-mobile",
+    "slug": "keptra-mobile",
     "owner": "jarinhe",
     "version": "1.0.0",
+    "description": "Self-hosted archive browser for X (Twitter), Threads, and Xiaohongshu (RedNote) posts.",
     "runtimeVersion": {
       "policy": "appVersion"
     },
@@ -12,7 +13,7 @@
       "checkAutomatically": "ON_LOAD",
       "fallbackToCacheTimeout": 0
     },
-    "scheme": ["keptra", "xboard"],
+    "scheme": ["keptra"],
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",

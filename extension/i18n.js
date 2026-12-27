@@ -26,7 +26,7 @@
       'popup.serverUrlPlaceholder': 'http://127.0.0.1:8765',
       'popup.openDashboard': 'Open Keptra dashboard',
       'popup.apiTokenLabel': 'API Token',
-      'popup.apiTokenPlaceholder': 'xb_...',
+      'popup.apiTokenPlaceholder': 'kt_...',
       'popup.showToken': 'Show API Token',
       'popup.hideToken': 'Hide API Token',
       'popup.testConnection': 'Test Connection',
@@ -91,7 +91,7 @@
       'popup.serverUrlPlaceholder': 'http://127.0.0.1:8765',
       'popup.openDashboard': '打开 Keptra 看板',
       'popup.apiTokenLabel': 'API Token',
-      'popup.apiTokenPlaceholder': 'xb_...',
+      'popup.apiTokenPlaceholder': 'kt_...',
       'popup.showToken': '显示 API Token',
       'popup.hideToken': '隐藏 API Token',
       'popup.testConnection': '测试连接',
@@ -245,7 +245,7 @@
     { value: 'zh-CN', label: '简体中文', shortLabel: '中' },
   ]
 
-  root.XBoardI18n = {
+  root.KeptraI18n = {
     STORAGE_KEY,
     DEFAULT_LOCALE,
     SUPPORTED_LOCALES,

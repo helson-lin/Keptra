@@ -123,7 +123,7 @@ class StorageCacheAndAppTests(unittest.TestCase):
         with (patch.object(db, "DB_PATH", Path(cls.import_dir.name) / "import.db"),
               patch.object(db, "_local", threading.local()),
               patch.object(core_config, "STATIC_DIR", Path(cls.import_dir.name)),
-              patch.dict(os.environ, {"XBOARD_PASSWORD": "test-only-password", "XBOARD_API_TOKEN": "test-only-token"})):
+              patch.dict(os.environ, {"KEPTRA_PASSWORD": "test-only-password", "KEPTRA_API_TOKEN": "test-only-token"})):
             import app
             cls.app = app
             db.get_conn().close()
@@ -171,7 +171,7 @@ class StorageCacheAndAppTests(unittest.TestCase):
             calls["count"] += 1
             return orig_read_text(path_self, *args, **kwargs)
 
-        with patch.dict(os.environ, {"XBOARD_STORAGE_CONFIG": str(cfg_file)}):
+        with patch.dict(os.environ, {"KEPTRA_STORAGE_CONFIG": str(cfg_file)}):
             with patch.object(Path, "read_text", counting_read_text):
                 c1 = storage.config()
                 c2 = storage.config()

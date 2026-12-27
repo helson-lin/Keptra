@@ -29,7 +29,7 @@ def clear_url_cache() -> None:
 
 def config() -> dict:
     global _CFG_CACHE_KEY, _CFG_CACHE_VAL
-    path = Path(os.environ.get("XBOARD_STORAGE_CONFIG", CONFIG_DIR / "storage.json"))
+    path = Path(os.environ.get("KEPTRA_STORAGE_CONFIG", CONFIG_DIR / "storage.json"))
     try:
         st = path.stat()
         file_sig: tuple[str, int, int] | None = (str(path), st.st_mtime_ns, st.st_size)
@@ -37,7 +37,7 @@ def config() -> dict:
         file_sig = None
 
     env_keys = ("backend", "endpoint", "bucket", "access_key_id", "secret_access_key", "prefix", "url_ttl")
-    env_sig = tuple(os.environ.get("XBOARD_STORAGE_" + k.upper()) for k in env_keys)
+    env_sig = tuple(os.environ.get("KEPTRA_STORAGE_" + k.upper()) for k in env_keys)
     cache_key = (file_sig, env_sig)
 
     with _CFG_LOCK:
@@ -46,11 +46,11 @@ def config() -> dict:
 
     result = json.loads(path.read_text()) if file_sig is not None else {}
     for key in ("backend", "endpoint", "bucket", "access_key_id", "secret_access_key", "prefix"):
-        value = os.environ.get("XBOARD_STORAGE_" + key.upper())
+        value = os.environ.get("KEPTRA_STORAGE_" + key.upper())
         if value is not None:
             result[key] = value
     result.setdefault("backend", "local")
-    result.setdefault("prefix", "xboard")
+    result.setdefault("prefix", "keptra")
     result.setdefault("url_ttl", 3600)
     if result["backend"] not in ("local", "r2"):
         raise ValueError("storage backend 必须是 local 或 r2")

@@ -24,8 +24,8 @@ import { Button, Icon, ScalePressable } from './ui';
 const RETICLE_SIZE = 240;
 
 /**
- * Fullscreen Apple-minimalist QR code scanner modal for pairing with XBoard Web
- * Settings (`xboard://connect?...`). Gracefully falls back to clipboard import on Web.
+ * Fullscreen Apple-minimalist QR code scanner modal for pairing with Keptra Web
+ * Settings (`keptra://connect?...`). Gracefully falls back to clipboard import on Web.
  */
 export function QrScannerModal({
   visible,

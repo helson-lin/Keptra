@@ -1,4 +1,4 @@
-"""SQLite persistence layer for XBoard."""
+"""SQLite persistence layer for Keptra."""
 from __future__ import annotations
 
 from contextlib import contextmanager

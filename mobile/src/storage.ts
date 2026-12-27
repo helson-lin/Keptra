@@ -2,7 +2,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import type { AppConfig, Locale } from './types';
 
-const STORAGE_KEY = '@xboard_mobile/config_v1';
+const STORAGE_KEY = '@keptra_mobile/config_v1';
+const LEGACY_STORAGE_KEY = '@xboard_mobile/config_v1';
 
 export const DEFAULT_CONFIG: AppConfig = {
   servers: [],
@@ -18,7 +19,15 @@ export function createServerId(): string {
 
 export async function loadConfig(): Promise<AppConfig> {
   try {
-    const raw = await AsyncStorage.getItem(STORAGE_KEY);
+    let raw = await AsyncStorage.getItem(STORAGE_KEY);
+    if (!raw) {
+      const legacy = await AsyncStorage.getItem(LEGACY_STORAGE_KEY);
+      if (legacy) {
+        raw = legacy;
+        await AsyncStorage.setItem(STORAGE_KEY, legacy);
+        await AsyncStorage.removeItem(LEGACY_STORAGE_KEY);
+      }
+    }
     if (!raw) return DEFAULT_CONFIG;
     const parsed = JSON.parse(raw) as Partial<AppConfig>;
     const servers = Array.isArray(parsed.servers) ? parsed.servers : [];

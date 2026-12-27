@@ -84,7 +84,7 @@ GOOGLEBOT_USER_AGENT = (
 FXTWITTER_URL = "https://api.fxtwitter.com/i/status/{tid}"
 VXTWITTER_URL = "https://api.vxtwitter.com/i/status/{tid}"
 SYNDICATION_URL = "https://cdn.syndication.twimg.com/tweet-result?id={tid}&token=a"
-API_USER_AGENT = "XBoard/1.0"
+API_USER_AGENT = "Keptra/1.0"
 VIDEO_DIM_RE = re.compile(r"/(\d+)x(\d+)/")
 
 # X Premium "Note" (long-form) tweets are truncated to ~280 chars on the
@@ -680,7 +680,7 @@ def _extract_threads_media_item(
     item: dict,
     position: int,
 ) -> tuple[dict | None, str | None, float | None]:
-    """Convert one Threads post or carousel item into XBoard's normalized media dict."""
+    """Convert one Threads post or carousel item into Keptra's normalized media dict."""
     if not isinstance(item, dict):
         return None, None, None
 

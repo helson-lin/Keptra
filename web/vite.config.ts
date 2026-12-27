@@ -3,7 +3,7 @@ import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import path from 'node:path'
 
-// XBoard frontend. Built assets are served by the FastAPI backend at /.
+// Keptra frontend. Built assets are served by the FastAPI backend at /.
 // The dev server proxies API + media routes to the backend on :8765.
 export default defineConfig({
   plugins: [react(), tailwindcss()],

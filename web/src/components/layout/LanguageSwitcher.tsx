@@ -42,7 +42,7 @@ export function LanguageSwitcher({
           aria-label={t('common.switchLanguage')}
           title={`${t('common.switchLanguage')} (${current.label})`}
           className={cn(
-            'inline-flex items-center justify-center gap-1 font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/25 focus-visible:ring-offset-2 focus-visible:ring-offset-background',
+            'inline-flex shrink-0 items-center justify-center gap-1 whitespace-nowrap font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/25 focus-visible:ring-offset-2 focus-visible:ring-offset-background',
             VARIANT_CLASSES[variant],
             className,
           )}

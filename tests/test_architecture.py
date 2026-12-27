@@ -256,7 +256,7 @@ class AsgiIntegrationTests(unittest.TestCase):
             patch.object(core_config, "SETTINGS_PATH", self.settings_path),
             patch.object(core_config, "MEDIA_DIR", self.root),
             patch.object(core_config, "STATIC_DIR", self.root),
-            patch.dict(os.environ, {"XBOARD_PASSWORD": "secret", "XBOARD_API_TOKEN": "xb_test_tok"}),
+            patch.dict(os.environ, {"KEPTRA_PASSWORD": "secret", "KEPTRA_API_TOKEN": "xb_test_tok"}),
             patch.object(core_auth, "_api_token", None),
         ]:
             p.start()

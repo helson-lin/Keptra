@@ -1,1 +1,1 @@
-"""Domain service layer for XBoard."""
+"""Domain service layer for Keptra."""

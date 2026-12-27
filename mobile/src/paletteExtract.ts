@@ -54,7 +54,7 @@ export async function extractSwatches(
   seed = '',
 ): Promise<string[]> {
   const key = uri || seed;
-  if (!key) return fallbackPalette('xboard');
+  if (!key) return fallbackPalette('keptra');
   const cached = paletteCache.get(key);
   if (cached) return cached;
 

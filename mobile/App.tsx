@@ -31,7 +31,7 @@ function MainApp() {
 
   useEffect(() => {
     if (Platform.OS !== 'web' || typeof document === 'undefined') return;
-    const styleId = 'xboard-mobile-font-smoothing';
+    const styleId = 'keptra-mobile-font-smoothing';
     if (document.getElementById(styleId)) return;
     const style = document.createElement('style');
     style.id = styleId;
@@ -102,7 +102,7 @@ function MainApp() {
     [persist],
   );
 
-  // Handle xboard://connect?... deep links (e.g. scanned directly by iOS/Android system camera)
+  // Handle keptra://connect?... deep links (e.g. scanned directly by iOS/Android system camera)
   useEffect(() => {
     if (!hydrated || Platform.OS === 'web') return;
     void Linking.getInitialURL()

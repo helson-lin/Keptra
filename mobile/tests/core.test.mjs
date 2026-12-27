@@ -177,7 +177,7 @@ describe('mobile/src/format', () => {
 })
 
 describe('mobile/src/pairing', () => {
-  it('parses keptra://, xboard:// and JSON pairing payloads', () => {
+  it('parses keptra:// and JSON pairing payloads', () => {
     const uri =
       'keptra://connect?name=NAS&url=http%3A%2F%2F192.168.1.10%3A8765&remote=https%3A%2F%2Fxb.example.com&token=xb_abc'
     const p1 = parsePairingPayload(`Scan result: ${uri}`)
@@ -188,9 +188,12 @@ describe('mobile/src/pairing', () => {
       apiToken: 'xb_abc',
     })
 
-    const p2 = parsePairingPayload('xboard://connect?url=192.168.1.20:8765&remote=http://192.168.1.20:8765')
+    const p2 = parsePairingPayload('keptra://connect?url=192.168.1.20:8765&remote=http://192.168.1.20:8765')
     assert.equal(p2?.baseUrl, 'http://192.168.1.20:8765')
     assert.equal(p2?.remoteUrl, undefined)
+
+    const p2Upper = parsePairingPayload('KEPTRA://connect?url=192.168.1.21:8765')
+    assert.equal(p2Upper?.baseUrl, 'http://192.168.1.21:8765')
 
     const p3 = parsePairingPayload(
       JSON.stringify({ url: 'https://my.nas.dev/', remote: 'https://alt.nas.dev', token: 'xb_json' }),

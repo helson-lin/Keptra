@@ -5,7 +5,7 @@ import { cn } from '@/lib/utils'
  * Liquid K brand emblem — smooth C1-tangent metaball geometry forming
  * an interconnected archive spine and curated inspiration nodes.
  */
-export const XBoardLogo = ({ className, ...props }: SVGProps<SVGSVGElement>) => (
+export const KeptraLogo = ({ className, ...props }: SVGProps<SVGSVGElement>) => (
   <svg
     width={24}
     height={24}
@@ -27,4 +27,4 @@ export const XBoardLogo = ({ className, ...props }: SVGProps<SVGSVGElement>) => 
   </svg>
 )
 
-export const AgndexLogo = XBoardLogo
+export const AgndexLogo = KeptraLogo

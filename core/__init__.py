@@ -1,1 +1,1 @@
-"""XBoard core package."""
+"""Keptra core package."""

@@ -17,7 +17,7 @@ import {
   X,
 } from 'lucide-react'
 
-import { XBoardLogo } from '@/components/agndex/logo'
+import { KeptraLogo } from '@/components/agndex/logo'
 import { useTheme } from '@/components/agndex/theme-provider'
 import {
   DropdownMenu,
@@ -122,7 +122,7 @@ export function AppTopbar({
             )}
             aria-label={t('nav.backToBoard')}
           >
-            <XBoardLogo className="size-5 shrink-0" />
+            <KeptraLogo className="size-5 shrink-0" />
             <span className="text-[17px] font-semibold leading-none tracking-[-0.025em]">
               Keptra
             </span>

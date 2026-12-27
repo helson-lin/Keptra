@@ -96,7 +96,7 @@ export function PublicSearchModal({
                 }}
                 placeholder={t('public.searchModalPlaceholder')}
                 aria-label={t('public.searchAria')}
-                className="h-14 min-w-0 flex-1 bg-transparent text-[15px] text-foreground outline-none placeholder:text-subtle"
+                className="h-14 min-w-0 flex-1 bg-transparent text-[16px] text-foreground outline-none placeholder:text-subtle sm:text-[15px]"
               />
               {value ? (
                 <button

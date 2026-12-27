@@ -1,4 +1,4 @@
-/** Thin typed wrapper over the XBoard backend REST API. */
+/** Thin typed wrapper over the Keptra backend REST API. */
 import { publicUrl } from './publicBase'
 
 import type {

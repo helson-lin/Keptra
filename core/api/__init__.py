@@ -1,1 +1,1 @@
-"""FastAPI API routers for XBoard."""
+"""FastAPI API routers for Keptra."""

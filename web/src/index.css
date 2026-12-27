@@ -5,7 +5,7 @@
 @custom-variant dark (&:is(.dark *));
 
 /* ---------------------------------------------------------------------------
- * XBoard design tokens — the "Ian Neo" editorial system.
+ * Keptra design tokens — the "Ian Neo" editorial system.
  *
  * Palette follows the Apple-neutral axis of iandaily.xyz / topinspo.design:
  * paper (surface), ink (text), muted (secondary text), subtle (kicker),
@@ -183,10 +183,8 @@ body:has(.agndex-dashboard) [data-slot='tooltip-content'] {
   --color-sidebar-badge: var(--sidebar-badge);
 
   --font-sans:
-    'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'SF Pro Display',
-    'PingFang SC', 'Hiragino Sans GB', 'Noto Sans SC', 'Microsoft YaHei',
-    system-ui, sans-serif;
-  --font-display: 'Noto Serif Display', 'Liberation Serif', Georgia, serif;
+    'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC',
+    'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', system-ui, sans-serif;
   --font-mono:
     'Geist Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas,
     'Liberation Mono', 'Courier New', monospace;
@@ -205,6 +203,8 @@ body:has(.agndex-dashboard) [data-slot='tooltip-content'] {
   html {
     overflow-y: scroll;
     background-color: var(--background);
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
   }
   html,
   body,
@@ -218,9 +218,29 @@ body:has(.agndex-dashboard) [data-slot='tooltip-content'] {
     color: var(--foreground);
     font-family: var(--font-sans);
     font-feature-settings: 'cv11', 'ss01';
+    font-kerning: normal;
+    line-height: 1.5;
+    /* Progressive CJK/Latin spacing; ignored by browsers without support. */
+    text-autospace: normal;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }
+  h1,
+  h2,
+  h3,
+  h4 {
+    text-wrap: balance;
+  }
+}
+
+/* CJK headings and labels should not inherit Latin negative tracking. Keep this
+ * unlayered so it wins over Tailwind utility classes such as `tracking-tight`. */
+:lang(zh-CN) h1,
+:lang(zh-CN) h2,
+:lang(zh-CN) h3,
+:lang(zh-CN) h4,
+:lang(zh-CN) .tracking-tight {
+  letter-spacing: 0;
 }
 
 /* `html { overflow-y: scroll }` permanently keeps the classic scrollbar track
@@ -236,6 +256,14 @@ html body[data-scroll-locked] {
 /* ---------------------------------------------------------------------------
  * Extra utilities shipped with the design system.
  * ------------------------------------------------------------------------- */
+.prose-reading {
+  max-width: 65ch;
+  text-wrap: pretty;
+}
+
+:lang(zh-CN) .prose-reading {
+  max-width: 40ic;
+}
 .text-xxs {
   font-size: 0.625rem;
 }
@@ -253,10 +281,6 @@ html body[data-scroll-locked] {
 }
 .bg-info\/10 {
   background-color: color-mix(in oklab, var(--info) 10%, transparent);
-}
-
-.font-display {
-  font-family: var(--font-display);
 }
 
 /* ---------------------------------------------------------------------------

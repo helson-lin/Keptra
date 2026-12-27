@@ -2,7 +2,7 @@
 (() => {
   'use strict'
 
-  const i18n = globalThis.XBoardI18n
+  const i18n = globalThis.KeptraI18n
   let currentLocale = i18n ? i18n.DEFAULT_LOCALE : 'en'
 
   // Optically cropped Liquid K emblem (viewBox="10 8 82 84") sized to match X's 16px action icons.

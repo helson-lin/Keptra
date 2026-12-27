@@ -205,7 +205,7 @@ export function PostDetailSheet({
 
             <div className="flex-1 space-y-4 p-4">
               {post.text ? (
-                <p className="whitespace-pre-wrap text-sm leading-relaxed">
+                <p className="prose-reading whitespace-pre-wrap break-words text-[15px] leading-[1.7]">
                   {post.text}
                 </p>
               ) : null}

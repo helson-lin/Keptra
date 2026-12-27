@@ -95,7 +95,7 @@ def main(argv: list[str] | None = None) -> int:
     executed: dict[str, set[int]] = {k: set() for k in norm_to_path}
 
     tool_id = sys.monitoring.COVERAGE_ID
-    sys.monitoring.use_tool_id(tool_id, "xboard-coverage")
+    sys.monitoring.use_tool_id(tool_id, "keptra-coverage")
 
     def on_line(code: types.CodeType, line_number: int):
         key = os.path.normcase(code.co_filename)

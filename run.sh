@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Start XBoard (backend + built dashboard) on port 8765 by default.
+# Start Keptra (backend + built dashboard) on port 8765 by default.
 set -euo pipefail
 cd "$(dirname "$0")"
 PORT="${PORT:-8765}"

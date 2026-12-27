@@ -134,13 +134,13 @@ def download_browser_plugin():
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as archive:
         for path in files:
             relative = path.relative_to(plugin_dir)
-            archive.write(path, arcname=str(Path("xboard-extension") / relative))
+            archive.write(path, arcname=str(Path("keptra-extension") / relative))
 
     return Response(
         content=buf.getvalue(),
         media_type="application/zip",
         headers={
-            "Content-Disposition": "attachment; filename=xboard-browser-extension.zip",
+            "Content-Disposition": "attachment; filename=keptra-browser-extension.zip",
             "Cache-Control": "no-store",
         },
     )

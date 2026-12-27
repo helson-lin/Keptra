@@ -16,7 +16,7 @@
 
 ```bash
 npm --prefix web run design:shots            # 需本机有 Chrome，且服务在 8765
-npm --prefix web run design:shots -- --base http://nas:8765 --cookie "$XBOARD_SESSION"
+npm --prefix web run design:shots -- --base http://nas:8765 --cookie "$KEPTRA_SESSION"
 ```
 
 输出：`design/latest/`（已 gitignore）

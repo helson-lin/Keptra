@@ -9,7 +9,7 @@ import App from './App.tsx'
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <I18nProvider>
-      <ThemeProvider defaultTheme="light" storageKey="xboard-theme">
+      <ThemeProvider defaultTheme="light" storageKey="keptra-theme">
         <App />
       </ThemeProvider>
     </I18nProvider>

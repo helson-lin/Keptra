@@ -1,4 +1,4 @@
-const i18n = globalThis.XBoardI18n
+const i18n = globalThis.KeptraI18n
 
 const form = document.querySelector('#config-form')
 const serverInput = document.querySelector('#server-url')

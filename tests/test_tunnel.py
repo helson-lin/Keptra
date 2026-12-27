@@ -89,7 +89,7 @@ class TunnelHelpersTest(unittest.TestCase):
             "frp_server_addr": "vps.example.com",
             "frp_server_port": 7000,
             "frp_auth_token": "tok123",
-            "frp_proxy_name": "xboard-main",
+            "frp_proxy_name": "keptra-main",
             "frp_proxy_type": "http",
             "frp_custom_domain": "x.example.com",
         })
@@ -130,10 +130,10 @@ class TunnelHelpersTest(unittest.TestCase):
     def test_infer_frp_public_url(self):
         self.assertEqual(
             tunnel.infer_frp_public_url({
-                "frp_public_url": "xboard.my.dev/",
+                "frp_public_url": "keptra.my.dev/",
                 "frp_proxy_type": "tcp",
             }),
-            "https://xboard.my.dev",
+            "https://keptra.my.dev",
         )
         self.assertEqual(
             tunnel.infer_frp_public_url({

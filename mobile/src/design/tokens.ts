@@ -1,6 +1,6 @@
 import { Platform, type TextStyle, type ViewStyle } from 'react-native';
 
-/** Strict 4pt spacing grid across all XBoard mobile screens. */
+/** Strict 4pt spacing grid across all Keptra mobile screens. */
 export const SPACE = {
   xxs: 4,
   xs: 6,

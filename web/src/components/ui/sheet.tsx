@@ -101,7 +101,7 @@ type SheetTitleProps = SheetTitlePrimitiveProps;
 function SheetTitle({ className, ...props }: SheetTitleProps) {
   return (
     <SheetTitlePrimitive
-      className={cn('text-foreground font-semibold', className)}
+      className={cn('text-balance text-foreground leading-snug font-semibold', className)}
       {...props}
     />
   );

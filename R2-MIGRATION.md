@@ -14,8 +14,8 @@ chmod 600 config/storage.json
 
 编辑私有 `config/storage.json`，填入 R2 S3 endpoint、bucket 和有对象读写权限的
 Access Key ID / Secret Access Key。该文件已加入 `.gitignore`，不要将密钥发到聊天里。
-也可通过 `XBOARD_STORAGE_CONFIG` 指向其他私有配置文件，或使用
-`XBOARD_STORAGE_BACKEND/ENDPOINT/BUCKET/ACCESS_KEY_ID/SECRET_ACCESS_KEY/PREFIX`
+也可通过 `KEPTRA_STORAGE_CONFIG` 指向其他私有配置文件，或使用
+`KEPTRA_STORAGE_BACKEND/ENDPOINT/BUCKET/ACCESS_KEY_ID/SECRET_ACCESS_KEY/PREFIX`
 环境变量覆盖对应配置项。
 
 R2 桶保持私有。API 生成 GET 签名链接，让浏览器直接从 R2 获取媒体，默认有效期

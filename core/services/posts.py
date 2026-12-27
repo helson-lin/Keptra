@@ -135,7 +135,7 @@ def download_post(
     *,
     media_dir: Path | None = None,
 ) -> FileResponse:
-    temp_dir = Path(tempfile.mkdtemp(prefix="xboard-export-"))
+    temp_dir = Path(tempfile.mkdtemp(prefix="keptra-export-"))
     try:
         return _download_post_bundle(
             post_id,

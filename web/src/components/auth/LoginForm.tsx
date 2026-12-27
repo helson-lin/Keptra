@@ -12,7 +12,7 @@ import {
 } from 'lucide-react'
 import loginArtDark from '@/assets/login-art-dark.webp'
 import loginArtLight from '@/assets/login-art-light.webp'
-import { XBoardLogo } from '@/components/agndex/logo'
+import { KeptraLogo } from '@/components/agndex/logo'
 import { useTheme } from '@/components/agndex/theme-provider'
 import { LanguageSwitcher } from '@/components/layout/LanguageSwitcher'
 import { api } from '@/lib/api'
@@ -83,7 +83,7 @@ export function LoginForm({ onSuccess }: { onSuccess: () => void }) {
 
         <div className="absolute inset-x-0 top-0 flex items-center justify-between px-4 py-4">
           <div className="inline-flex items-center gap-1.5 rounded-full border border-border/80 bg-background/88 px-3.5 py-1.5 text-[16px] text-foreground shadow-xs backdrop-blur-md">
-            <XBoardLogo className="size-4 shrink-0" />
+            <KeptraLogo className="size-4 shrink-0" />
             <Wordmark />
           </div>
           <div className="flex items-center gap-1.5">
@@ -105,7 +105,7 @@ export function LoginForm({ onSuccess }: { onSuccess: () => void }) {
         {/* Desktop top bar */}
         <header className="hidden items-center justify-between lg:flex">
           <div className="flex items-center gap-2 text-foreground">
-            <XBoardLogo className="size-5 shrink-0" />
+            <KeptraLogo className="size-5 shrink-0" />
             <Wordmark className="text-[20px]" />
           </div>
           <div className="flex items-center gap-2">
@@ -125,14 +125,14 @@ export function LoginForm({ onSuccess }: { onSuccess: () => void }) {
         <div className="mx-auto w-full max-w-[364px] lg:-mt-3">
           {/* Logo Medallion */}
           <div className="mx-auto -mt-7 mb-3.5 flex size-14 items-center justify-center rounded-[17px] border border-border bg-card text-foreground shadow-[0_10px_26px_-8px_rgba(31,30,28,0.18)] dark:shadow-[0_14px_28px_-8px_rgba(0,0,0,0.72)] lg:mt-0 lg:mb-5 lg:size-[54px] lg:rounded-[16px]">
-            <XBoardLogo className="size-8" />
+            <KeptraLogo className="size-8" />
           </div>
 
           <div className="text-center">
-            <h1 className="text-[22px] font-semibold tracking-[-0.025em] text-foreground lg:text-[24px]">
+            <h1 className="text-balance text-[22px] font-semibold tracking-[-0.025em] text-foreground lg:text-[24px]">
               {t('login.welcomeTitle')}
             </h1>
-            <p className="mt-1.5 text-[13px] leading-relaxed text-muted-foreground lg:text-[13.5px]">
+            <p className="mt-1.5 text-pretty text-[13px] leading-relaxed text-muted-foreground lg:text-[13.5px]">
               {t('login.welcomeSubtitle')}
             </p>
           </div>
@@ -156,7 +156,7 @@ export function LoginForm({ onSuccess }: { onSuccess: () => void }) {
                   placeholder={t('login.usernamePlaceholder')}
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
-                  className="h-[46px] w-full rounded-[11px] border border-input bg-card pl-10 pr-3.5 text-[14px] text-foreground shadow-2xs outline-none transition-[border-color,box-shadow] placeholder:text-subtle/75 focus:border-foreground/55 focus:ring-[3px] focus:ring-ring/12 dark:bg-card dark:focus:ring-ring/20 lg:h-[44px]"
+                  className="h-[46px] w-full rounded-[11px] border border-input bg-card pl-10 pr-3.5 text-[16px] text-foreground shadow-2xs outline-none transition-[border-color,box-shadow] placeholder:text-subtle/75 focus:border-foreground/55 focus:ring-[3px] focus:ring-ring/12 dark:bg-card dark:focus:ring-ring/20 sm:text-[14px] lg:h-[44px]"
                 />
               </div>
             </div>
@@ -178,7 +178,7 @@ export function LoginForm({ onSuccess }: { onSuccess: () => void }) {
                   placeholder={t('login.passwordPlaceholder')}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  className="h-[46px] w-full rounded-[11px] border border-input bg-card pl-10 pr-11 text-[14px] text-foreground shadow-2xs outline-none transition-[border-color,box-shadow] placeholder:text-subtle/75 focus:border-foreground/55 focus:ring-[3px] focus:ring-ring/12 dark:bg-card dark:focus:ring-ring/20 lg:h-[44px]"
+                  className="h-[46px] w-full rounded-[11px] border border-input bg-card pl-10 pr-11 text-[16px] text-foreground shadow-2xs outline-none transition-[border-color,box-shadow] placeholder:text-subtle/75 focus:border-foreground/55 focus:ring-[3px] focus:ring-ring/12 dark:bg-card dark:focus:ring-ring/20 sm:text-[14px] lg:h-[44px]"
                 />
                 <button
                   type="button"

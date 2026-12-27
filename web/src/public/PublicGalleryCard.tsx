@@ -527,7 +527,7 @@ export const PublicGalleryCard = memo(function PublicGalleryCard({
             mode === 'wall' ? 'rounded-xl' : 'rounded-[14px] sm:rounded-2xl',
           )}
         >
-          <p className="line-clamp-6 whitespace-pre-wrap break-words text-[14.5px] leading-[1.68] text-foreground">
+          <p className="line-clamp-6 whitespace-pre-wrap break-words text-pretty text-[14.5px] leading-[1.68] text-foreground">
             {cleanedText || t('post.textInspirationPlaceholder')}
           </p>
           <div className="mt-5 flex items-center justify-between gap-2 text-[11px] text-subtle">
@@ -548,7 +548,7 @@ export const PublicGalleryCard = memo(function PublicGalleryCard({
               type="button"
               onClick={() => onOpen(post)}
               title={cleanedText || authorLabel}
-              className="min-w-0 flex-1 truncate text-left text-[13.5px] font-medium leading-snug tracking-[-0.01em] text-foreground outline-none transition-colors hover:text-foreground/75"
+              className="min-w-0 flex-1 truncate text-left text-[13.5px] font-medium leading-snug text-foreground outline-none transition-colors hover:text-foreground/75"
             >
               {hasMedia && cleanedText ? cleanedText : authorLabel}
             </button>

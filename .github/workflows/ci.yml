@@ -28,10 +28,10 @@ jobs:
         run: python scripts/gen_ts_types.py --check
       - name: Run unit + ASGI integration tests with 85% coverage gate
         env:
-          XBOARD_DATA_DIR: ${{ runner.temp }}/xboard-data
-          XBOARD_CONFIG_DIR: ${{ runner.temp }}/xboard-config
-          XBOARD_PASSWORD: ci-only-password
-          XBOARD_API_TOKEN: ci-only-api-token
+          KEPTRA_DATA_DIR: ${{ runner.temp }}/keptra-data
+          KEPTRA_CONFIG_DIR: ${{ runner.temp }}/keptra-config
+          KEPTRA_PASSWORD: ci-only-password
+          KEPTRA_API_TOKEN: ci-only-api-token
         run: python scripts/run_coverage.py --min 85
 
   web:

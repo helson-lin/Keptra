@@ -1,4 +1,4 @@
-"""Built-in NAT traversal / tunnel manager for XBoard (Cloudflare Tunnel & FRP)."""
+"""Built-in NAT traversal / tunnel manager for Keptra (Cloudflare Tunnel & FRP)."""
 from __future__ import annotations
 
 import atexit
@@ -63,7 +63,7 @@ DEFAULT_TUNNEL_CONFIG: dict[str, Any] = {
     "frp_server_addr": "",
     "frp_server_port": 7000,
     "frp_auth_token": "",
-    "frp_proxy_name": "xboard",
+    "frp_proxy_name": "keptra",
     "frp_proxy_type": "http",       # "http" | "https" | "tcp"
     "frp_custom_domain": "",
     "frp_remote_port": 0,
@@ -128,7 +128,7 @@ def build_frpc_toml(cfg: dict[str, Any]) -> str:
     if proxy_type not in ("http", "https", "tcp"):
         raise ValueError(f"不支持的代理类型: {proxy_type}")
 
-    proxy_name = re.sub(r"[^a-zA-Z0-9_-]", "", str(cfg.get("frp_proxy_name") or "xboard")) or "xboard"
+    proxy_name = re.sub(r"[^a-zA-Z0-9_-]", "", str(cfg.get("frp_proxy_name") or "keptra")) or "keptra"
     auth_token = str(cfg.get("frp_auth_token") or "").strip()
     custom_domain = str(cfg.get("frp_custom_domain") or "").strip()
     try:
@@ -369,7 +369,7 @@ def install_binary(provider: str) -> str:
     exe_suffix = ".exe" if os_key == "windows" else ""
     BIN_DIR.mkdir(parents=True, exist_ok=True)
 
-    with tempfile.TemporaryDirectory(prefix=f"xboard_{provider}_") as td:
+    with tempfile.TemporaryDirectory(prefix=f"keptra_{provider}_") as td:
         tmp_dir = Path(td)
 
         if provider == "cloudflared":
@@ -545,13 +545,13 @@ class TunnelManager:
                 raise RuntimeError(self._error) from exc
 
             self._proc = proc
-            self._append_log(f"[xboard] 已启动 {cfg['provider']} (PID {proc.pid})")
+            self._append_log(f"[keptra] 已启动 {cfg['provider']} (PID {proc.pid})")
 
             t = threading.Thread(
                 target=self._watch_process,
                 args=(proc, cfg["provider"], cfg.get("cf_mode", "quick")),
                 daemon=True,
-                name=f"xboard-tunnel-{cfg['provider']}",
+                name=f"keptra-tunnel-{cfg['provider']}",
             )
             t.start()
             return self.status()
@@ -637,7 +637,7 @@ class TunnelManager:
             self._error = ""
             self._started_at = None
             self._stopping = False
-            self._append_log("[xboard] 穿透服务已停止")
+            self._append_log("[keptra] 穿透服务已停止")
             return self.status()
 
     def install(self, provider: str) -> dict[str, Any]:
@@ -650,7 +650,7 @@ class TunnelManager:
         try:
             path = install_binary(provider)
             with self._lock:
-                self._append_log(f"[xboard] 已安装 {provider}: {path}")
+                self._append_log(f"[keptra] 已安装 {provider}: {path}")
             return {"ok": True, "provider": provider, "path": path, "status": self.status()}
         finally:
             with self._lock:

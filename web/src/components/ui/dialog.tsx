@@ -110,7 +110,7 @@ function DialogTitle({ className, ...props }: DialogTitleProps) {
   return (
     <DialogPrime.Title
       data-slot="dialog-title"
-      className={cn('text-lg leading-none font-semibold', className)}
+      className={cn('text-balance text-lg leading-snug font-semibold', className)}
       {...props}
     />
   );

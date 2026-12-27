@@ -402,7 +402,7 @@ class AuthRatelimitAndJobsCoreTests(unittest.TestCase):
             root = Path(tmp)
             auth_file = root / "auth.json"
             secret_file = root / "secret.key"
-            env_clean = {k: v for k, v in os.environ.items() if k not in ("XBOARD_USERNAME", "XBOARD_PASSWORD")}
+            env_clean = {k: v for k, v in os.environ.items() if k not in ("KEPTRA_USERNAME", "KEPTRA_PASSWORD")}
             with (
                 patch.object(auth, "AUTH_FILE", auth_file),
                 patch.object(auth, "SECRET_FILE", secret_file),
@@ -481,7 +481,7 @@ class AuthRatelimitAndJobsCoreTests(unittest.TestCase):
                 ),
             ):
                 db.create_job("j-fail", "https://x.com/u/status/8888", "8888")
-                with self.assertLogs("xboard.jobs", level="WARNING") as logs:
+                with self.assertLogs("keptra.jobs", level="WARNING") as logs:
                     jobs.JobRunner()._run("j-fail", "https://x.com/u/status/8888")
                 self.assertTrue(any("j-fail" in line for line in logs.output))
                 job = db.get_job("j-fail")

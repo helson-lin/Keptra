@@ -51,7 +51,7 @@ class StorageTests(unittest.TestCase):
         with (patch.object(db, "DB_PATH", Path(cls.import_dir.name) / "import.db"),
               patch.object(db, "_local", threading.local()),
               patch.object(core_config, "STATIC_DIR", Path(cls.import_dir.name)),
-              patch.dict(os.environ, {"XBOARD_PASSWORD": "test-only-password", "XBOARD_API_TOKEN": "test-only-token"})):
+              patch.dict(os.environ, {"KEPTRA_PASSWORD": "test-only-password", "KEPTRA_API_TOKEN": "test-only-token"})):
             import app
             cls.app = app
             db.get_conn().close()
@@ -141,7 +141,7 @@ class StorageTests(unittest.TestCase):
     def test_real_sdk_presigns_without_network(self):
         import urllib.parse
         client = storage._client("https://account.r2.cloudflarestorage.com", "test-key", "test-secret")
-        url = client.generate_presigned_url("get_object", Params={"Bucket": "private", "Key": "xboard/photo.jpg"}, ExpiresIn=3600)
+        url = client.generate_presigned_url("get_object", Params={"Bucket": "private", "Key": "keptra/photo.jpg"}, ExpiresIn=3600)
         query = urllib.parse.parse_qs(urllib.parse.urlsplit(url).query)
         self.assertEqual(query["X-Amz-Algorithm"], ["AWS4-HMAC-SHA256"])
         self.assertEqual(query["X-Amz-Expires"], ["3600"])

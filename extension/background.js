@@ -2,8 +2,8 @@ if (typeof importScripts === 'function') {
   importScripts('i18n.js')
 }
 
-const i18n = globalThis.XBoardI18n
-const CONTEXT_MENU_ID = 'xboard-save'
+const i18n = globalThis.KeptraI18n
+const CONTEXT_MENU_ID = 'keptra-save'
 const STATUS_URL = /^https?:\/\/(?:www\.)?(?:x\.com|twitter\.com)\/([A-Za-z0-9_]+)\/status\/(\d+)/i
 const THREADS_USER_URL =
   /^https?:\/\/(?:www\.)?threads\.(?:net|com)\/@([A-Za-z0-9._]+)\/post\/([A-Za-z0-9_-]+)/i

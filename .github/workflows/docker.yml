@@ -27,10 +27,10 @@ jobs:
           python-version: '3.12'
       - name: Test Python backend in isolated directories
         env:
-          XBOARD_DATA_DIR: ${{ runner.temp }}/xboard-data
-          XBOARD_CONFIG_DIR: ${{ runner.temp }}/xboard-config
-          XBOARD_PASSWORD: ci-only-password
-          XBOARD_API_TOKEN: ci-only-api-token
+          KEPTRA_DATA_DIR: ${{ runner.temp }}/keptra-data
+          KEPTRA_CONFIG_DIR: ${{ runner.temp }}/keptra-config
+          KEPTRA_PASSWORD: ci-only-password
+          KEPTRA_API_TOKEN: ci-only-api-token
         run: |
           python -m pip install -r requirements.txt
           python -m unittest discover -s tests -v
@@ -64,14 +64,14 @@ jobs:
           context: .
           load: true
           platforms: linux/amd64
-          tags: xboard-api:ci
+          tags: keptra-api:ci
           cache-from: type=gha
           cache-to: type=gha,mode=max
       - name: Smoke test container
         run: |
-          docker run -d --name xboard-smoke -p 127.0.0.1:8765:8765 \
-            -e XBOARD_PASSWORD=ci-only-password -e XBOARD_API_TOKEN=ci-only-api-token xboard-api:ci
-          trap 'docker logs xboard-smoke; docker rm -f xboard-smoke' EXIT
+          docker run -d --name keptra-smoke -p 127.0.0.1:8765:8765 \
+            -e KEPTRA_PASSWORD=ci-only-password -e KEPTRA_API_TOKEN=ci-only-api-token keptra-api:ci
+          trap 'docker logs keptra-smoke; docker rm -f keptra-smoke' EXIT
           ready=false
           for attempt in $(seq 1 30); do
             if curl --fail --silent http://127.0.0.1:8765/healthz; then ready=true; break; fi
@@ -83,11 +83,11 @@ jobs:
           curl --fail --silent --output /dev/null \
             -H 'Authorization: Bearer ci-only-api-token' \
             http://127.0.0.1:8765/api/plugin/download
-          docker exec xboard-smoke ffmpeg -version
-          docker exec xboard-smoke python -m yt_dlp --version
-          docker exec xboard-smoke test -f /etc/xboard/tag_rules.json
-          test "$(docker inspect --format '{{.Config.User}}' xboard-smoke)" = '10001:10001'
-          docker exec xboard-smoke test ! -e /etc/xboard/storage.json
+          docker exec keptra-smoke ffmpeg -version
+          docker exec keptra-smoke python -m yt_dlp --version
+          docker exec keptra-smoke test -f /etc/keptra/tag_rules.json
+          test "$(docker inspect --format '{{.Config.User}}' keptra-smoke)" = '10001:10001'
+          docker exec keptra-smoke test ! -e /etc/keptra/storage.json
       - name: Publish image
         if: github.event_name != 'pull_request'
         uses: docker/build-push-action@v6

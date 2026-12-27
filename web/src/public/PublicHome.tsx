@@ -16,7 +16,7 @@ import {
 } from 'lucide-react'
 import { motion } from 'motion/react'
 
-import { XBoardLogo } from '@/components/agndex/logo'
+import { KeptraLogo } from '@/components/agndex/logo'
 import { useTheme } from '@/components/agndex/theme-provider'
 import { LanguageSwitcher } from '@/components/layout/LanguageSwitcher'
 import { MasonryGrid } from '@/components/board/MasonryGrid'
@@ -288,7 +288,7 @@ export default function PublicHome() {
               className="flex shrink-0 items-center gap-2 rounded-lg text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring/20 focus-visible:ring-offset-2 focus-visible:ring-offset-background"
               aria-label={t('public.brandAria')}
             >
-              <XBoardLogo className="size-5 shrink-0" />
+              <KeptraLogo className="size-5 shrink-0" />
               <span className="text-[17px] font-semibold leading-none tracking-[-0.025em]">
                 Keptra
               </span>

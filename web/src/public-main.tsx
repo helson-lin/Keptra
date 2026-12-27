@@ -10,7 +10,7 @@ import PublicHome from './public/PublicHome'
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <I18nProvider>
-      <ThemeProvider defaultTheme="light" storageKey="xboard-theme">
+      <ThemeProvider defaultTheme="light" storageKey="keptra-theme">
         <ToastProvider>
           <PublicHome />
         </ToastProvider>

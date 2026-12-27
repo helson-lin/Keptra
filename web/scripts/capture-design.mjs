@@ -11,7 +11,7 @@
  *   npm run design:shots -- --base http://nas:8765 --out /tmp/shots
  *   npm run design:shots -- --executable "C:\path\to\chrome.exe"
  *
- * Auth: pass --cookie (the xboard_session value) or XBOARD_SESSION, otherwise
+ * Auth: pass --cookie (the keptra_session value) or KEPTRA_SESSION, otherwise
  * the script mints one locally via Python `core.auth.create_token('admin')`.
  */
 import { spawnSync } from "node:child_process";
@@ -46,7 +46,7 @@ const PAGES = [
 
 function sessionCookie() {
   if (flag("cookie")) return flag("cookie");
-  if (process.env.XBOARD_SESSION) return process.env.XBOARD_SESSION;
+  if (process.env.KEPTRA_SESSION) return process.env.KEPTRA_SESSION;
 
   const candidates = [
     resolve(ROOT, "venv/Scripts/python.exe"),
@@ -68,7 +68,7 @@ function sessionCookie() {
   }
 
   throw new Error(
-    "拿不到会话 cookie：服务器不在本机时请用 --cookie <xboard_session 值>",
+    "拿不到会话 cookie：服务器不在本机时请用 --cookie <keptra_session 值>",
   );
 }
 
@@ -196,10 +196,13 @@ async function main() {
           colorScheme: theme,
         });
         await context.addCookies([
-          { name: "xboard_session", value: cookie, url: BASE },
+          { name: "keptra_session", value: cookie, url: BASE },
         ]);
         await context.addInitScript(
-          (t) => localStorage.setItem("xboard-theme", t),
+          (t) => {
+            localStorage.setItem("keptra-theme", t);
+            localStorage.setItem("keptra_locale", "zh");
+          },
           theme,
         );
         const page = await context.newPage();
@@ -266,7 +269,10 @@ async function main() {
           colorScheme: theme,
         });
         await pubCtx.addInitScript(
-          (t) => localStorage.setItem("xboard-theme", t),
+          (t) => {
+            localStorage.setItem("keptra-theme", t);
+            localStorage.setItem("keptra_locale", "zh");
+          },
           theme,
         );
         const pubPage = await pubCtx.newPage();
@@ -307,13 +313,16 @@ async function main() {
           colorScheme: theme,
         });
         await loginCtx.addInitScript(
-          (t) => localStorage.setItem("xboard-theme", t),
+          (t) => {
+            localStorage.setItem("keptra-theme", t);
+            localStorage.setItem("keptra_locale", "zh");
+          },
           theme,
         );
         const loginPage = await loginCtx.newPage();
         await loginPage.goto(`${BASE}/admin`, { waitUntil: "networkidle" });
         await loginPage
-          .getByRole("heading", { name: "欢迎回到 XBoard" })
+          .getByRole("heading", { name: "欢迎回到 Keptra" })
           .waitFor({ state: "visible", timeout: 10000 });
         await settle(loginPage);
         entries.push(await capture(loginPage, "login", meta, OUT));

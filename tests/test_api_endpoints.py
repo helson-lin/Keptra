@@ -112,9 +112,9 @@ class ApiEndpointsIntegrationTests(unittest.TestCase):
         core_auth.limiter._failures.clear()
         core_auth.limiter._blocked_until.clear()
 
-        orig_api_env = os.environ.pop("XBOARD_API_TOKEN", None)
+        orig_api_env = os.environ.pop("KEPTRA_API_TOKEN", None)
         if orig_api_env is not None:
-            self.addCleanup(os.environ.__setitem__, "XBOARD_API_TOKEN", orig_api_env)
+            self.addCleanup(os.environ.__setitem__, "KEPTRA_API_TOKEN", orig_api_env)
 
         for p in [
             patch.object(db, "get_conn", return_value=self.conn),
@@ -130,7 +130,7 @@ class ApiEndpointsIntegrationTests(unittest.TestCase):
             patch.object(core_auth, "_generated_api_token", None),
             patch.dict(
                 os.environ,
-                {"XBOARD_USERNAME": "admin", "XBOARD_PASSWORD": "correct-password"},
+                {"KEPTRA_USERNAME": "admin", "KEPTRA_PASSWORD": "correct-password"},
                 clear=False,
             ),
         ]:

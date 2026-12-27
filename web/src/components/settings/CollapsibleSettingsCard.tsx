@@ -63,7 +63,7 @@ export function CollapsibleSettingsCard({
                 </div>
               ) : null}
             </div>
-            <p className="text-xs text-muted-foreground">{description}</p>
+            <p className="text-pretty text-[13px] leading-relaxed text-muted-foreground">{description}</p>
           </div>
         </button>
 

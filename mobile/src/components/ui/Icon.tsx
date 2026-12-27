@@ -143,7 +143,7 @@ const LUCIDE_MAP: Record<
 
 /**
  * Official Lucide icon system (`lucide-react-native/icons/*` subpath imports for
- * zero-bloat Metro bundling), matching XBoard Web (`lucide-react`).
+ * zero-bloat Metro bundling), matching Keptra Web (`lucide-react`).
  * Bottom primary navigation tabs use Kubai Duotone (`DuotoneIcon.tsx`).
  */
 export function Icon({ name, size = 20, color, strokeWidth }: IconProps) {

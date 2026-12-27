@@ -67,9 +67,9 @@ export function AddPostsDialog({
 
         <div className="min-w-0 space-y-4">
           <div className="min-w-0 space-y-2">
-            <Label htmlFor="xboard-urls">{t('addPosts.urlsLabel')}</Label>
+            <Label htmlFor="keptra-urls">{t('addPosts.urlsLabel')}</Label>
             <Textarea
-              id="xboard-urls"
+              id="keptra-urls"
               value={raw}
               onChange={(e) => setRaw(e.target.value)}
               rows={6}
@@ -90,7 +90,7 @@ export function AddPostsDialog({
 
           <div className="flex min-w-0 items-center justify-between gap-3 rounded-lg border border-border p-3">
             <div className="min-w-0 space-y-0.5">
-              <Label htmlFor="xboard-autotag" className="text-sm">
+              <Label htmlFor="keptra-autotag" className="text-sm">
                 {t('addPosts.autoTagLabel')}
               </Label>
               <p className="break-words text-xs text-muted-foreground">
@@ -98,7 +98,7 @@ export function AddPostsDialog({
               </p>
             </div>
             <Switch
-              id="xboard-autotag"
+              id="keptra-autotag"
               checked={autoTag}
               onCheckedChange={onAutoTag}
             />

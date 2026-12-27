@@ -2,15 +2,17 @@ Keptra Saver Setup & Usage
 ==========================
 
 Keptra Saver adds a Liquid K button to the action bar (reply / repost / like /
-bookmark / share row) of every post on X / Twitter. Click it once to queue the
-post in your Keptra download queue without copying links or opening the popup.
+bookmark / share row) of posts on X / Twitter and Threads. Click it once to
+queue the post in your Keptra download queue without copying links or opening
+the popup. You can also save X, Threads, and Xiaohongshu (RedNote) links from
+the popup or the right-click menu.
 
 Language & Theme
 ----------------
 
 - The popup automatically follows your system Light or Dark theme.
 - Language initializes from your browser locale and can be switched anytime
-  via the "EN | 中" toggle in the popup header — open X tabs and the
+  via the "EN | 中" toggle in the popup header — open X / Threads tabs and the
   right-click context menu update immediately.
 
 Installation
@@ -24,17 +26,19 @@ Installation
 4. Click the Keptra Saver icon in the toolbar, enter your Keptra URL and API
    Token (copied from Settings -> Browser Extension), then click "Save" or
    "Test Connection".
-5. Refresh any already-open X tabs once after first installation. Subsequent
-   URL or Token updates apply immediately without refreshing X.
+5. Refresh any already-open X / Threads / Xiaohongshu tabs once after first
+   installation. Subsequent URL or Token updates apply immediately without
+   refreshing tabs.
 
 Usage
 -----
 
-- Click the Liquid K icon at the end of any post's action bar across timelines,
-  search results, and post detail pages.
-- While viewing an X post page, you can also open the popup and click the
-  contextual "Save post" bar directly.
-- Right-click any post page or post link and choose "Save to Keptra".
+- On X and Threads, click the Liquid K icon at the end of any post's action
+  bar across timelines, search results, and post detail pages.
+- Open the popup on an X, Threads, or Xiaohongshu post page and click the
+  contextual "Save post" bar directly (supports Threads /t/ and /share/ links,
+  and Xiaohongshu xhslink.com share links).
+- Right-click any supported post page or post link and choose "Save to Keptra".
 
 Icon States
 -----------
@@ -49,8 +53,8 @@ Icon States
 Troubleshooting
 ---------------
 
-- Icon not visible: confirm the extension is enabled and refresh open X tabs
-  once after installing or reloading the extension.
+- Icon not visible: confirm the extension is enabled and refresh open X / Threads
+  tabs once after installing or reloading the extension.
 - Invalid token error: if you rotated the token in Keptra Settings, click
   "Update" on the Toast or open the popup to update it.
 - Self-signed HTTPS certificate: open your Keptra URL directly in the browser

@@ -21,22 +21,22 @@ GitHub PAT 执行 `docker login ghcr.io`，密码通过提示输入。
 
 ## 首次部署
 
-服务器需要 Docker Engine 和 Docker Compose v2。可将项目放在 `/srv/xboard`，
+服务器需要 Docker Engine 和 Docker Compose v2。可将项目放在 `/srv/keptra`，
 目录名称不限。镜像部署只需要 `compose.yaml`、`.env`、`data/` 和 `config/`。
 
 ```bash
-cd /srv/xboard
+cd /srv/keptra
 cp .env.example .env
 chmod 600 .env
 sudo install -d -o 10001 -g 10001 -m 700 data config
 ```
 
-编辑 `.env` 的 `XBOARD_IMAGE` 为你的镜像名，owner/repository 使用小写。
+编辑 `.env` 的 `KEPTRA_IMAGE` 为你的镜像名，owner/repository 使用小写。
 初次部署可用 `:latest`，正式更新建议选定版本号或 sha 标签。
 
 将私有 `storage.json` 放进宿主机 `config/`；容器内对应
-`/etc/xboard/storage.json`。数据库在宿主机 `data/xboard.db`，容器内是
-`/var/lib/xboard/xboard.db`。配置文件可参考 `config/storage.example.json`。
+`/etc/keptra/storage.json`。数据库在宿主机 `data/keptra.db`，容器内是
+`/var/lib/keptra/keptra.db`。配置文件可参考 `config/storage.example.json`。
 
 ```bash
 sudo chown -R 10001:10001 data config
@@ -54,8 +54,8 @@ API 默认只绑定服务器的 127.0.0.1。用主机上的 Nginx/Caddy 或 Clou
 
 新安装会在首次启动日志输出生成的管理密码与 API Token；可以在自己服务器上
 查看 `docker compose logs api`。不要将这些日志或 config 目录上传到 GitHub。
-如需使用环境变量管理登录凭据，程序支持 XBOARD_USERNAME / XBOARD_PASSWORD /
-XBOARD_API_TOKEN，可通过私有 Compose override 添加，不能作为镜像构建参数。
+如需使用环境变量管理登录凭据，程序支持 KEPTRA_USERNAME / KEPTRA_PASSWORD /
+KEPTRA_API_TOKEN，可通过私有 Compose override 添加，不能作为镜像构建参数。
 
 ## 搬迁当前已有数据
 
@@ -92,7 +92,7 @@ VITE_PUBLIC_API_BASE_URL 是公开 URL，不能填写 R2 密钥或管理 Token�
 
 ## 本地构建、更新和回退
 
-从完整源码本地构建时，在没有 `.env` 或将 XBOARD_IMAGE 设为 `xboard-api:local`
+从完整源码本地构建时，在没有 `.env` 或将 KEPTRA_IMAGE 设为 `keptra-api:local`
 后运行 `docker compose up -d --build api`。
 GitHub 镜像更新时，修改 `.env` 的镜像标签，执行：
 

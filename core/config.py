@@ -1,4 +1,4 @@
-"""Central paths and runtime configuration for XBoard."""
+"""Central paths and runtime configuration for Keptra."""
 from __future__ import annotations
 
 import json
@@ -7,10 +7,10 @@ import threading
 from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent.parent
-DATA_DIR = Path(os.environ.get("XBOARD_DATA_DIR", BASE_DIR / "data"))
-CONFIG_DIR = Path(os.environ.get("XBOARD_CONFIG_DIR", BASE_DIR / "config"))
+DATA_DIR = Path(os.environ.get("KEPTRA_DATA_DIR", BASE_DIR / "data"))
+CONFIG_DIR = Path(os.environ.get("KEPTRA_CONFIG_DIR", BASE_DIR / "config"))
 MEDIA_DIR = DATA_DIR / "media"
-DB_PATH = DATA_DIR / "xboard.db"
+DB_PATH = DATA_DIR / "keptra.db"
 TAG_RULES_PATH = CONFIG_DIR / "tag_rules.json"
 SETTINGS_PATH = CONFIG_DIR / "settings.json"
 COOKIES_PATH = CONFIG_DIR / "cookies.txt"
@@ -18,6 +18,24 @@ STATIC_DIR = BASE_DIR / "static"
 
 for _d in (DATA_DIR, CONFIG_DIR, MEDIA_DIR):
     _d.mkdir(parents=True, exist_ok=True)
+
+
+def _migrate_legacy_db() -> None:
+    """Rename the pre-rename SQLite database once when upgrading in place."""
+    legacy = DATA_DIR / "xboard.db"
+    if DB_PATH.exists() or not legacy.exists():
+        return
+    try:
+        legacy.rename(DB_PATH)
+        for suffix in ("-wal", "-shm"):
+            old_side = DATA_DIR / f"xboard.db{suffix}"
+            if old_side.exists():
+                old_side.rename(DATA_DIR / f"keptra.db{suffix}")
+    except OSError:
+        pass
+
+
+_migrate_legacy_db()
 
 DEFAULT_SETTINGS = {
     # yt-dlp
@@ -32,7 +50,7 @@ DEFAULT_SETTINGS = {
     "llm_base_url": "",
     "llm_api_key": "",
     "llm_model": "",
-    # privacy guard when exposing XBoard over public tunnel
+    # privacy guard when exposing Keptra over public tunnel
     "public_require_auth": False,
 }
 

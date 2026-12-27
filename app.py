@@ -1,4 +1,4 @@
-"""XBoard - FastAPI application factory and entrypoint."""
+"""Keptra - FastAPI application factory and entrypoint."""
 from __future__ import annotations
 
 from contextlib import asynccontextmanager
@@ -48,11 +48,11 @@ def _init_runtime() -> None:
     auth_manager.configure()
     if auth_manager.generated_password:
         print(
-            "[xboard] 首次启动，已生成登录凭据：\n"
+            "[keptra] 首次启动，已生成登录凭据：\n"
             f"        用户名: {auth_manager.username}\n"
             f"        密码:   {auth_manager.generated_password}\n"
-            "        (已保存到 config/auth.json，可用 XBOARD_USERNAME / "
-            "XBOARD_PASSWORD 环境变量覆盖)",
+            "        (已保存到 config/auth.json，可用 KEPTRA_USERNAME / "
+            "KEPTRA_PASSWORD 环境变量覆盖)",
             flush=True,
         )
 
@@ -61,9 +61,9 @@ def _init_runtime() -> None:
     get_api_token()
     if take_generated_api_token():
         print(
-            "[xboard] 已生成 API Token（用于插件/脚本调用，Bearer 认证）：\n"
+            "[keptra] 已生成 API Token（用于插件/脚本调用，Bearer 认证）：\n"
             f"        {get_api_token()}\n"
-            "        (已保存到 config/api_token.json，可用 XBOARD_API_TOKEN "
+            "        (已保存到 config/api_token.json，可用 KEPTRA_API_TOKEN "
             "环境变量覆盖；可用 /api/auth/token 查看或轮换)",
             flush=True,
         )
@@ -91,7 +91,7 @@ def create_app(*, init_runtime: bool = True, mount_static: bool = True) -> FastA
         _init_runtime()
 
     application = FastAPI(
-        title="XBoard",
+        title="Keptra",
         version="1.0.0",
         # Docs expose the full API schema (internal endpoints, settings, rules) on
         # the public internet, so disable them in production.
