@@ -1,0 +1,168 @@
+name: iOS TestFlight Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      submit:
+        description: 'Submit the built IPA to App Store Connect / TestFlight'
+        required: false
+        default: true
+        type: boolean
+      asc_app_id:
+        description: 'Optional App Store Connect Apple ID (overrides eas.json / ASC_APP_ID variable)'
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-and-submit:
+    name: Build iOS IPA (EAS) & submit to TestFlight
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check EXPO_TOKEN secret
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          if [ -z "$EXPO_TOKEN" ]; then
+            echo "::error::Missing EXPO_TOKEN repository secret. Add an Expo access token in Settings -> Secrets and variables -> Actions."
+            exit 1
+          fi
+
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: 'npm'
+          cache-dependency-path: mobile/package-lock.json
+
+      - name: Resolve release settings
+        id: meta
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_SUBMIT: ${{ inputs.submit }}
+          INPUT_ASC_APP_ID: ${{ inputs.asc_app_id }}
+          VAR_ASC_APP_ID: ${{ vars.ASC_APP_ID }}
+        run: |
+          APP_VERSION=$(node -p "require('./mobile/app.json').expo.version")
+          EAS_ASC_APP_ID=$(node -e "
+            const cfg = require('./mobile/eas.json');
+            console.log((cfg.submit && cfg.submit.production && cfg.submit.production.ios && cfg.submit.production.ios.ascAppId) || '');
+          ")
+
+          if [ "$EVENT_NAME" = "push" ]; then
+            SHOULD_SUBMIT="true"
+          else
+            SHOULD_SUBMIT="${INPUT_SUBMIT:-true}"
+          fi
+
+          ASC_APP_ID="${INPUT_ASC_APP_ID:-${VAR_ASC_APP_ID:-$EAS_ASC_APP_ID}}"
+
+          if [ "$SHOULD_SUBMIT" = "true" ] && [ -z "$ASC_APP_ID" ]; then
+            echo "::error::Missing App Store Connect App ID (ascAppId). Set submit.production.ios.ascAppId in mobile/eas.json or add repository variable ASC_APP_ID in Settings -> Secrets and variables -> Actions -> Variables."
+            exit 1
+          fi
+
+          if [ -n "$ASC_APP_ID" ] && [[ ! "$ASC_APP_ID" =~ ^[0-9]+$ ]]; then
+            echo "::error::Invalid ascAppId '$ASC_APP_ID'. Expected the numeric Apple ID from App Store Connect -> App Information."
+            exit 1
+          fi
+
+          echo "app_version=$APP_VERSION" >> "$GITHUB_OUTPUT"
+          echo "should_submit=$SHOULD_SUBMIT" >> "$GITHUB_OUTPUT"
+          echo "asc_app_id=$ASC_APP_ID" >> "$GITHUB_OUTPUT"
+
+      - name: Install mobile dependencies & run checks
+        working-directory: mobile
+        run: |
+          npm ci
+          npm run typecheck
+          npm test
+
+      - name: Setup Expo & EAS CLI
+        uses: expo/expo-github-action@v9
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+
+      - name: Build iOS production archive via EAS
+        id: eas
+        working-directory: mobile
+        env:
+          OUT_DIR: ${{ runner.temp }}/keptra-ios-release
+        run: |
+          mkdir -p "$OUT_DIR"
+          eas build \
+            --platform ios \
+            --profile production \
+            --non-interactive \
+            --wait \
+            --json > "$OUT_DIR/build.json"
+
+          BUILD_ID=$(jq -r '(if type == "array" then .[0] else . end) | (.id // empty)' "$OUT_DIR/build.json")
+          BUILD_NUMBER=$(jq -r '(if type == "array" then .[0] else . end) | (.appBuildVersion // empty)' "$OUT_DIR/build.json")
+
+          if [ -z "$BUILD_ID" ]; then
+            echo "::error::EAS iOS build finished without returning a build ID."
+            cat "$OUT_DIR/build.json"
+            exit 1
+          fi
+
+          echo "build_id=$BUILD_ID" >> "$GITHUB_OUTPUT"
+          echo "build_number=$BUILD_NUMBER" >> "$GITHUB_OUTPUT"
+
+      - name: Submit iOS build to App Store Connect (TestFlight)
+        if: steps.meta.outputs.should_submit == 'true'
+        working-directory: mobile
+        env:
+          BUILD_ID: ${{ steps.eas.outputs.build_id }}
+          ASC_APP_ID: ${{ steps.meta.outputs.asc_app_id }}
+        run: |
+          node -e "
+            const fs = require('fs');
+            const p = './eas.json';
+            const cfg = JSON.parse(fs.readFileSync(p, 'utf8'));
+            cfg.submit = cfg.submit || {};
+            cfg.submit.production = cfg.submit.production || {};
+            cfg.submit.production.ios = cfg.submit.production.ios || {};
+            cfg.submit.production.ios.ascAppId = process.env.ASC_APP_ID;
+            fs.writeFileSync(p, JSON.stringify(cfg, null, 2) + '\n');
+          "
+          eas submit \
+            --platform ios \
+            --profile production \
+            --id "$BUILD_ID" \
+            --non-interactive \
+            --wait
+
+      - name: Write job summary
+        env:
+          REF_NAME: ${{ github.ref_name }}
+          APP_VERSION: ${{ steps.meta.outputs.app_version }}
+          SHOULD_SUBMIT: ${{ steps.meta.outputs.should_submit }}
+          ASC_APP_ID: ${{ steps.meta.outputs.asc_app_id }}
+          BUILD_ID: ${{ steps.eas.outputs.build_id }}
+          BUILD_NUMBER: ${{ steps.eas.outputs.build_number }}
+        run: |
+          {
+            echo "### iOS EAS Build Complete"
+            echo ""
+            echo "- **Ref**: \`$REF_NAME\`"
+            echo "- **App version**: \`v${APP_VERSION}${BUILD_NUMBER:+ (build ${BUILD_NUMBER})}\`"
+            echo "- **OTA channel**: \`production\`"
+            echo "- **EAS build ID**: \`$BUILD_ID\`"
+            if [ "$SHOULD_SUBMIT" = "true" ]; then
+              echo "- **App Store Connect / TestFlight**: Submitted (\`ascAppId: $ASC_APP_ID\`)"
+            else
+              echo "- **App Store Connect / TestFlight**: Skipped (\`submit=false\`)"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"

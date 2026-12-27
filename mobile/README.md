@@ -51,3 +51,23 @@ npx eas-cli@latest build -p android --profile release
 
 安装包配置位于 [eas.json](eas.json)，Android 已开启 `usesCleartextTraffic` 以直连局域网 / Tailscale `http://`
 服务；iOS 已配置 `NSAllowsArbitraryLoads`。后续若向公开发布包推送 OTA 热更新，请仅发布到 `production` 渠道。
+
+## iOS 发布（TestFlight / App Store）
+
+- **自动发版（GitHub Actions）**：推送 `v*` 标签或在 Actions 页面手动运行
+  [iOS TestFlight Release](../.github/workflows/ios-release.yml)，会先通过 EAS `production` profile（独立
+  `production` OTA 渠道）构建 iOS 包，再调用 `eas submit` 自动上传至 App Store Connect / TestFlight。
+- **前置配置**：
+  1. 在 Expo 控制台（Project → Credentials → iOS → `com.jarinhe.keptra`）关联 App Store 分发证书、描述文件与
+     App Store Connect API Key。
+  2. 将 App Store Connect 中该应用的纯数字 Apple ID 写入 [eas.json](eas.json) 的
+     `submit.production.ios.ascAppId`，或配置为 GitHub 仓库变量 **Settings → Secrets and variables → Actions →
+     Variables → `ASC_APP_ID`**。
+  3. 首次构建送达 TestFlight 后，在 App Store Connect 中创建外部测试群组并开启 **公开链接（Public Link）**，
+     通过一次 TestFlight 审核后其他 iOS 用户即可直接点击安装（单个构建 90 天有效，到期前手动重跑工作流即可续期）。
+- **手动命令**：
+
+```bash
+cd mobile
+npx eas-cli@latest build -p ios --profile production --auto-submit
+```

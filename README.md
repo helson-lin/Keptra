@@ -307,6 +307,10 @@ The [Android release workflow](.github/workflows/android-release.yml) builds a s
 `production` OTA channel (`release` profile in `mobile/eas.json`) on `v*` tags or manual runs, then uploads the
 APK and `.sha256` checksum to GitHub Releases. Set the `EXPO_TOKEN` repository secret before triggering it.
 
+The [iOS release workflow](.github/workflows/ios-release.yml) builds an iOS production archive on EAS and submits
+it to App Store Connect / TestFlight on `v*` tags or manual runs. It requires `EXPO_TOKEN`, Apple credentials
+configured in Expo, and `ascAppId` in `mobile/eas.json` (or the `ASC_APP_ID` repository variable).
+
 ## License
 
 [MIT](LICENSE) © 2026 JarinHe

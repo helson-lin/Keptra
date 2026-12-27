@@ -397,6 +397,9 @@ npx markdownlint-cli2 "*.md"                # 文档格式（.markdownlint.json�
 - [`.github/workflows/android-release.yml`](.github/workflows/android-release.yml)：推送 `v*` 标签或手动触发时，
   先运行移动端类型检查与单测，再通过 EAS `release` profile（独立 `production` OTA 渠道）构建签名 APK，
   生成 `.sha256` 校验文件并自动上传到 GitHub Release（需在仓库 Secrets 中配置 `EXPO_TOKEN`）。
+- [`.github/workflows/ios-release.yml`](.github/workflows/ios-release.yml)：推送 `v*` 标签或手动触发时，
+  先运行移动端类型检查与单测，再通过 EAS `production` profile 构建 iOS 归档并自动提交到 App Store Connect /
+  TestFlight（需 `EXPO_TOKEN`、Expo 中已配置 Apple 凭据，以及 `mobile/eas.json` 或仓库变量 `ASC_APP_ID`）。
 
 ## 已知限制
 
