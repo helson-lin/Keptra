@@ -242,21 +242,25 @@ class SignedMediaAndEventBusTests(unittest.TestCase):
 class AsgiIntegrationTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
         self.conn = sqlite3.connect(":memory:", check_same_thread=False)
         self.conn.row_factory = sqlite3.Row
+        self.addCleanup(self.conn.close)
         self.settings_path = self.root / "settings.json"
         core_config.clear_settings_cache()
+        self.addCleanup(core_config.clear_settings_cache)
 
-        self.patches = [
+        for p in [
             patch.object(db, "get_conn", return_value=self.conn),
             patch.object(core_config, "SETTINGS_PATH", self.settings_path),
             patch.object(core_config, "MEDIA_DIR", self.root),
+            patch.object(core_config, "STATIC_DIR", self.root),
             patch.dict(os.environ, {"XBOARD_PASSWORD": "secret", "XBOARD_API_TOKEN": "xb_test_tok"}),
             patch.object(core_auth, "_api_token", None),
-        ]
-        for p in self.patches:
+        ]:
             p.start()
+            self.addCleanup(p.stop)
 
         db.init_db()
         core_auth.auth.configure()
@@ -265,13 +269,6 @@ class AsgiIntegrationTests(unittest.TestCase):
         self.app_mod = app_mod
         self.app_mod.PUBLIC_CACHE.clear()
         self.asgi = app_mod.create_app(init_runtime=False, mount_static=False)
-
-    def tearDown(self):
-        self.conn.close()
-        core_config.clear_settings_cache()
-        for p in reversed(self.patches):
-            p.stop()
-        self.temp.cleanup()
 
     def test_auth_tags_posts_and_signed_media_middleware(self):
         # 1. Health check is public

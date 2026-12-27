@@ -92,9 +92,11 @@ def _extract_session_cookie(headers: list[tuple[str, str]]) -> str:
 class ApiEndpointsIntegrationTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
         self.conn = sqlite3.connect(":memory:", check_same_thread=False)
         self.conn.row_factory = sqlite3.Row
+        self.addCleanup(self.conn.close)
         self.settings_path = self.root / "settings.json"
         self.rules_path = self.root / "tag_rules.json"
         self.auth_file = self.root / "auth.json"
@@ -104,15 +106,21 @@ class ApiEndpointsIntegrationTests(unittest.TestCase):
         self.media_dir.mkdir(parents=True, exist_ok=True)
 
         core_config.clear_settings_cache()
+        self.addCleanup(core_config.clear_settings_cache)
         deps.PUBLIC_CACHE.clear()
         deps.PUBLIC_LIMITER._hits.clear()
         core_auth.limiter._failures.clear()
         core_auth.limiter._blocked_until.clear()
 
-        self.patches = [
+        orig_api_env = os.environ.pop("XBOARD_API_TOKEN", None)
+        if orig_api_env is not None:
+            self.addCleanup(os.environ.__setitem__, "XBOARD_API_TOKEN", orig_api_env)
+
+        for p in [
             patch.object(db, "get_conn", return_value=self.conn),
             patch.object(core_config, "SETTINGS_PATH", self.settings_path),
             patch.object(core_config, "MEDIA_DIR", self.media_dir),
+            patch.object(core_config, "STATIC_DIR", self.root),
             patch.object(tagger, "TAG_RULES_PATH", self.rules_path),
             patch.object(core_auth, "AUTH_FILE", self.auth_file),
             patch.object(core_auth, "SECRET_FILE", self.secret_file),
@@ -125,11 +133,9 @@ class ApiEndpointsIntegrationTests(unittest.TestCase):
                 {"XBOARD_USERNAME": "admin", "XBOARD_PASSWORD": "correct-password"},
                 clear=False,
             ),
-        ]
-        # Ensure XBOARD_API_TOKEN env doesn't override token rotation test
-        self.orig_api_env = os.environ.pop("XBOARD_API_TOKEN", None)
-        for p in self.patches:
+        ]:
             p.start()
+            self.addCleanup(p.stop)
 
         db.init_db()
         core_auth.auth.configure()
@@ -139,15 +145,6 @@ class ApiEndpointsIntegrationTests(unittest.TestCase):
         import app as app_mod
         self.app_mod = app_mod
         self.asgi = app_mod.create_app(init_runtime=False, mount_static=False)
-
-    def tearDown(self):
-        self.conn.close()
-        core_config.clear_settings_cache()
-        for p in reversed(self.patches):
-            p.stop()
-        if self.orig_api_env is not None:
-            os.environ["XBOARD_API_TOKEN"] = self.orig_api_env
-        self.temp.cleanup()
 
     def _seed_post(
         self,

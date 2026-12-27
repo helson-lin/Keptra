@@ -9,7 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from core import db, jobs, tunnel
+from core import config as core_config, db, jobs, tunnel
 from core.api import (
     auth as auth_router,
     events as events_router,
@@ -169,16 +169,24 @@ def create_app(*, init_runtime: bool = True, mount_static: bool = True) -> FastA
         return await call_next(request)
 
     if mount_static:
-        application.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
-        application.mount("/media", StaticFiles(directory=str(MEDIA_DIR)), name="media")
+        application.mount(
+            "/static",
+            StaticFiles(directory=str(core_config.STATIC_DIR), check_dir=False),
+            name="static",
+        )
+        application.mount(
+            "/media",
+            StaticFiles(directory=str(core_config.MEDIA_DIR), check_dir=False),
+            name="media",
+        )
 
     @application.get("/")
     def public_index():
-        return FileResponse(str(STATIC_DIR / "public.html"))
+        return FileResponse(str(core_config.STATIC_DIR / "public.html"))
 
     @application.get("/admin")
     def admin_index():
-        return FileResponse(str(STATIC_DIR / "index.html"))
+        return FileResponse(str(core_config.STATIC_DIR / "index.html"))
 
     @application.get("/healthz")
     def healthz():
@@ -199,9 +207,12 @@ def create_app(*, init_runtime: bool = True, mount_static: bool = True) -> FastA
 
     @application.exception_handler(404)
     async def not_found(request, exc):
-        if request.url.path.startswith("/api/") or request.url.path.startswith("/public/"):
+        if request.url.path.startswith(("/api/", "/public/", "/media/")):
             return JSONResponse({"detail": getattr(exc, "detail", "not found")}, 404)
-        return FileResponse(str(STATIC_DIR / "public.html"))
+        public_html = core_config.STATIC_DIR / "public.html"
+        if not public_html.is_file():
+            return JSONResponse({"detail": getattr(exc, "detail", "not found")}, 404)
+        return FileResponse(str(public_html))
 
     return application
 
