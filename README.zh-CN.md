@@ -314,8 +314,9 @@ Chrome `chrome://extensions` / Edge `edge://extensions` → 开启开发者模�
 加载已解压的扩展程序。插件里填 Keptra 地址和 **API Token** 即可在推文页一键入队
 或右键保存到 Keptra。源码在 `extension/`。
 
-[Expo 移动端](mobile/README.md)支持竖滑浏览、搜索和多服务器切换。
-可手动填写服务器地址，也可扫描「设置 → 内网穿透与移动端配对」中的二维码。
+Android 用户可直接从 [GitHub Releases](https://github.com/helson-lin/xboard/releases) 下载预构建 APK（附
+`.sha256` 校验文件）；iOS 与开发者可按[移动端指南](mobile/README.md)使用 Expo 运行。APK 不包含任何默认服务器
+或令牌，安装后手动填写服务器地址，或扫描「设置 → 内网穿透与移动端配对」中的二维码即可连接。
 提交下载或访问已开启鉴权的画廊时需要 API Token。含 Token 的配对二维码请勿分享。
 
 ## 公开只读页面与 API
@@ -389,10 +390,13 @@ npx markdownlint-cli2 "*.md"                # 文档格式（.markdownlint.json�
 
 ## 持续集成
 
-`.github/workflows/docker.yml`：后端测试 → 构建镜像（`linux/amd64` 冒烟）→
-起容器验证 `/healthz`、`/public/posts`、`/admin`、插件包下载、ffmpeg、yt-dlp、
-非 root 用户 → 发布多架构清单（`linux/amd64` + `linux/arm64`）到 GHCR。
-PR 只测试不推送，无需配置任何 secrets。
+- `.github/workflows/docker.yml`：后端测试 → 构建镜像（`linux/amd64` 冒烟）→
+  起容器验证 `/healthz`、`/public/posts`、`/admin`、插件包下载、ffmpeg、yt-dlp、
+  非 root 用户 → 发布多架构清单（`linux/amd64` + `linux/arm64`）到 GHCR。
+  PR 只测试不推送，无需配置任何 secrets。
+- [`.github/workflows/android-release.yml`](.github/workflows/android-release.yml)：推送 `v*` 标签或手动触发时，
+  先运行移动端类型检查与单测，再通过 EAS `release` profile（独立 `production` OTA 渠道）构建签名 APK，
+  生成 `.sha256` 校验文件并自动上传到 GitHub Release（需在仓库 Secrets 中配置 `EXPO_TOKEN`）。
 
 ## 已知限制
 

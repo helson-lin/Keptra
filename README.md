@@ -125,9 +125,11 @@ Changes to upstream services can still cause downloads to fail. Check **Jobs** f
   Enable developer mode at `chrome://extensions` or `edge://extensions`, then select **Load unpacked**.
   Enter the server URL and API token in the extension. Refresh any open X tabs and click the K icon on a post
   to queue it. See the [extension guide](extension/README.txt).
-- **iOS or Android** — The [Expo client](mobile/README.md) supports a swipe feed, search, and multiple servers.
-  Enter the server URL or scan a pairing code from **Settings → Tunnel & Mobile Pairing**. Add an API token
-  to submit links or access a protected gallery. Keep pairing codes that contain a token private.
+- **Android or iOS** — Download the prebuilt Android APK (with `.sha256` checksum) from
+  [GitHub Releases](https://github.com/helson-lin/xboard/releases), or run the [Expo client](mobile/README.md)
+  on iOS and Android. The APK bundles no server URL or token: enter your server address or scan a pairing code
+  from **Settings → Tunnel & Mobile Pairing**. Add an API token to submit links or access a protected gallery.
+  Keep pairing codes that contain a token private.
 
 ## Other installation options
 
@@ -300,6 +302,10 @@ The [image workflow](.github/workflows/docker.yml) runs backend tests and smoke-
 It publishes `linux/amd64` and `linux/arm64` images to GHCR on pushes to `main` or `master`, version tags,
 or manual runs. The default branch gets `latest`, releases get a version such as `1.2.3`, and builds get
 `sha-<commit>`. Pull requests run checks without publishing.
+
+The [Android release workflow](.github/workflows/android-release.yml) builds a signed release APK on the EAS
+`production` OTA channel (`release` profile in `mobile/eas.json`) on `v*` tags or manual runs, then uploads the
+APK and `.sha256` checksum to GitHub Releases. Set the `EXPO_TOKEN` repository secret before triggering it.
 
 ## License
 

@@ -30,13 +30,24 @@ npx expo start --lan
 > - PowerShell: `$env:NPM_CONFIG_REGISTRY = "https://registry.npmmirror.com"`
 > - bash: `export NPM_CONFIG_REGISTRY=https://registry.npmmirror.com`
 
-## 打包独立 APK（EAS Cloud Build）
+## 下载或打包独立 APK
+
+- **直接安装（Android）**：前往 [GitHub Releases](https://github.com/helson-lin/xboard/releases) 下载
+  `Keptra-<tag>-android.apk` 及对应的 `.sha256` 校验文件。安装包不含默认服务器地址或 API Token，安装后填写
+  自己的服务端地址或扫码配对即可使用。
+- **手动打包（EAS Cloud Build）**：在 [eas.json](eas.json) 中，公开发布请使用 `release` profile（继承
+  `production` 渠道与 `autoIncrement`，与日常测试的 `preview` 渠道隔离）：
 
 ```bash
-npm install -g eas-cli
-eas login
 cd mobile
-eas build -p android --profile preview
+npx eas-cli@latest login
+npx eas-cli@latest build -p android --profile release
 ```
 
-生成的安装包配置位于 [eas.json](eas.json)，Android 已开启 `usesCleartextTraffic` 以直连局域网 / Tailscale `http://` 服务；iOS 已配置 `NSAllowsArbitraryLoads`。
+- **自动发版（GitHub Actions）**：在仓库 **Settings → Secrets and variables → Actions** 中配置
+  `EXPO_TOKEN` 后，推送 `v*` 标签（如 `v1.0.0`）或在 Actions 页面手动运行
+  [Android APK Release](../.github/workflows/android-release.yml)，即可自动通过 EAS 构建签名 APK、生成
+  `.sha256` 校验并上传至对应 GitHub Release。
+
+安装包配置位于 [eas.json](eas.json)，Android 已开启 `usesCleartextTraffic` 以直连局域网 / Tailscale `http://`
+服务；iOS 已配置 `NSAllowsArbitraryLoads`。后续若向公开发布包推送 OTA 热更新，请仅发布到 `production` 渠道。
