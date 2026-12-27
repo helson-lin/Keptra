@@ -113,7 +113,7 @@ export const FeedHeader = memo(function FeedHeader({
                   style={[
                     TYPE.callout,
                     {
-                      color: active ? palette.text : palette.subtle,
+                      color: active ? palette.text : palette.muted,
                       fontWeight: active ? '600' : '500',
                     },
                   ]}

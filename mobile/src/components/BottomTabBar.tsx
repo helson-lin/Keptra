@@ -331,47 +331,54 @@ export const BottomTabBar = memo(function BottomTabBar({
     }
   };
 
+  const rimWidth = palette.isDark ? StyleSheet.hairlineWidth : 1;
   const rimColor = palette.isDark
     ? 'rgba(255, 255, 255, 0.14)'
-    : 'rgba(0, 0, 0, 0.08)';
+    : 'rgba(13, 13, 15, 0.18)';
   const innerRimColor = palette.isDark
     ? 'rgba(255, 255, 255, 0.20)'
-    : 'rgba(255, 255, 255, 0.88)';
+    : 'rgba(255, 255, 255, 0.78)';
   const orbActiveRimColor = palette.isDark
     ? 'rgba(255, 255, 255, 0.30)'
-    : 'rgba(0, 0, 0, 0.16)';
+    : 'rgba(17, 17, 19, 0.36)';
 
   const glassFill = palette.isDark
     ? isWeb
       ? 'rgba(24, 24, 28, 0.76)'
       : 'rgba(22, 22, 26, 0.56)'
-    : isWeb
-      ? 'rgba(255, 255, 255, 0.80)'
-      : 'rgba(255, 255, 255, 0.52)';
+    : isAndroid
+      ? 'rgba(235, 235, 241, 0.96)'
+      : 'rgba(236, 236, 242, 0.92)';
 
   const sheenColors = palette.isDark
     ? (['rgba(255, 255, 255, 0.14)', 'rgba(255, 255, 255, 0.02)'] as const)
-    : (['rgba(255, 255, 255, 0.65)', 'rgba(255, 255, 255, 0.08)'] as const);
+    : (['rgba(255, 255, 255, 0.42)', 'rgba(222, 222, 232, 0.18)'] as const);
 
   const activePillBg = palette.isDark
     ? 'rgba(255, 255, 255, 0.16)'
-    : 'rgba(0, 0, 0, 0.075)';
+    : '#111113';
   const activePillBorder = palette.isDark
     ? 'rgba(255, 255, 255, 0.16)'
-    : 'rgba(255, 255, 255, 0.72)';
+    : 'rgba(17, 17, 19, 0.92)';
 
-  // Plan A: Achromatic Studio Duotone — crisp monochrome ink + frosted secondary tone
-  const activeIconColor = palette.isDark ? '#FFFFFF' : '#0D0D0F';
-  const activeSecondaryOpacity = palette.isDark ? 0.40 : 0.34;
+  // High-contrast achromatic studio duotone: crisp white on solid ink pill in light mode,
+  // dark graphite inactive icons/labels on tinted studio glass so every tab passes WCAG AA/AAA.
+  const activeIconColor = '#FFFFFF';
+  const activeSecondaryOpacity = palette.isDark ? 0.44 : 0.65;
   const inactiveIconPrimary = palette.isDark
-    ? 'rgba(255, 255, 255, 0.46)'
-    : 'rgba(13, 13, 15, 0.42)';
+    ? 'rgba(255, 255, 255, 0.54)'
+    : '#242429';
   const inactiveIconSecondary = palette.isDark
-    ? 'rgba(255, 255, 255, 0.23)'
-    : 'rgba(13, 13, 15, 0.19)';
+    ? 'rgba(255, 255, 255, 0.28)'
+    : 'rgba(36, 36, 41, 0.50)';
   const inactiveFg = palette.isDark
-    ? 'rgba(255, 255, 255, 0.56)'
-    : 'rgba(13, 13, 15, 0.52)';
+    ? 'rgba(255, 255, 255, 0.62)'
+    : '#2E2E35';
+  const orbIconColor = ingestActive
+    ? '#FFFFFF'
+    : palette.isDark
+      ? 'rgba(255, 255, 255, 0.72)'
+      : '#111113';
 
   const blurIntensity = Platform.OS === 'ios' ? 58 : 75;
 
@@ -448,9 +455,10 @@ export const BottomTabBar = memo(function BottomTabBar({
               styles.clipShell,
               elevationStyle,
               {
+                borderWidth: rimWidth,
                 borderColor: palette.isDark
                   ? 'rgba(255, 255, 255, 0.22)'
-                  : 'rgba(0, 0, 0, 0.10)',
+                  : 'rgba(13, 13, 15, 0.18)',
               },
             ]}
           >
@@ -508,7 +516,7 @@ export const BottomTabBar = memo(function BottomTabBar({
           style={[
             styles.capsuleShadow,
             elevationStyle,
-            { borderColor: rimColor },
+            { borderWidth: rimWidth, borderColor: rimColor },
           ]}
         >
           <BlurView
@@ -630,6 +638,7 @@ export const BottomTabBar = memo(function BottomTabBar({
             styles.orbShell,
             elevationStyle,
             {
+              borderWidth: rimWidth,
               borderColor: clipboardPrompt
                 ? palette.info
                 : ingestActive
@@ -682,7 +691,7 @@ export const BottomTabBar = memo(function BottomTabBar({
               <Icon
                 name="plus"
                 size={22}
-                color={ingestActive ? palette.text : inactiveFg}
+                color={orbIconColor}
               />
             </Animated.View>
           </BlurView>
