@@ -1,10 +1,11 @@
-import { memo, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Animated,
   type LayoutChangeEvent,
   PanResponder,
   Platform,
   Pressable,
+  type StyleProp,
   StyleSheet,
   Text,
   View,
@@ -79,6 +80,27 @@ export interface ClipboardPromptSpec {
   onDismiss: () => void;
 }
 
+function GlassSurface({
+  intensity,
+  tint,
+  style,
+  children,
+}: {
+  intensity: number;
+  tint: 'dark' | 'light';
+  style: StyleProp<ViewStyle>;
+  children: ReactNode;
+}) {
+  if (Platform.OS === 'android') {
+    return <View style={style}>{children}</View>;
+  }
+  return (
+    <BlurView intensity={intensity} tint={tint} style={style}>
+      {children}
+    </BlurView>
+  );
+}
+
 export const BottomTabBar = memo(function BottomTabBar({
   activeTab,
   palette,
@@ -121,6 +143,10 @@ export const BottomTabBar = memo(function BottomTabBar({
   const tabPopAnims = useRef(MAIN_TABS.map(() => new Animated.Value(1))).current;
 
   const initXRef = useRef(false);
+  const initIngestRef = useRef(false);
+  const initHiddenRef = useRef(false);
+  const initRecessedRef = useRef(false);
+  const initClipRef = useRef(false);
   const draggingRef = useRef(false);
   const dragStartXRef = useRef(0);
   const dragHoverIdxRef = useRef(activeMainIdx);
@@ -128,6 +154,8 @@ export const BottomTabBar = memo(function BottomTabBar({
   slotWidthRef.current = slotWidth;
   const activeMainIdxRef = useRef(activeMainIdx);
   activeMainIdxRef.current = activeMainIdx;
+  const ingestActiveRef = useRef(ingestActive);
+  ingestActiveRef.current = ingestActive;
   const onSelectRef = useRef(onSelect);
   onSelectRef.current = onSelect;
 
@@ -137,6 +165,9 @@ export const BottomTabBar = memo(function BottomTabBar({
     if (!initXRef.current) {
       initXRef.current = true;
       pillX.setValue(targetX);
+      pillStretchX.setValue(1);
+      pillStretchY.setValue(1);
+      pillPresence.setValue(ingestActiveRef.current ? 0 : 1);
       return;
     }
     // Threads-style tactile icon spring bounce + liquid glass elastic stretch during travel
@@ -181,10 +212,22 @@ export const BottomTabBar = memo(function BottomTabBar({
         }),
       ]),
     ]).start();
-  }, [activeMainIdx, slotWidth, pillX, pillStretchX, pillStretchY, tabPopAnims]);
+  }, [
+    activeMainIdx,
+    slotWidth,
+    pillX,
+    pillStretchX,
+    pillStretchY,
+    pillPresence,
+    tabPopAnims,
+  ]);
 
   useEffect(() => {
-    Animated.parallel([
+    if (!initIngestRef.current) {
+      initIngestRef.current = true;
+      return;
+    }
+    const animations = [
       Animated.spring(pillPresence, {
         toValue: ingestActive ? 0 : 1,
         ...MOTION.spring.tab,
@@ -195,10 +238,29 @@ export const BottomTabBar = memo(function BottomTabBar({
         ...MOTION.spring.tab,
         useNativeDriver: MOTION.nativeDriver,
       }),
-    ]).start();
-  }, [ingestActive, orbPresence, pillPresence]);
+    ];
+    if (!ingestActive) {
+      animations.push(
+        Animated.spring(pillStretchX, {
+          toValue: 1,
+          ...MOTION.spring.tab,
+          useNativeDriver: MOTION.nativeDriver,
+        }),
+        Animated.spring(pillStretchY, {
+          toValue: 1,
+          ...MOTION.spring.tab,
+          useNativeDriver: MOTION.nativeDriver,
+        }),
+      );
+    }
+    Animated.parallel(animations).start();
+  }, [ingestActive, orbPresence, pillPresence, pillStretchX, pillStretchY]);
 
   useEffect(() => {
+    if (!initHiddenRef.current) {
+      initHiddenRef.current = true;
+      return;
+    }
     Animated.spring(barVisibility, {
       toValue: hidden ? 0 : 1,
       ...MOTION.spring.tab,
@@ -207,6 +269,10 @@ export const BottomTabBar = memo(function BottomTabBar({
   }, [hidden, barVisibility]);
 
   useEffect(() => {
+    if (!initRecessedRef.current) {
+      initRecessedRef.current = true;
+      return;
+    }
     Animated.spring(barRecess, {
       toValue: recessed ? 1 : 0,
       ...MOTION.spring.tab,
@@ -215,6 +281,10 @@ export const BottomTabBar = memo(function BottomTabBar({
   }, [recessed, barRecess]);
 
   useEffect(() => {
+    if (!initClipRef.current) {
+      initClipRef.current = true;
+      return;
+    }
     Animated.spring(clipAnim, {
       toValue: clipboardPrompt ? 1 : 0,
       ...MOTION.spring.toast,
@@ -345,9 +415,11 @@ export const BottomTabBar = memo(function BottomTabBar({
   const glassFill = palette.isDark
     ? isWeb
       ? 'rgba(24, 24, 28, 0.76)'
-      : 'rgba(22, 22, 26, 0.56)'
+      : isAndroid
+        ? 'rgba(24, 24, 28, 0.92)'
+        : 'rgba(22, 22, 26, 0.56)'
     : isAndroid
-      ? 'rgba(235, 235, 241, 0.96)'
+      ? 'rgba(241, 241, 245, 0.96)'
       : 'rgba(236, 236, 242, 0.92)';
 
   const sheenColors = palette.isDark
@@ -389,43 +461,51 @@ export const BottomTabBar = memo(function BottomTabBar({
       ? SHADOW.glassDark
       : SHADOW.glassLight;
 
-  const pillScale = pillPresence.interpolate({
-    inputRange: [0, 1],
-    outputRange: [0.88, 1],
-  });
-  const orbInnerScale = orbPresence.interpolate({
-    inputRange: [0, 1],
-    outputRange: [0.72, 1],
-  });
-  const orbPlusRotate = orbPresence.interpolate({
-    inputRange: [0, 1],
-    outputRange: ['0deg', '90deg'],
-  });
-  const orbPlusScale = orbPresence.interpolate({
-    inputRange: [0, 1],
-    outputRange: [1, 1.06],
-  });
-  const barTranslateY = Animated.add(
-    barVisibility.interpolate({
-      inputRange: [0, 1],
-      outputRange: [26, 0],
+  const {
+    orbInnerScale,
+    orbPlusRotate,
+    orbPlusScale,
+    barTranslateY,
+    barOpacity,
+    clipTranslateY,
+  } = useMemo(
+    () => ({
+      orbInnerScale: orbPresence.interpolate({
+        inputRange: [0, 1],
+        outputRange: [0.72, 1],
+      }),
+      orbPlusRotate: orbPresence.interpolate({
+        inputRange: [0, 1],
+        outputRange: ['0deg', '90deg'],
+      }),
+      orbPlusScale: orbPresence.interpolate({
+        inputRange: [0, 1],
+        outputRange: [1, 1.06],
+      }),
+      barTranslateY: Animated.add(
+        barVisibility.interpolate({
+          inputRange: [0, 1],
+          outputRange: [26, 0],
+        }),
+        barRecess.interpolate({
+          inputRange: [0, 1],
+          outputRange: [0, 4],
+        }),
+      ),
+      barOpacity: Animated.multiply(
+        barVisibility,
+        barRecess.interpolate({
+          inputRange: [0, 1],
+          outputRange: [1, 0.92],
+        }),
+      ),
+      clipTranslateY: clipAnim.interpolate({
+        inputRange: [0, 1],
+        outputRange: [10, 0],
+      }),
     }),
-    barRecess.interpolate({
-      inputRange: [0, 1],
-      outputRange: [0, 4],
-    }),
+    [barRecess, barVisibility, clipAnim, orbPresence],
   );
-  const barOpacity = Animated.multiply(
-    barVisibility,
-    barRecess.interpolate({
-      inputRange: [0, 1],
-      outputRange: [1, 0.92],
-    }),
-  );
-  const clipTranslateY = clipAnim.interpolate({
-    inputRange: [0, 1],
-    outputRange: [10, 0],
-  });
 
   return (
     <Animated.View
@@ -462,10 +542,9 @@ export const BottomTabBar = memo(function BottomTabBar({
               },
             ]}
           >
-            <BlurView
+            <GlassSurface
               intensity={blurIntensity}
               tint={palette.isDark ? 'dark' : 'light'}
-              blurMethod="dimezisBlurViewSdk31Plus"
               style={[
                 styles.clipBlur,
                 WEB_GLASS_STYLE,
@@ -501,7 +580,7 @@ export const BottomTabBar = memo(function BottomTabBar({
               >
                 <Icon name="close" size={14} color={palette.muted} />
               </Pressable>
-            </BlurView>
+            </GlassSurface>
           </View>
         </Animated.View>
       ) : null}
@@ -519,10 +598,9 @@ export const BottomTabBar = memo(function BottomTabBar({
             { borderWidth: rimWidth, borderColor: rimColor },
           ]}
         >
-          <BlurView
+          <GlassSurface
             intensity={blurIntensity}
             tint={palette.isDark ? 'dark' : 'light'}
-            blurMethod="dimezisBlurViewSdk31Plus"
             style={[
               styles.capsuleClip,
               WEB_GLASS_STYLE,
@@ -550,6 +628,7 @@ export const BottomTabBar = memo(function BottomTabBar({
               {slotWidth > 0 ? (
                 <Animated.View
                   testID="bottom-tab-lens"
+                  collapsable={false}
                   pointerEvents="none"
                   style={[
                     styles.slidingLens,
@@ -561,7 +640,6 @@ export const BottomTabBar = memo(function BottomTabBar({
                       opacity: pillPresence,
                       transform: [
                         { translateX: pillX },
-                        { scale: pillScale },
                         { scaleX: pillStretchX },
                         { scaleY: pillStretchY },
                       ],
@@ -584,7 +662,17 @@ export const BottomTabBar = memo(function BottomTabBar({
                     accessibilityLabel={tabLabel}
                     onPress={() => onSelect(tab.key)}
                     style={styles.tabTouch}
-                    contentStyle={styles.tabBtn}
+                    contentStyle={[
+                      styles.tabBtn,
+                      active && slotWidth <= 0
+                        ? {
+                            backgroundColor: activePillBg,
+                            borderColor: activePillBorder,
+                            borderWidth: StyleSheet.hairlineWidth,
+                            borderRadius: 24,
+                          }
+                        : null,
+                    ]}
                   >
                     <Animated.View
                       style={[
@@ -623,7 +711,7 @@ export const BottomTabBar = memo(function BottomTabBar({
                 );
               })}
             </View>
-          </BlurView>
+          </GlassSurface>
         </View>
 
         {/* Right: Detached Floating Liquid Glass "+" Orb (outer shell scales as one unit!) */}
@@ -647,10 +735,9 @@ export const BottomTabBar = memo(function BottomTabBar({
             },
           ]}
         >
-          <BlurView
+          <GlassSurface
             intensity={blurIntensity}
             tint={palette.isDark ? 'dark' : 'light'}
-            blurMethod="dimezisBlurViewSdk31Plus"
             style={[
               styles.orbFill,
               WEB_GLASS_STYLE,
@@ -694,7 +781,7 @@ export const BottomTabBar = memo(function BottomTabBar({
                 color={orbIconColor}
               />
             </Animated.View>
-          </BlurView>
+          </GlassSurface>
         </ScalePressable>
       </View>
     </Animated.View>
@@ -729,7 +816,7 @@ const styles = StyleSheet.create({
     bottom: 0,
     borderRadius: BOTTOM_CAPSULE_HEIGHT / 2 - 1,
     borderWidth: StyleSheet.hairlineWidth,
-    zIndex: 2,
+    zIndex: 3,
   },
   capsuleShadow: {
     flex: 1,
@@ -748,6 +835,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     padding: CAPSULE_PAD,
     position: 'relative',
+    zIndex: 1,
   },
   slidingLens: {
     position: 'absolute',
@@ -755,11 +843,12 @@ const styles = StyleSheet.create({
     bottom: CAPSULE_PAD,
     borderRadius: 24,
     borderWidth: StyleSheet.hairlineWidth,
+    zIndex: 0,
   },
   tabTouch: {
     flex: 1,
     height: 48,
-    zIndex: 1,
+    zIndex: 2,
   },
   tabBtn: {
     flex: 1,
