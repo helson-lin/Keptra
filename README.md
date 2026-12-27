@@ -8,11 +8,39 @@ author or tag, and download its media together.
 
 ![Keptra gallery with a search bar, topic filters, and a grid of saved images and videos](docs/images/cover.webp)
 
-[Quick start](#quick-start) · [Screenshots](#screenshots) · [Other installation options](#other-installation-options) ·
-[Configuration](#configuration) · [Development](#development)
+[Deploy with AI](#deploy-with-ai) · [Quick start](#quick-start) · [Screenshots](#screenshots) ·
+[Other installation options](#other-installation-options) · [Configuration](#configuration) · [Development](#development)
 
 The web app and extension use the name **Keptra**. The repository, container image, and environment variables
 still use `xboard` and `XBOARD_*`.
+
+## Deploy with AI
+
+Copy the prompt below into an AI coding assistant (Claude Code, Codex, Cursor, Windsurf, etc.) to have it
+install, configure, verify, and walk you through using Keptra:
+
+```text
+Help me install, deploy, and start using Keptra (XBoard) from https://github.com/helson-lin/xboard.
+
+1. Inspect my current environment first (OS, Docker Compose v2, Python 3.10+, Node.js 22.12+, ffmpeg) and ask me briefly to confirm:
+   - Deployment method: Docker Compose with prebuilt image ghcr.io/helson-lin/xboard:latest (recommended), fnOS NAS Compose, or run from source.
+   - Listen address and port (default 127.0.0.1:8765; use 0.0.0.0:8765 for LAN access).
+   - Whether the read-only gallery (/) should require authentication (recommended if exposed beyond localhost/LAN).
+   - Storage backend: local ./data (default) or Cloudflare R2.
+
+2. Deploy using the repo's exact requirements:
+   - Docker Compose: clone the repo, create .env from .env.example, set XBOARD_IMAGE=ghcr.io/helson-lin/xboard:latest (and XBOARD_BIND_IP / XBOARD_PORT if customized), create data/ and config/ owned by UID:GID 10001:10001 with chmod 700, run `docker compose pull api && docker compose up -d --no-build api` (fall back to `--build` if pull is unavailable), and keep a single worker/replica.
+   - From source: create .venv, install requirements.txt, build the frontend with `bash build.sh`, and start with `bash run.sh` (or `.venv\Scripts\python.exe -m uvicorn app:app` on Windows).
+
+3. Verify and guide me through first use:
+   - Check `GET /healthz` returns `{"ok":true}`.
+   - Show me how to read the one-time generated `admin` password and API token from first-run logs (`docker compose logs api`), and remind me never to commit `.env`, `data/`, or `config/`.
+   - Walk me through:
+     a) Signing in at `/admin` and browsing the gallery at `/`.
+     b) Optionally enabling "Require auth for public gallery" under Settings -> Tunnel & Mobile Pairing before exposing the service.
+     c) Saving my first X post via Add Posts (and checking Jobs), installing the Keptra Saver Chrome/Edge extension from Settings -> Browser Extension, and pairing the mobile app (Android APK from GitHub Releases or Expo client) via the QR code in Settings -> Tunnel & Mobile Pairing.
+     d) Adding Netscape-format `config/cookies.txt` only if I need to archive login-gated posts.
+```
 
 ## Quick start
 

@@ -8,7 +8,7 @@ Keptra 是自托管的 X（Twitter）推文归档工具。粘贴链接或点击�
 
 ![Keptra 公开画廊，支持搜索、主题筛选和图文浏览](docs/images/cover.webp)
 
-[截图](#截图) · [部署](#部署) · [使用](#使用) · [配置](#配置) · [开发与测试](#开发与测试)
+[AI 一键部署](#ai-一键部署) · [截图](#截图) · [部署](#部署) · [使用](#使用) · [配置](#配置) · [开发与测试](#开发与测试)
 
 网页和插件使用 **Keptra** 品牌，仓库、容器镜像和环境变量沿用 `xboard` 和 `XBOARD_*`。
 
@@ -62,6 +62,34 @@ Keptra 是自托管的 X（Twitter）推文归档工具。粘贴链接或点击�
 | ![手机上的公开画廊](docs/images/public-mobile.webp) | ![手机上的管理看板](docs/images/mobile.webp) |
 
 </details>
+
+## AI 一键部署
+
+复制下方提示词发给任意 AI 编程助手（Claude Code、Codex、Cursor、Windsurf 等），让 AI 根据你的本机或服务器环境
+自动完成安装、校验并带你上手使用：
+
+```text
+请帮我安装、部署并上手使用 Keptra（XBoard），项目地址：https://github.com/helson-lin/xboard。
+
+1. 先检测我当前环境（操作系统、Docker Compose v2、Python 3.10+、Node.js 22.12+、ffmpeg），然后用尽量简短的问题向我确认：
+   - 部署方式：Docker Compose 预构建镜像 ghcr.io/helson-lin/xboard:latest（推荐）、飞牛 NAS（fnOS）Compose，还是本机源码直跑。
+   - 监听地址与端口（默认 127.0.0.1:8765；局域网访问可改 0.0.0.0:8765）。
+   - 公开只读画廊 `/` 是否开启鉴权（对外网暴露前建议开启「公开画廊需鉴权」）。
+   - 媒体存储方式：默认本地 `./data`，还是可选的 Cloudflare R2。
+
+2. 严格按仓库规范完成部署：
+   - Docker Compose：克隆仓库，基于 `.env.example` 生成 `.env`，将 `XBOARD_IMAGE` 设为 `ghcr.io/helson-lin/xboard:latest`（按需改 `XBOARD_BIND_IP` / `XBOARD_PORT`），提前创建 `data/` 与 `config/` 目录并授权给 UID:GID `10001:10001`（权限 `700`），执行 `docker compose pull api && docker compose up -d --no-build api`（拉取受限时回退 `--build`），并保持单进程/单副本运行。
+   - 本机源码运行：创建 `.venv` 并安装 `requirements.txt`，运行 `bash build.sh` 构建部署前端，再运行 `bash run.sh` 启动（Windows 下使用 `.venv\Scripts\python.exe -m uvicorn app:app`）。
+
+3. 启动验收并带我完成首次使用：
+   - 验证 `GET /healthz` 返回 `{"ok":true}`。
+   - 告诉我如何从首次启动日志（`docker compose logs api`）获取一次性生成的 `admin` 密码与 API Token，并提醒我不要泄露或提交 `.env`、`data/`、`config/`。
+   - 一步步带我完成：
+     a) 登录 `/admin` 管理台并访问 `/` 公开画廊。
+     b) 如需对外开放，先在「设置 → 内网穿透与移动端配对」按需开启「公开画廊需鉴权」。
+     c) 通过右上角「添加推文」粘贴 X 链接测试归档并在「任务」页查看进度；从「设置 → 浏览器插件」下载安装 Keptra Saver 插件；从 GitHub Releases 下载 Android APK（或按 mobile/README.md 运行移动端）并扫描配对二维码连接。
+     d) 如需归档受限/需登录推文，再指导我放置 Netscape 格式的 `config/cookies.txt`。
+```
 
 ## 部署
 
