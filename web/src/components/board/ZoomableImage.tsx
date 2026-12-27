@@ -19,6 +19,12 @@ export function ZoomableImage({ src, ref, onScaleChange }: {
   const img = useRef<HTMLImageElement>(null)
   const viewRef = useRef<View>(INITIAL)
   const drag = useRef<{ id: number; x: number; y: number } | null>(null)
+  // Touch gestures (pinch + double-tap) are handled with native listeners so
+  // they can be non-passive and call preventDefault.
+  const pinch = useRef<{ dist: number; qx: number; qy: number; scale: number } | null>(null)
+  const lastTap = useRef<{ t: number; x: number; y: number } | null>(null)
+  const tapStart = useRef<{ x: number; y: number; moved: boolean } | null>(null)
+  const lastTouchToggle = useRef(0)
   const [view, setView] = useState<View>(INITIAL)
   const [dragging, setDragging] = useState(false)
 
@@ -41,6 +47,11 @@ export function ZoomableImage({ src, ref, onScaleChange }: {
     reset: () => update(INITIAL),
   }))
 
+  function toggleAt(clientX: number, clientY: number) {
+    if (viewRef.current.scale <= 1.05) zoom(2.25, clientX, clientY)
+    else update(INITIAL)
+  }
+
   function zoom(factor: number, clientX?: number, clientY?: number) {
     const box = container.current
     if (!box) return
@@ -62,12 +73,88 @@ export function ZoomableImage({ src, ref, onScaleChange }: {
       const delta = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? box.clientHeight : 1)
       zoom(Math.exp(-Math.max(-100, Math.min(100, delta)) * 0.002), event.clientX, event.clientY)
     }
+    const center = (a: Touch, b: Touch) => {
+      const rect = box.getBoundingClientRect()
+      return {
+        x: (a.clientX + b.clientX) / 2 - rect.left - rect.width / 2,
+        y: (a.clientY + b.clientY) / 2 - rect.top - rect.height / 2,
+      }
+    }
+    const distance = (a: Touch, b: Touch) =>
+      Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) || 1
+
+    const touchStart = (event: TouchEvent) => {
+      if (event.touches.length >= 2) {
+        event.preventDefault()
+        const [a, b] = [event.touches[0], event.touches[1]]
+        const m = center(a, b)
+        const v = viewRef.current
+        // Image-local point under the fingers' midpoint.
+        pinch.current = { dist: distance(a, b), qx: (m.x - v.x) / v.scale,
+          qy: (m.y - v.y) / v.scale, scale: v.scale }
+        tapStart.current = null
+        lastTap.current = null
+        return
+      }
+      const t = event.touches[0]
+      tapStart.current = t ? { x: t.clientX, y: t.clientY, moved: false } : null
+    }
+    const touchMove = (event: TouchEvent) => {
+      const start = pinch.current
+      if (start && event.touches.length >= 2) {
+        if (event.cancelable) event.preventDefault()
+        const [a, b] = [event.touches[0], event.touches[1]]
+        const m = center(a, b)
+        const scale = Math.max(1, Math.min(8, start.scale * distance(a, b) / start.dist))
+        update({ scale, x: m.x - start.qx * scale, y: m.y - start.qy * scale })
+        return
+      }
+      const tap = tapStart.current
+      const t = event.touches[0]
+      if (tap && t && Math.hypot(t.clientX - tap.x, t.clientY - tap.y) > 10) tap.moved = true
+    }
+    const touchEnd = (event: TouchEvent) => {
+      if (pinch.current) {
+        if (event.touches.length < 2) {
+          pinch.current = null
+          if (viewRef.current.scale < 1.02) update(INITIAL)
+        }
+        return
+      }
+      const tap = tapStart.current
+      tapStart.current = null
+      const t = event.changedTouches[0]
+      if (!tap || tap.moved || !t || event.touches.length) return
+      const now = Date.now()
+      const prev = lastTap.current
+      if (prev && now - prev.t < 320 && Math.hypot(t.clientX - prev.x, t.clientY - prev.y) < 40) {
+        if (event.cancelable) event.preventDefault()
+        lastTap.current = null
+        lastTouchToggle.current = now
+        toggleAt(t.clientX, t.clientY)
+      } else {
+        lastTap.current = { t: now, x: t.clientX, y: t.clientY }
+      }
+    }
+    // iOS Safari: stop the page itself from pinch-zooming over the image.
+    const gesture = (event: Event) => event.preventDefault()
+
     const resize = new ResizeObserver(() => update(viewRef.current))
     resize.observe(box)
     box.addEventListener('wheel', wheel, { passive: false })
+    box.addEventListener('touchstart', touchStart, { passive: false })
+    box.addEventListener('touchmove', touchMove, { passive: false })
+    box.addEventListener('touchend', touchEnd, { passive: false })
+    box.addEventListener('touchcancel', touchEnd)
+    box.addEventListener('gesturestart', gesture)
     return () => {
       resize.disconnect()
       box.removeEventListener('wheel', wheel)
+      box.removeEventListener('touchstart', touchStart)
+      box.removeEventListener('touchmove', touchMove)
+      box.removeEventListener('touchend', touchEnd)
+      box.removeEventListener('touchcancel', touchEnd)
+      box.removeEventListener('gesturestart', gesture)
     }
     // The listener reads current transform and DOM geometry through refs.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -76,13 +163,13 @@ export function ZoomableImage({ src, ref, onScaleChange }: {
   return (
     <div ref={container} data-zoomable-image
       className="relative flex size-full min-h-0 items-center justify-center overflow-hidden"
-      style={{ touchAction: view.scale > 1 ? 'none' : 'auto', cursor: view.scale > 1 ? dragging ? 'grabbing' : 'grab' : 'zoom-in' }}
+      // At 1x keep native scrolling (feeds / carousels) but disable browser
+      // pinch and double-tap zoom so our own gestures receive the touches.
+      style={{ touchAction: view.scale > 1 ? 'none' : 'pan-x pan-y', cursor: view.scale > 1 ? dragging ? 'grabbing' : 'grab' : 'zoom-in' }}
       onDoubleClick={(event) => {
-        if (viewRef.current.scale <= 1.05) {
-          zoom(2.25, event.clientX, event.clientY)
-        } else {
-          update(INITIAL)
-        }
+        // Touch double-tap is already handled in touchend.
+        if (Date.now() - lastTouchToggle.current < 600) return
+        toggleAt(event.clientX, event.clientY)
       }}
       onPointerDown={(event) => {
         if (viewRef.current.scale <= 1 || event.button !== 0) return
@@ -95,6 +182,10 @@ export function ZoomableImage({ src, ref, onScaleChange }: {
       onPointerMove={(event) => {
         const start = drag.current
         if (!start || start.id !== event.pointerId) return
+        if (pinch.current) {
+          drag.current = { id: start.id, x: event.clientX, y: event.clientY }
+          return
+        }
         update({ ...viewRef.current, x: viewRef.current.x + event.clientX - start.x,
           y: viewRef.current.y + event.clientY - start.y })
         drag.current = { id: start.id, x: event.clientX, y: event.clientY }

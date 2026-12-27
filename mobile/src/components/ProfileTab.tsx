@@ -169,6 +169,7 @@ export const ProfileTab = memo(function ProfileTab({
         activeServer.baseUrl,
         activeServer.remoteUrl,
         activeServer.apiToken,
+        activeServer.id,
       );
       setTestResult(res);
     } finally {

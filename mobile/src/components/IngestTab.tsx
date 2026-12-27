@@ -11,7 +11,12 @@ import {
 import * as Clipboard from 'expo-clipboard';
 import * as Haptics from 'expo-haptics';
 
-import { fetchJobs, retryJob, submitDownload } from '../api';
+import {
+  executeWithFailover,
+  fetchJobs,
+  retryJob,
+  submitDownload,
+} from '../api';
 import { MONO_FONT, RADIUS, SPACE, TYPE } from '../design/tokens';
 import { extractTweetUrls } from '../format';
 import { tFor, type TranslationKey, useI18n } from '../i18n';
@@ -48,7 +53,6 @@ export const IngestTab = memo(function IngestTab({
   palette,
   topInset,
   server,
-  activeBaseUrl,
   activeRoute = 'lan',
   isFocused,
   onOpenTokenSettings,
@@ -74,7 +78,6 @@ export const IngestTab = memo(function IngestTab({
   bottomClearance?: number;
 }) {
   const { locale, t } = useI18n();
-  const effectiveBaseUrl = activeBaseUrl || server.baseUrl;
   const [rawUrls, setRawUrls] = useState('');
   const [autoTag, setAutoTag] = useState(true);
   const [submitting, setSubmitting] = useState(false);
@@ -144,7 +147,10 @@ export const IngestTab = memo(function IngestTab({
       else if (!silent) setLoadingJobs(true);
       setJobsError(null);
       try {
-        const items = await fetchJobs(effectiveBaseUrl, server.apiToken, 20);
+        const { result: items } = await executeWithFailover(
+          server,
+          (url, timeoutMs) => fetchJobs(url, server.apiToken!, 20, timeoutMs),
+        );
         applyJobList(items);
       } catch (err) {
         setJobsError(
@@ -155,7 +161,7 @@ export const IngestTab = memo(function IngestTab({
         setRefreshing(false);
       }
     },
-    [hasToken, effectiveBaseUrl, server.apiToken, applyJobList, t],
+    [hasToken, server, applyJobList, t],
   );
 
   useEffect(() => {
@@ -195,19 +201,14 @@ export const IngestTab = memo(function IngestTab({
   useEffect(() => {
     if (!isFocused || !hasToken || !hasActiveJobs || !server.apiToken) return;
     const timer = setInterval(() => {
-      void fetchJobs(effectiveBaseUrl, server.apiToken!, 20)
-        .then((items) => applyJobList(items))
+      void executeWithFailover(server, (url, timeoutMs) =>
+        fetchJobs(url, server.apiToken!, 20, timeoutMs),
+      )
+        .then(({ result: items }) => applyJobList(items))
         .catch(() => {});
     }, 2500);
     return () => clearInterval(timer);
-  }, [
-    isFocused,
-    hasToken,
-    hasActiveJobs,
-    effectiveBaseUrl,
-    server.apiToken,
-    applyJobList,
-  ]);
+  }, [isFocused, hasToken, hasActiveJobs, server, applyJobList]);
 
   const handlePaste = useCallback(async () => {
     const clip = (await Clipboard.getStringAsync()).trim();
@@ -251,11 +252,11 @@ export const IngestTab = memo(function IngestTab({
     setSubmitting(true);
     setSubmitMsg(null);
     try {
-      const res = await submitDownload(
-        effectiveBaseUrl,
-        server.apiToken,
-        lines,
-        autoTag,
+      const { result: res } = await executeWithFailover(
+        server,
+        (url, timeoutMs) =>
+          submitDownload(url, server.apiToken!, lines, autoTag, timeoutMs),
+        { idempotent: false },
       );
       if (res.queued > 0) {
         setRawUrls(res.rejected.join('\n'));
@@ -291,10 +292,9 @@ export const IngestTab = memo(function IngestTab({
       setSubmitting(false);
     }
   }, [
-    server.apiToken,
+    server,
     rawUrls,
     parsedUrls,
-    effectiveBaseUrl,
     autoTag,
     flashSubmitMsg,
     onJobsQueued,
@@ -307,7 +307,11 @@ export const IngestTab = memo(function IngestTab({
       if (!server.apiToken || retryingIds.has(jobId)) return;
       setRetryingIds((prev) => new Set(prev).add(jobId));
       try {
-        const res = await retryJob(effectiveBaseUrl, server.apiToken, jobId);
+        const { result: res } = await executeWithFailover(
+          server,
+          (url, timeoutMs) => retryJob(url, server.apiToken!, jobId, timeoutMs),
+          { idempotent: false },
+        );
         onToast(t('ingest.requeued'));
         if (res.job_id) onJobsQueued?.([res.job_id]);
         void loadJobs(false);
@@ -321,7 +325,7 @@ export const IngestTab = memo(function IngestTab({
         });
       }
     },
-    [server.apiToken, retryingIds, effectiveBaseUrl, onToast, onJobsQueued, loadJobs, t],
+    [server, retryingIds, onToast, onJobsQueued, loadJobs, t],
   );
 
   const handleRetryAllFailed = async () => {
@@ -335,7 +339,12 @@ export const IngestTab = memo(function IngestTab({
       await Promise.all(
         failedJobs.map(async (j) => {
           try {
-            const res = await retryJob(effectiveBaseUrl, server.apiToken!, j.id);
+            const { result: res } = await executeWithFailover(
+              server,
+              (url, timeoutMs) =>
+                retryJob(url, server.apiToken!, j.id, timeoutMs),
+              { idempotent: false },
+            );
             okCount += 1;
             if (res.job_id) queuedIds.push(res.job_id);
           } catch {

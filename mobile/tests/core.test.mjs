@@ -2,17 +2,23 @@ import assert from 'node:assert/strict'
 import { describe, it, afterEach } from 'node:test'
 
 import {
+  checkRouteOnResume,
+  executeWithFailover,
   extractHostLabel,
   fetchJobs,
   fetchPosts,
   fetchTags,
+  getCachedRoute,
   getPostDownloadUrl,
   invalidateRouteCache,
   normalizeBaseUrl,
+  reportMediaLoadError,
   resolveMediaUrl,
   resolveServerEndpoint,
   retryJob,
+  rewritePostMediaUrls,
   submitDownload,
+  subscribeRouteChange,
   testConnection,
   testDualConnection,
 } from '../src/api'
@@ -292,5 +298,139 @@ describe('mobile/src/api', () => {
 
     const retried = await retryJob(ep1.url, 'xb_secret', 'j1')
     assert.equal(retried.job_id, 'j2')
+  })
+
+  it('auto-fails over LAN -> tunnel, avoids duplicate POST on live slow LAN, recovers LAN, and rewrites media URLs', async () => {
+    const server = {
+      id: 'srv_failover',
+      name: 'Home',
+      baseUrl: 'http://lan:8765',
+      remoteUrl: 'https://remote.dev',
+      apiToken: 'xb_tok',
+    }
+
+    let lanOnline = true
+    let remoteOnline = true
+    const events = []
+    const unsub = subscribeRouteChange(server.id, (ev) => events.push(ev))
+
+    globalThis.fetch = async (url) => {
+      const s = String(url)
+      if (s.startsWith('http://lan:8765/healthz')) {
+        if (!lanOnline) throw new TypeError('Network request failed')
+        return new Response(JSON.stringify({ ok: true }), { status: 200 })
+      }
+      if (s.startsWith('https://remote.dev/healthz')) {
+        if (!remoteOnline) throw new TypeError('Network request failed')
+        return new Response(JSON.stringify({ ok: true }), { status: 200 })
+      }
+      if (s.includes('/public/tags')) {
+        if (s.startsWith('http://lan:8765') && !lanOnline) {
+          throw new TypeError('Network request failed')
+        }
+        return new Response(JSON.stringify({ items: [{ id: 1, name: 'OK', count: 1 }] }), { status: 200 })
+      }
+      if (s.includes('/api/auth/me')) {
+        return new Response(JSON.stringify({ authenticated: true }), { status: 200 })
+      }
+      return new Response(JSON.stringify({ detail: 'unauthorized' }), { status: 401 })
+    }
+
+    // 1. Start on LAN
+    assert.deepEqual(await resolveServerEndpoint(server), {
+      url: 'http://lan:8765',
+      route: 'lan',
+    })
+
+    // 2. WiFi drops: executeWithFailover switches directly to remote & notifies listener
+    lanOnline = false
+    const switched = await executeWithFailover(server, (url, timeoutMs) =>
+      fetchTags(url, server.apiToken, timeoutMs),
+    )
+    assert.equal(switched.route, 'remote')
+    assert.equal(switched.url, 'https://remote.dev')
+    assert.equal(switched.result[0].name, 'OK')
+    assert.equal(events.at(-1)?.route, 'remote')
+
+    // 3. Rewrite existing post media URLs from LAN to tunnel, leaving external URLs intact
+    const samplePost = {
+      id: 'p1',
+      url: 'https://x.com/u/status/1',
+      status: 'ready',
+      tags: [],
+      author_avatar: 'http://lan:8765/media/1/avatar.jpg?token=xb_tok',
+      poster_url: 'https://cdn.r2.dev/poster.jpg',
+      media: [
+        { kind: 'image', url: 'http://lan:8765/media/1/a.jpg?token=xb_tok' },
+        { kind: 'image', url: 'https://cdn.r2.dev/b.jpg' },
+      ],
+    }
+    const rewritten = rewritePostMediaUrls(samplePost, server, 'https://remote.dev')
+    assert.equal(rewritten.author_avatar, 'https://remote.dev/media/1/avatar.jpg?token=xb_tok')
+    assert.equal(rewritten.poster_url, 'https://cdn.r2.dev/poster.jpg')
+    assert.equal(rewritten.media[0].url, 'https://remote.dev/media/1/a.jpg?token=xb_tok')
+    assert.equal(rewritten.media[1].url, 'https://cdn.r2.dev/b.jpg')
+
+    // 4. Back on WiFi: checkRouteOnResume switches back to LAN
+    lanOnline = true
+    await checkRouteOnResume(server)
+    assert.deepEqual(getCachedRoute(server), { url: 'http://lan:8765', route: 'lan' })
+    assert.equal(events.at(-1)?.route, 'lan')
+
+    // 5. Non-switchable HTTP 401 does NOT trigger failover
+    lanOnline = true
+    await assert.rejects(() =>
+      executeWithFailover(server, (url, timeoutMs) =>
+        fetchJobs(url, 'bad', 10, timeoutMs),
+      ),
+    )
+    assert.deepEqual(getCachedRoute(server), { url: 'http://lan:8765', route: 'lan' })
+
+    // 6. Media error on LAN triggers failover ONLY when LAN /healthz fails
+    assert.equal(
+      await reportMediaLoadError(server, 'http://lan:8765/media/1/missing.jpg'),
+      false,
+    )
+    invalidateRouteCache(server.id)
+    await resolveServerEndpoint(server)
+    lanOnline = false
+    assert.equal(
+      await reportMediaLoadError(server, 'http://lan:8765/media/1/a.jpg'),
+      true,
+    )
+    assert.deepEqual(getCachedRoute(server), { url: 'https://remote.dev', route: 'remote' })
+
+    // 7. Non-idempotent POST timeout does NOT retry on remote if LAN is still alive
+    lanOnline = true
+    invalidateRouteCache(server.id)
+    await resolveServerEndpoint(server)
+    let postAttempts = 0
+    await assert.rejects(() =>
+      executeWithFailover(
+        server,
+        async () => {
+          postAttempts += 1
+          const err = new Error('Timed out')
+          err.name = 'AbortError'
+          throw err
+        },
+        { idempotent: false },
+      ),
+    )
+    assert.equal(postAttempts, 1)
+
+    // 8. testDualConnection updates cached route when serverId is passed
+    lanOnline = false
+    remoteOnline = true
+    const dual = await testDualConnection(
+      server.baseUrl,
+      server.remoteUrl,
+      server.apiToken,
+      server.id,
+    )
+    assert.equal(dual.ok, true)
+    assert.deepEqual(getCachedRoute(server), { url: 'https://remote.dev', route: 'remote' })
+
+    unsub()
   })
 })

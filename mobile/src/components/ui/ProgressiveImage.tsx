@@ -15,6 +15,7 @@ import {
   type ImageStyle,
 } from 'expo-image';
 
+import { notifyMediaLoadError } from '../../api';
 import { RADIUS, SPACE, TYPE } from '../../design/tokens';
 import { useI18n } from '../../i18n';
 import type { Palette } from '../../theme';
@@ -69,6 +70,7 @@ export const ProgressiveImage = memo(function ProgressiveImage({
   showCenterSpinner = false,
   darkBackdrop = false,
   retryable = false,
+  allowDownscaling,
   style,
   imageStyle,
   onLoad,
@@ -82,6 +84,8 @@ export const ProgressiveImage = memo(function ProgressiveImage({
   showCenterSpinner?: boolean;
   darkBackdrop?: boolean;
   retryable?: boolean;
+  /** Pass false where the image is zoomed so detail stays sharp. */
+  allowDownscaling?: boolean;
   style?: StyleProp<ViewStyle>;
   imageStyle?: StyleProp<ImageStyle>;
   onLoad?: (e: ImageLoadEventData) => void;
@@ -122,7 +126,8 @@ export const ProgressiveImage = memo(function ProgressiveImage({
 
   const handleError = useCallback(() => {
     setStatus('error');
-  }, []);
+    notifyMediaLoadError(uri);
+  }, [uri]);
 
   const handleRetry = useCallback(() => {
     setStatus('loading');
@@ -149,6 +154,7 @@ export const ProgressiveImage = memo(function ProgressiveImage({
         contentPosition={contentPosition}
         cachePolicy="memory-disk"
         priority={priority}
+        allowDownscaling={allowDownscaling}
         transition={alreadyCached ? 0 : transition}
         onLoad={handleLoad}
         onError={handleError}

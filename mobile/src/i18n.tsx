@@ -226,6 +226,8 @@ const EN_MESSAGES = {
   'feed.emptyDefaultSubtitle': 'Tap + below to paste an X link and save',
   'feed.focusHint': 'Focus Mode · Release to restore UI',
   'feed.probingRoute': 'Connecting',
+  'feed.switchedToRemote': 'LAN offline · Switched to tunnel',
+  'feed.switchedToLan': 'Back on LAN · Switched to local route',
 
   // FeedSlide
   'slide.tallImageA11y': 'Tall image, tap to view and scroll fullscreen',
@@ -571,6 +573,8 @@ const ZH_MESSAGES: Record<TranslationKey, string> = {
   'feed.emptyDefaultSubtitle': '切到底部 + 粘贴推文链接开始收藏',
   'feed.focusHint': '展厅静默态 · 松手恢复界面',
   'feed.probingRoute': '探测线路',
+  'feed.switchedToRemote': '局域网已断开，已自动切换至穿透线路',
+  'feed.switchedToLan': '已恢复局域网连接，已切回本地线路',
 
   // FeedSlide
   'slide.tallImageA11y': '长图，轻点全屏滚动查看',

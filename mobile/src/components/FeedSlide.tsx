@@ -9,6 +9,7 @@ import {
 import {
   Animated,
   FlatList,
+  type GestureResponderEvent,
   LayoutAnimation,
   type LayoutChangeEvent,
   type NativeScrollEvent,
@@ -273,6 +274,26 @@ export const FeedSlide = memo(function FeedSlide({
     [onOpenLightbox, post],
   );
 
+  // Pinch on the feed image: open the lightbox (which supports pinch-zoom),
+  // even if a long-press focus mode was just triggered.
+  const pinchOpenedAtRef = useRef(0);
+  const handleImagePinch = useCallback(
+    (idx: number) => {
+      const now = Date.now();
+      if (now - pinchOpenedAtRef.current < 600) return;
+      pinchOpenedAtRef.current = now;
+      if (longPressedRef.current) {
+        longPressedRef.current = false;
+        onFocusModeChange(false);
+      }
+      if (Platform.OS !== 'web') {
+        void Haptics.selectionAsync().catch(() => {});
+      }
+      onOpenLightbox(post, idx);
+    },
+    [onFocusModeChange, onOpenLightbox, post],
+  );
+
   const railMaxW = Math.max(120, width - 32);
   const usableStageH = Math.max(200, stageSize.height - SPACE.sm);
   const maxCarouselH = Math.max(
@@ -295,6 +316,17 @@ export const FeedSlide = memo(function FeedSlide({
   const isWideOrSquare =
     media.length === 1 && getDisplayRatio(media[0], fallbackRatio) >= 0.85;
 
+  // Two fingers anywhere on the media stage = pinch intent → open the zoomable
+  // lightbox. Captured before the feed / carousel scrollers and the image Pressable.
+  const pinchIdx = media.length > 1 ? safeIdx : 0;
+  const pinchTarget = media[pinchIdx];
+  const canPinchOpen = Boolean(pinchTarget && !isVideoMedia(pinchTarget));
+  const isPinchTouch = useCallback(
+    (e: GestureResponderEvent) =>
+      canPinchOpen && (e.nativeEvent.touches?.length ?? 0) >= 2,
+    [canPinchOpen],
+  );
+
   return (
     <View style={[styles.slide, { width, height, backgroundColor: palette.bg }]}>
       <Animated.View
@@ -307,6 +339,10 @@ export const FeedSlide = memo(function FeedSlide({
           },
         ]}
         onLayout={onStageLayout}
+        onStartShouldSetResponderCapture={isPinchTouch}
+        onMoveShouldSetResponderCapture={isPinchTouch}
+        onResponderGrant={() => handleImagePinch(pinchIdx)}
+        onResponderTerminationRequest={() => false}
       >
         {palette.isDark && ambientUri && isNearby ? (
           <View pointerEvents="none" style={styles.ambientWrap}>

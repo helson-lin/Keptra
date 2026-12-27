@@ -2,7 +2,13 @@ import { type MutableRefObject, useCallback, useEffect, useMemo, useRef, useStat
 import { AppState, Platform } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 
-import { fetchJobs, invalidateRouteCache, submitDownload } from '../api';
+import {
+  checkRouteOnResume,
+  executeWithFailover,
+  fetchJobs,
+  invalidateRouteCache,
+  submitDownload,
+} from '../api';
 import type { ClipboardPromptSpec } from '../components/BottomTabBar';
 import { extractTweetUrls, humanizeError } from '../format';
 import { useI18n } from '../i18n';
@@ -48,7 +54,6 @@ export function useClipboardAndJobs({
 
       let ticks = 0;
       const token = server.apiToken;
-      const baseUrl = activeBaseUrlRef.current;
 
       jobPollTimerRef.current = setInterval(() => {
         ticks += 1;
@@ -60,8 +65,10 @@ export function useClipboardAndJobs({
           pendingJobIdsRef.current.clear();
           return;
         }
-        void fetchJobs(baseUrl, token, 25)
-          .then((items) => {
+        void executeWithFailover(server, (url, timeoutMs) =>
+          fetchJobs(url, token, 25, timeoutMs),
+        )
+          .then(({ result: items }) => {
             let anyDone = false;
             let failedMsg: string | null = null;
             for (const id of Array.from(pendingJobIdsRef.current)) {
@@ -89,7 +96,7 @@ export function useClipboardAndJobs({
           .catch(() => {});
       }, 2000);
     },
-    [server.apiToken, activeBaseUrlRef, silentSyncLatest, showToast, t],
+    [server, silentSyncLatest, showToast, t],
   );
 
   // Foreground resume: check clipboard URL (iOS/Android) & silently refresh gallery if stale
@@ -99,6 +106,8 @@ export function useClipboardAndJobs({
       if (Date.now() - lastSyncAtRef.current > 15000) {
         invalidateRouteCache(server.id);
         void silentSyncLatest(false);
+      } else if (server.remoteUrl) {
+        void checkRouteOnResume(server);
       }
       if (!server.apiToken?.trim()) return;
       if (Date.now() - selfCopiedAtRef.current < 8000) return;
@@ -121,7 +130,7 @@ export function useClipboardAndJobs({
       }
     });
     return () => sub.remove();
-  }, [server.id, server.apiToken, lastSyncAtRef, selfCopiedAtRef, silentSyncLatest]);
+  }, [server, lastSyncAtRef, selfCopiedAtRef, silentSyncLatest]);
 
   const handleClipboardIngest = useCallback(async () => {
     setClipboardPromptVisible(false);
@@ -138,11 +147,11 @@ export function useClipboardAndJobs({
         showToast(t('feed.clipAlreadySubmitted'));
         return;
       }
-      const res = await submitDownload(
-        activeBaseUrlRef.current,
-        server.apiToken,
-        urls,
-        true,
+      const { result: res } = await executeWithFailover(
+        server,
+        (url, timeoutMs) =>
+          submitDownload(url, server.apiToken!, urls, true, timeoutMs),
+        { idempotent: false },
       );
       if (res.queued > 0) {
         lastIngestedClipRef.current = key;
@@ -158,7 +167,7 @@ export function useClipboardAndJobs({
         err instanceof Error ? err.message : t('feed.ingestErrorFallback'),
       );
     }
-  }, [server.apiToken, activeBaseUrlRef, showToast, trackIngestJobs, t]);
+  }, [server, showToast, trackIngestJobs, t]);
 
   const handleDismissClipboard = useCallback(() => {
     setClipboardPromptVisible(false);

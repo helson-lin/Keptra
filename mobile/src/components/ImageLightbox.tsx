@@ -4,12 +4,8 @@ import {
   Animated,
   Easing,
   Modal,
-  type NativeScrollEvent,
-  type NativeSyntheticEvent,
   PanResponder,
   Platform,
-  Pressable,
-  ScrollView,
   StyleSheet,
   Text,
   useWindowDimensions,
@@ -25,6 +21,7 @@ import { useI18n } from '../i18n';
 import type { Palette } from '../theme';
 import type { MediaItem, Post } from '../types';
 import { Icon, prefetchImages, ProgressiveImage, ScalePressable } from './ui';
+import { ZoomableImageView } from './ZoomableImageView';
 
 const TALL_RATIO_THRESHOLD = 0.56;
 
@@ -36,7 +33,8 @@ const WEB_NO_SELECT =
 /**
  * X-style fullscreen image lightbox with hardened gesture physics:
  * - Single-touch horizontal drag paging (never steals 2-finger pinch zoom)
- * - Syncs native iOS zoomScale so zoomed panning never triggers accidental paging
+ * - JS pinch / double-tap zoom (ZoomableImageView) on every platform; while
+ *   zoomed the pager never steals panning
  * - Tighter back-swipe angle guard on ultra-tall scrollable infographics
  * - Syncs viewed frame back to FeedSlide on index change & close (immune to mixed video/image drift)
  * - Self-contained inline save status feedback (never hidden behind Modal backdrop)
@@ -83,10 +81,8 @@ export function ImageLightbox({
 
   const [mounted, setMounted] = useState(visible);
   const [index, setIndex] = useState(resolvedInitial);
-  const [zoomed, setZoomed] = useState(false);
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved'>('idle');
 
-  const lastTapRef = useRef(0);
   const tokenRef = useRef(0);
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const dragModeRef = useRef<'none' | 'pageX' | 'backX' | 'dismissY'>('none');
@@ -113,8 +109,8 @@ export function ImageLightbox({
   safeIdxRef.current = safeIdx;
   const imagesLenRef = useRef(imageEntries.length);
   imagesLenRef.current = imageEntries.length;
-  const zoomedRef = useRef(zoomed);
-  zoomedRef.current = zoomed;
+  // Set by ZoomableImageView; read by the pager PanResponder (no re-render needed).
+  const zoomedRef = useRef(false);
   const isTallRef = useRef(isCurrentTall);
   isTallRef.current = isCurrentTall;
   const winWRef = useRef(winW);
@@ -134,7 +130,6 @@ export function ImageLightbox({
     if (visible) {
       setIndex(resolvedInitial);
       safeIdxRef.current = resolvedInitial;
-      setZoomed(false);
       zoomedRef.current = false;
       setSaveState('idle');
       dragX.setValue(0);
@@ -194,7 +189,6 @@ export function ImageLightbox({
       const changed = target !== safeIdxRef.current;
       setIndex(target);
       safeIdxRef.current = target;
-      setZoomed(false);
       zoomedRef.current = false;
       setSaveState('idle');
 
@@ -409,30 +403,9 @@ export function ImageLightbox({
     [dragX, dragY, fadeAnim, pageOffset],
   );
 
-  const handleImageTap = useCallback(() => {
-    const now = Date.now();
-    if (now - lastTapRef.current < 280) {
-      setZoomed((z) => {
-        zoomedRef.current = !z;
-        return !z;
-      });
-    }
-    lastTapRef.current = now;
+  const handleZoomChange = useCallback((z: boolean) => {
+    zoomedRef.current = z;
   }, []);
-
-  const handleZoomScroll = useCallback(
-    (e: NativeSyntheticEvent<NativeScrollEvent>) => {
-      const z = (e.nativeEvent as unknown as { zoomScale?: number }).zoomScale;
-      if (typeof z === 'number') {
-        const isZ = z > 1.03;
-        if (isZ !== zoomedRef.current) {
-          zoomedRef.current = isZ;
-          setZoomed(isZ);
-        }
-      }
-    },
-    [],
-  );
 
   const handleSavePress = useCallback(async () => {
     if (!activePost || !current || saveState === 'saving') return;
@@ -547,7 +520,6 @@ export function ImageLightbox({
                 (winH - insets.top - insets.bottom - 120) * ratio,
               );
               const fitH = fitW / ratio;
-              const isPageZoomed = zoomed && pageIdx === safeIdx;
 
               return (
                 <View
@@ -555,79 +527,48 @@ export function ImageLightbox({
                   style={{ width: winW, height: winH }}
                 >
                   {isTall ? (
-                    <ScrollView
-                      style={styles.full}
-                      nestedScrollEnabled
-                      directionalLockEnabled
-                      contentContainerStyle={{
-                        paddingTop: insets.top + 56,
-                        paddingBottom: Math.max(88, insets.bottom + 76),
-                      }}
-                      showsVerticalScrollIndicator
+                    // Tall infographics: one-finger drag scrolls, pinch / double-tap zoom.
+                    <ZoomableImageView
+                      width={winW}
+                      height={winH}
+                      contentWidth={winW}
+                      contentHeight={tallHeight}
+                      padTop={insets.top + 56}
+                      padBottom={Math.max(88, insets.bottom + 76)}
+                      active={pageIdx === safeIdx}
+                      onZoomChange={handleZoomChange}
                     >
-                      <View pointerEvents="none">
-                        <ProgressiveImage
-                          uri={item.url}
-                          palette={palette}
-                          contentFit="cover"
-                          priority="high"
-                          showCenterSpinner
-                          darkBackdrop
-                          style={{ width: winW, height: tallHeight }}
-                        />
-                      </View>
-                    </ScrollView>
-                  ) : Platform.OS === 'ios' || isPageZoomed ? (
-                    <ScrollView
-                      style={styles.full}
-                      nestedScrollEnabled
-                      directionalLockEnabled
-                      contentContainerStyle={styles.centerContent}
-                      maximumZoomScale={4}
-                      minimumZoomScale={1}
-                      centerContent
-                      onScroll={handleZoomScroll}
-                      scrollEventThrottle={32}
-                      showsHorizontalScrollIndicator={false}
-                      showsVerticalScrollIndicator={false}
-                    >
-                      <Pressable onPress={handleImageTap}>
-                        <View pointerEvents="none">
-                          <ProgressiveImage
-                            uri={item.url}
-                            palette={palette}
-                            contentFit="contain"
-                            priority="high"
-                            showCenterSpinner
-                            darkBackdrop
-                            style={{
-                              width: isPageZoomed
-                                ? Math.min(winW * 1.9, fitW * 2)
-                                : fitW,
-                              height: isPageZoomed
-                                ? Math.min(winH * 1.9, fitH * 2)
-                                : fitH,
-                            }}
-                          />
-                        </View>
-                      </Pressable>
-                    </ScrollView>
+                      <ProgressiveImage
+                        uri={item.url}
+                        palette={palette}
+                        contentFit="cover"
+                        priority="high"
+                        showCenterSpinner
+                        darkBackdrop
+                        allowDownscaling={false}
+                        style={{ width: winW, height: tallHeight }}
+                      />
+                    </ZoomableImageView>
                   ) : (
-                    <View style={[styles.full, styles.centerContent]}>
-                      <Pressable onPress={handleImageTap}>
-                        <View pointerEvents="none">
-                          <ProgressiveImage
-                            uri={item.url}
-                            palette={palette}
-                            contentFit="contain"
-                            priority="high"
-                            showCenterSpinner
-                            darkBackdrop
-                            style={{ width: fitW, height: fitH }}
-                          />
-                        </View>
-                      </Pressable>
-                    </View>
+                    <ZoomableImageView
+                      width={winW}
+                      height={winH}
+                      contentWidth={fitW}
+                      contentHeight={fitH}
+                      active={pageIdx === safeIdx}
+                      onZoomChange={handleZoomChange}
+                    >
+                      <ProgressiveImage
+                        uri={item.url}
+                        palette={palette}
+                        contentFit="contain"
+                        priority="high"
+                        showCenterSpinner
+                        darkBackdrop
+                        allowDownscaling={false}
+                        style={{ width: fitW, height: fitH }}
+                      />
+                    </ZoomableImageView>
                   )}
                 </View>
               );

@@ -24,6 +24,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Clipboard from 'expo-clipboard';
 
+import { reportMediaLoadError, resolveServerEndpoint } from '../api';
 import { BottomTabBar, getBottomBarHeight } from '../components/BottomTabBar';
 import { DetailModal } from '../components/DetailModal';
 import { DiscoverTab } from '../components/DiscoverTab';
@@ -355,10 +356,13 @@ export function FeedScreen({
       }
       if (!silent) showToast(t('feed.saving'));
       const res = await saveMediaItem(target, post.id);
+      if (!res.ok) {
+        void reportMediaLoadError(server, target.url);
+      }
       if (!silent) showToast(res.message);
       return res.ok;
     },
-    [showToast, t],
+    [server, showToast, t],
   );
 
   const handleCopyLink = useCallback(
@@ -372,14 +376,17 @@ export function FeedScreen({
 
   const handleSaveAll = useCallback(
     async (post: Post) => {
-      const res = await downloadPostBundle(
-        activeBaseUrlRef.current,
-        post,
-        server.apiToken,
-      );
+      let baseUrl = activeBaseUrlRef.current;
+      try {
+        const ep = await resolveServerEndpoint(server, false);
+        baseUrl = ep.url;
+      } catch {
+        /* fall back to last known active URL */
+      }
+      const res = await downloadPostBundle(baseUrl, post, server.apiToken);
       showToast(res.message);
     },
-    [activeBaseUrlRef, server.apiToken, showToast],
+    [activeBaseUrlRef, server, showToast],
   );
 
   const handleRandom = useCallback(() => {
@@ -625,7 +632,7 @@ export function FeedScreen({
                 subtitle={error}
                 primaryAction={{
                   label: t('common.retry'),
-                  onPress: () => void loadFirstPage(false),
+                  onPress: () => void loadFirstPage(true),
                 }}
                 secondaryAction={{
                   label: t('feed.switchServer'),
@@ -833,7 +840,12 @@ export function FeedScreen({
 
       <ImageLightbox
         visible={lightboxTarget !== null}
-        post={lightboxTarget?.post ?? null}
+        post={
+          lightboxTarget
+            ? (posts.find((p) => p.id === lightboxTarget.post.id) ??
+              lightboxTarget.post)
+            : null
+        }
         initialMediaIndex={lightboxTarget?.mediaIndex ?? 0}
         palette={palette}
         onClose={() => setLightboxTarget(null)}
@@ -844,7 +856,12 @@ export function FeedScreen({
       <DetailModal
         visible={detailTarget !== null}
         palette={palette}
-        post={detailTarget?.post ?? null}
+        post={
+          detailTarget
+            ? (posts.find((p) => p.id === detailTarget.post.id) ??
+              detailTarget.post)
+            : null
+        }
         mediaIndex={detailTarget?.mediaIndex ?? 0}
         tags={tags}
         onClose={() => setDetailTarget(null)}

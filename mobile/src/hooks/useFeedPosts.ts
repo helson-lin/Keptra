@@ -1,10 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import {
+  executeWithFailover,
   fetchPosts,
   fetchTags,
+  getCachedRoute,
   invalidateRouteCache,
+  normalizeBaseUrl,
+  reportMediaLoadError,
   resolveServerEndpoint,
+  rewritePostMediaUrls,
+  setActiveMediaErrorHandler,
+  subscribeRouteChange,
 } from '../api';
 import { prefetchImages } from '../components/ui';
 import { DEFAULT_SORT, sortMedia } from '../format';
@@ -45,40 +52,90 @@ export function useFeedPosts({
   const [refreshing, setRefreshing] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [activeBaseUrl, setActiveBaseUrl] = useState(server.baseUrl);
-  const [activeRoute, setActiveRoute] = useState<ActiveRouteKind>('lan');
+  const [activeBaseUrl, setActiveBaseUrl] = useState(
+    () => getCachedRoute(server)?.url ?? normalizeBaseUrl(server.baseUrl),
+  );
+  const [activeRoute, setActiveRoute] = useState<ActiveRouteKind>(
+    () => getCachedRoute(server)?.route ?? 'lan',
+  );
 
-  const activeBaseUrlRef = useRef(server.baseUrl);
+  const activeBaseUrlRef = useRef(activeBaseUrl);
   activeBaseUrlRef.current = activeBaseUrl;
+  const activeRouteRef = useRef<ActiveRouteKind>(activeRoute);
+  activeRouteRef.current = activeRoute;
+  const hasResolvedOnceRef = useRef(false);
   const offsetRef = useRef(0);
   const loadingMoreRef = useRef(false);
   const lastSyncAtRef = useRef(0);
 
+  const applyRouteUpdate = useCallback(
+    (url: string, route: ActiveRouteKind, notifySwitch: boolean) => {
+      const prevRoute = activeRouteRef.current;
+      const prevUrl = activeBaseUrlRef.current;
+      activeBaseUrlRef.current = url;
+      activeRouteRef.current = route;
+      setActiveBaseUrl(url);
+      setActiveRoute(route);
+
+      if (prevUrl && prevUrl !== url) {
+        setPosts((prev) => {
+          let changed = false;
+          const next = prev.map((p) => {
+            const rewritten = rewritePostMediaUrls(p, server, url);
+            if (rewritten !== p) changed = true;
+            return rewritten;
+          });
+          return changed ? next : prev;
+        });
+      }
+
+      if (notifySwitch && hasResolvedOnceRef.current && prevRoute !== route) {
+        showToast(
+          route === 'remote'
+            ? t('feed.switchedToRemote')
+            : t('feed.switchedToLan'),
+        );
+      }
+      hasResolvedOnceRef.current = true;
+    },
+    [server, showToast, t],
+  );
+
   useEffect(() => {
     invalidateRouteCache(server.id);
-    setActiveBaseUrl(server.baseUrl);
+    hasResolvedOnceRef.current = false;
+    const lan = normalizeBaseUrl(server.baseUrl);
+    activeBaseUrlRef.current = lan;
+    activeRouteRef.current = 'lan';
+    setActiveBaseUrl(lan);
     setActiveRoute('lan');
   }, [server.id, server.baseUrl, server.remoteUrl]);
 
-  const resolveActiveUrl = useCallback(
-    async (forceReprobe = false): Promise<string> => {
-      const { url, route } = await resolveServerEndpoint(server, forceReprobe);
-      activeBaseUrlRef.current = url;
-      setActiveBaseUrl(url);
-      setActiveRoute(route);
-      return url;
-    },
-    [server],
-  );
+  useEffect(() => {
+    const unsub = subscribeRouteChange(server.id, ({ url, route }) => {
+      applyRouteUpdate(url, route, true);
+    });
+    setActiveMediaErrorHandler((uri) => {
+      void reportMediaLoadError(server, uri);
+    });
+    return () => {
+      unsub();
+      setActiveMediaErrorHandler(null);
+    };
+  }, [server, applyRouteUpdate]);
 
   const silentSyncLatest = useCallback(
     async (notifyNew = false) => {
       try {
-        const baseUrl = await resolveActiveUrl(false);
-        const [page, tagItems] = await Promise.all([
-          fetchPosts(baseUrl, filters, PAGE_SIZE, 0, server.apiToken),
-          fetchTags(baseUrl, server.apiToken).catch(() => []),
-        ]);
+        const { result: page, url: baseUrl, route } = await executeWithFailover(
+          server,
+          (url, timeoutMs) =>
+            fetchPosts(url, filters, PAGE_SIZE, 0, server.apiToken, timeoutMs),
+        );
+        applyRouteUpdate(baseUrl, route, true);
+        const tagItems = await fetchTags(baseUrl, server.apiToken).catch(
+          () => [],
+        );
         lastSyncAtRef.current = Date.now();
         setPosts((prev) => {
           const prevHead = prev[0]?.id;
@@ -90,7 +147,9 @@ export function useFeedPosts({
             const freshIds = new Set(page.items.map((p) => p.id));
             const merged = [
               ...page.items,
-              ...prev.filter((p) => !freshIds.has(p.id)),
+              ...prev
+                .filter((p) => !freshIds.has(p.id))
+                .map((p) => rewritePostMediaUrls(p, server, baseUrl)),
             ];
             offsetRef.current = merged.length;
             return merged;
@@ -104,7 +163,7 @@ export function useFeedPosts({
         /* silent background sync failure is non-fatal */
       }
     },
-    [resolveActiveUrl, server.apiToken, filters, total, showToast, t],
+    [server, filters, total, applyRouteUpdate, showToast, t],
   );
 
   const loadFirstPage = useCallback(
@@ -113,11 +172,19 @@ export function useFeedPosts({
       else setLoading(true);
       setError(null);
       try {
-        const baseUrl = await resolveActiveUrl(isRefresh);
-        const [page, tagItems] = await Promise.all([
-          fetchPosts(baseUrl, filters, PAGE_SIZE, 0, server.apiToken),
-          fetchTags(baseUrl, server.apiToken).catch(() => []),
-        ]);
+        if (isRefresh) {
+          const probed = await resolveServerEndpoint(server, true);
+          applyRouteUpdate(probed.url, probed.route, true);
+        }
+        const { result: page, url: baseUrl, route } = await executeWithFailover(
+          server,
+          (url, timeoutMs) =>
+            fetchPosts(url, filters, PAGE_SIZE, 0, server.apiToken, timeoutMs),
+        );
+        applyRouteUpdate(baseUrl, route, true);
+        const tagItems = await fetchTags(baseUrl, server.apiToken).catch(
+          () => [],
+        );
         lastSyncAtRef.current = Date.now();
         setPosts(page.items);
         setTotal(page.total);
@@ -131,7 +198,7 @@ export function useFeedPosts({
         setRefreshing(false);
       }
     },
-    [resolveActiveUrl, server.apiToken, filters, onResetPosition, t],
+    [server, filters, applyRouteUpdate, onResetPosition, t],
   );
 
   useEffect(() => {
@@ -169,16 +236,25 @@ export function useFeedPosts({
     loadingMoreRef.current = true;
     setLoadingMore(true);
     try {
-      const page = await fetchPosts(
-        activeBaseUrlRef.current,
-        filters,
-        PAGE_SIZE,
-        offsetRef.current,
-        server.apiToken,
+      const { result: page, url: baseUrl, route } = await executeWithFailover(
+        server,
+        (url, timeoutMs) =>
+          fetchPosts(
+            url,
+            filters,
+            PAGE_SIZE,
+            offsetRef.current,
+            server.apiToken,
+            timeoutMs,
+          ),
       );
+      applyRouteUpdate(baseUrl, route, true);
       setPosts((prev) => {
         const seen = new Set(prev.map((p) => p.id));
-        const next = [...prev, ...page.items.filter((p) => !seen.has(p.id))];
+        const next = [
+          ...prev.map((p) => rewritePostMediaUrls(p, server, baseUrl)),
+          ...page.items.filter((p) => !seen.has(p.id)),
+        ];
         offsetRef.current = next.length;
         return next;
       });
@@ -189,7 +265,7 @@ export function useFeedPosts({
       loadingMoreRef.current = false;
       setLoadingMore(false);
     }
-  }, [server.apiToken, filters, loading, refreshing, total]);
+  }, [server, filters, loading, refreshing, total, applyRouteUpdate]);
 
   const clearFilters = useCallback(() => {
     setFilters({
