@@ -7,7 +7,9 @@ import { MONO_FONT, RADIUS, SPACE, TYPE } from '../design/tokens';
 import {
   formatCount,
   getMetaParts,
+  isThreadsPost,
   isVideoMedia,
+  isXhsPost,
   sortMedia,
   SYSTEM_TAGS,
 } from '../format';
@@ -388,7 +390,13 @@ export function DetailModal({
             onPress={() => void handleCopy()}
           />
           <Button
-            label={t('detail.openOnX')}
+            label={
+              isThreadsPost(activePost)
+                ? t('detail.openOnThreads')
+                : isXhsPost(activePost)
+                  ? t('detail.openOnXhs')
+                  : t('detail.openOnX')
+            }
             icon="external"
             palette={palette}
             variant="secondary"

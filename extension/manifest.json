@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Keptra Saver",
   "version": "1.2.0",
-  "description": "Save X/Twitter posts to your Keptra download queue with a single click.",
+  "description": "Save X (Twitter), Threads, and Xiaohongshu posts to your Keptra download queue with a single click.",
   "permissions": ["storage", "contextMenus", "activeTab"],
   "host_permissions": ["http://*/*", "https://*/*"],
   "icons": {
@@ -28,7 +28,16 @@
   },
   "content_scripts": [
     {
-      "matches": ["https://x.com/*", "https://twitter.com/*"],
+      "matches": [
+        "https://x.com/*",
+        "https://twitter.com/*",
+        "https://www.threads.net/*",
+        "https://threads.net/*",
+        "https://www.threads.com/*",
+        "https://threads.com/*",
+        "https://www.xiaohongshu.com/*",
+        "https://xiaohongshu.com/*"
+      ],
       "js": ["i18n.js", "content.js"],
       "css": ["content.css"],
       "run_at": "document_idle"

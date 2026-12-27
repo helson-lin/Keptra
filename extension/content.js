@@ -87,8 +87,28 @@
     }
   }
 
-  /** Extract canonical X status info from a tweet article element. */
+  const IS_THREADS = /(?:^|\.)threads\.(?:net|com)$/i.test(location.hostname)
+
+  /** Extract canonical X or Threads post info from a post container element. */
   function extractTweetInfo(article) {
+    if (IS_THREADS) {
+      const anchors = article.querySelectorAll('a[href*="/post/"]')
+      let fallback = null
+      for (const anchor of anchors) {
+        if (anchor.closest('[data-pressable-container="true"]') !== article) continue
+        const href = anchor.getAttribute('href') || ''
+        const match = href.match(/^\/@([A-Za-z0-9._]+)\/post\/([A-Za-z0-9_-]+)/)
+        if (!match) continue
+        const info = {
+          url: `https://www.threads.com/@${match[1]}/post/${match[2]}`,
+          id: `threads_${match[2]}`,
+        }
+        if (anchor.querySelector('time')) return info
+        if (!fallback) fallback = info
+      }
+      return fallback
+    }
+
     const anchors = article.querySelectorAll('a[href*="/status/"]')
     let fallback = null
     for (const anchor of anchors) {
@@ -105,8 +125,26 @@
     return fallback
   }
 
-  /** The action bar is the last role=group container inside a tweet article. */
+  /** Locate the post action bar for X or Threads. */
   function actionBar(article) {
+    if (IS_THREADS) {
+      // Threads renders like/reply/repost/share as sibling button wrappers containing SVGs.
+      const candidates = Array.from(article.querySelectorAll('div'))
+      for (let i = candidates.length - 1; i >= 0; i--) {
+        const el = candidates[i]
+        if (el.closest('[data-pressable-container="true"]') !== article) continue
+        const directButtons = Array.from(el.children).filter(
+          (child) =>
+            !child.classList.contains('xb-save') &&
+            (child.getAttribute('role') === 'button' || child.querySelector('[role="button"]')) &&
+            child.querySelector('svg')
+        )
+        if (directButtons.length >= 3 && directButtons.length <= 6) {
+          return el
+        }
+      }
+      return null
+    }
     const groups = article.querySelectorAll('div[role="group"]')
     return groups.length ? groups[groups.length - 1] : null
   }
@@ -411,7 +449,7 @@
     const bar = actionBar(article)
     if (!bar) return
 
-    const existing = article.querySelector('.xb-save')
+    const existing = bar.querySelector(':scope > .xb-save')
     if (existing) {
       article.dataset.xbEnhanced = '1'
       return
@@ -450,6 +488,16 @@
 
   function scan(root) {
     const scope = root && root.querySelectorAll ? root : document
+    if (IS_THREADS) {
+      scope
+        .querySelectorAll('[data-pressable-container="true"]')
+        .forEach((container) => {
+          if (container.querySelector('a[href*="/post/"]')) {
+            enhance(container)
+          }
+        })
+      return
+    }
     scope
       .querySelectorAll('article[data-testid="tweet"]')
       .forEach((article) => enhance(article))

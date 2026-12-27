@@ -83,17 +83,45 @@ class JobRunner:
             tweet_id = downloader.parse_tweet_id(url)
             if not tweet_id:
                 raise downloader.DownloadError(
-                    "无法识别的链接，请使用 https://x.com/<用户>/status/<id> 形式"
+                    "无法识别的链接，请使用 X / Threads / 小红书 帖子链接"
                 )
+            is_threads = downloader.is_threads_post_id(tweet_id)
+            is_xhs = downloader.is_xhs_post_id(tweet_id)
+            is_direct_platform = is_threads or is_xhs
             set_job(post_id=tweet_id, stage="获取推文信息", progress=0.06)
 
-            meta = downloader.fetch_tweet_meta(tweet_id)
+            if is_threads:
+                meta = downloader.fetch_threads_meta(tweet_id, url=url)
+                if meta is None:
+                    raise downloader.DownloadError(
+                        "无法获取 Threads 帖子信息，帖子可能已被删除、设为私密或需要登录"
+                    )
+                if meta.get("id") and meta["id"] != tweet_id:
+                    tweet_id = meta["id"]
+                    set_job(post_id=tweet_id)
+            elif is_xhs:
+                meta = downloader.fetch_xhs_meta(tweet_id, url=url)
+                if meta is None:
+                    raise downloader.DownloadError(
+                        "无法获取小红书笔记信息，链接可能缺少 xsec_token、笔记不可见或需配置 Cookie"
+                    )
+                if meta.get("id") and meta["id"] != tweet_id:
+                    tweet_id = meta["id"]
+                    set_job(post_id=tweet_id)
+            else:
+                meta = downloader.fetch_tweet_meta(tweet_id)
 
+            canonical_url = downloader.canonical_post_url(tweet_id, url)
+            source_name = (
+                "threads"
+                if is_threads
+                else ("xiaohongshu" if is_xhs else ("syndication" if meta else "ytdlp"))
+            )
             post = {
                 "id": tweet_id,
-                "url": f"https://x.com/i/status/{tweet_id}",
+                "url": canonical_url,
                 "status": "downloading",
-                "source": "syndication" if meta else "ytdlp",
+                "source": source_name,
                 "author_name": None, "author_handle": None, "author_avatar": None,
                 "author_verified": 0, "text": "", "lang": None, "created_at": None,
                 "favorite_count": 0, "reply_count": 0, "media_kind": "text",
@@ -130,22 +158,31 @@ class JobRunner:
             has_video = bool(meta and downloader.best_video_url(meta)[0])
             has_photos = bool(meta and downloader.image_urls(meta))
 
-            # 1) video via yt-dlp (fallback to direct MP4 when metadata exposes a stream URL)
-            if has_video or meta is None:
-                def on_progress(fraction: float, stage: str) -> None:
-                    nonlocal last_progress_emit
-                    prog = 0.1 + fraction * 0.7
-                    db.update_job(job_id, progress=prog, stage=stage)
-                    now_ts = time.monotonic()
-                    if fraction >= 1.0 or (now_ts - last_progress_emit) >= 0.25:
-                        last_progress_emit = now_ts
-                        self._emit_job(job_id, status="running", progress=prog, stage=stage)
+            def on_progress(fraction: float, stage: str) -> None:
+                nonlocal last_progress_emit
+                prog = 0.1 + fraction * 0.7
+                db.update_job(job_id, progress=prog, stage=stage)
+                now_ts = time.monotonic()
+                if fraction >= 1.0 or (now_ts - last_progress_emit) >= 0.25:
+                    last_progress_emit = now_ts
+                    self._emit_job(job_id, status="running", progress=prog, stage=stage)
 
+            # 1) videos: Threads & Xiaohongshu download MP4s directly;
+            #    X uses yt-dlp first with direct MP4 fallback.
+            if is_direct_platform:
+                if has_video and meta:
+                    set_job(stage="下载视频", progress=0.1)
+                    saved_videos, failed_videos = downloader.download_videos_direct(
+                        meta, dest_dir, settings, on_progress
+                    )
+                    media_items.extend(saved_videos)
+                    errors.extend(failed_videos)
+            elif has_video or meta is None:
                 set_job(stage="下载视频", progress=0.1)
                 try:
                     media_items.append(
                         downloader.download_video(
-                            meta or {"url": f"https://x.com/i/status/{tweet_id}"},
+                            meta or {"url": canonical_url},
                             dest_dir, settings, on_progress,
                         )
                     )
@@ -162,18 +199,34 @@ class JobRunner:
                     else:
                         errors.append(str(exc))
 
-            # 2) photos (also the fallback when a tweet has no video)
-            if has_photos:
+            # 2) photos (also the fallback when a post has no video)
+            if has_photos and meta:
                 set_job(stage="下载图片", progress=0.85)
                 saved, failed = downloader.download_photos(meta, dest_dir)
                 media_items.extend(saved)
                 errors.extend(failed)
+
+            if is_direct_platform and len(media_items) > 1:
+                media_items.sort(key=lambda m: (m.get("position") is None, m.get("position", 0)))
 
             # 3) poster for the card thumbnail
             if meta:
                 poster = downloader.download_poster(meta, dest_dir)
                 if poster:
                     post["poster_path"] = poster
+
+            # Meta / XHS CDN avatar URLs carry signed expiry timestamps; cache locally when not using R2.
+            if (
+                is_direct_platform
+                and not storage.enabled()
+                and isinstance(post.get("author_avatar"), str)
+                and post["author_avatar"].startswith("https://")
+            ):
+                try:
+                    cached_avatar = downloader.download_avatar(post["author_avatar"])
+                    post["author_avatar"] = downloader._media_relative(cached_avatar)
+                except Exception:  # noqa: BLE001 - non-fatal avatar caching
+                    pass
 
             if not media_items and errors:
                 raise downloader.DownloadError("; ".join(errors))

@@ -32,8 +32,10 @@ import {
   getMetaParts,
   getSortOptions,
   humanizeError,
+  isThreadsPost,
   isValidTweetUrl,
   isVideoMedia,
+  isXhsPost,
   parseJobMeta,
   shortJobUrl,
   sortMedia,
@@ -54,15 +56,31 @@ describe('mobile/src/format', () => {
       Check this out: https://fxtwitter.com/alice/status/123456789012?s=20
       and duplicate https://x.com/alice/status/123456789012
       plus https://vxtwitter.com/bob/statuses/987654321098
+      and Threads https://www.threads.net/@natgeo/post/C8H5FiCtESk?xmt=1
+      duplicate Threads https://threads.com/@natgeo/post/C8H5FiCtESk
+      short Threads https://www.threads.com/t/DhE9iJPDHcR
+      share Threads https://www.threads.com/share/GurGhGZ33
+      小红书文案 http://xhslink.com/o/97LvNxmEgAw，复制本条信息
+      xhs full https://www.xiaohongshu.com/explore/6b138612000000000602463c?xsec_token=abc
       111222333444555
     `
     assert.deepEqual(extractTweetUrls(raw), [
       'https://x.com/alice/status/123456789012',
       'https://x.com/bob/status/987654321098',
+      'https://www.threads.com/@natgeo/post/C8H5FiCtESk',
+      'https://www.threads.com/t/DhE9iJPDHcR',
+      'https://www.threads.com/share/GurGhGZ33',
+      'https://www.xiaohongshu.com/explore/6b138612000000000602463c?xsec_token=abc',
+      'https://xhslink.com/o/97LvNxmEgAw',
       'https://x.com/i/status/111222333444555',
     ])
     assert.deepEqual(extractTweetUrls('   '), [])
     assert.equal(isValidTweetUrl('https://fixupx.com/u/status/1234567890'), true)
+    assert.equal(isValidTweetUrl('https://www.threads.com/@user.name/post/C8H5FiCtESk'), true)
+    assert.equal(isValidTweetUrl('https://threads.net/t/C8H5FiCtESk'), true)
+    assert.equal(isValidTweetUrl('https://www.threads.com/share/GurGhGZ33'), true)
+    assert.equal(isValidTweetUrl('https://xhslink.com/o/97LvNxmEgAw'), true)
+    assert.equal(isValidTweetUrl('https://www.xiaohongshu.com/explore/6b138612000000000602463c'), true)
     assert.equal(isValidTweetUrl('123456789012'), true)
     assert.equal(isValidTweetUrl(''), false)
     assert.equal(isValidTweetUrl('not-a-link'), false)
@@ -89,6 +107,16 @@ describe('mobile/src/format', () => {
       sortMedia(post).map((m) => m.url),
       ['a.jpg', 'b.jpg'],
     )
+    assert.equal(isThreadsPost({ id: 'threads_C8H5FiCtESk' }), true)
+    assert.equal(isThreadsPost({ source: 'threads' }), true)
+    assert.equal(isThreadsPost({ url: 'https://www.threads.com/@natgeo/post/C8H5FiCtESk' }), true)
+    assert.equal(isThreadsPost({ id: '123456', url: 'https://x.com/u/status/123456' }), false)
+    assert.equal(isThreadsPost(null), false)
+    assert.equal(isXhsPost({ id: 'xhs_6b138612000000000602463c' }), true)
+    assert.equal(isXhsPost({ source: 'xiaohongshu' }), true)
+    assert.equal(isXhsPost({ url: 'https://xhslink.com/o/97LvNxmEgAw' }), true)
+    assert.equal(isXhsPost({ id: '123456', url: 'https://x.com/u/status/123456' }), false)
+
     assert.equal(isVideoMedia({ kind: 'video' }), true)
     assert.equal(isVideoMedia({ kind: 'gif', mime: 'video/mp4' }), true)
     assert.equal(isVideoMedia({ kind: 'image' }), false)
@@ -100,8 +128,16 @@ describe('mobile/src/format', () => {
     assert.equal(parseJobMeta('https://x.com/i/status/1234', 'en').author, null)
     assert.equal(parseJobMeta('https://example.com/a/b', 'en').fallback, 'example.com/a/b')
     assert.equal(parseJobMeta('not-url', 'en').fallback, 'not-url')
+    const thMeta = parseJobMeta('https://www.threads.com/@natgeo/post/C8H5FiCtESk', 'en')
+    assert.equal(thMeta.author, '@natgeo')
+    assert.equal(thMeta.shortId, '#iCtESk')
     assert.equal(shortJobUrl('https://x.com/alice/status/123'), '@alice / status/123')
     assert.equal(shortJobUrl('https://x.com/i/status/123'), 'x.com / status/123')
+    assert.equal(shortJobUrl('https://www.threads.net/@natgeo/post/C8H5FiCtESk'), '@natgeo / post/C8H5FiCtESk')
+    assert.equal(shortJobUrl('https://www.threads.com/t/C8H5FiCtESk'), 'threads.com / t/C8H5FiCtESk')
+    assert.equal(shortJobUrl('https://www.threads.com/share/GurGhGZ33'), 'threads.com / share/GurGhGZ33')
+    assert.equal(shortJobUrl('https://xhslink.com/o/97LvNxmEgAw'), 'xhslink.com / 97LvNxmEgAw')
+    assert.equal(parseJobMeta('https://xhslink.com/o/97LvNxmEgAw', 'en').shortId, '#xmEgAw')
     assert.equal(shortJobUrl('not-url'), 'not-url')
 
     assert.equal(formatSize(0), '')

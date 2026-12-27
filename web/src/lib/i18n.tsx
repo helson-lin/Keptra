@@ -239,7 +239,7 @@ const MESSAGES_EN = {
   // BoardPage
   'board.srHeading': 'X Post Archive Board',
   'board.emptyTitle': 'No posts yet',
-  'board.emptyDesc': 'Paste an X link to start archiving your visual inspiration library',
+  'board.emptyDesc': 'Paste an X, Threads, or Xiaohongshu link to start archiving your visual inspiration library',
   'board.allLoaded': 'All {count} archived posts loaded',
 
   // TagFilterBar
@@ -256,7 +256,7 @@ const MESSAGES_EN = {
 
   // AddPostsDialog
   'addPosts.title': 'Add Posts',
-  'addPosts.desc': 'Paste X post URLs, one per line. Batch import is supported.',
+  'addPosts.desc': 'Paste X, Threads, or Xiaohongshu post URLs, one per line. Batch import is supported.',
   'addPosts.urlsLabel': 'Post URLs',
   'addPosts.validCount': '{count} valid URL(s) recognized',
   'addPosts.invalidCount': '({count} invalid will be skipped)',
@@ -747,7 +747,7 @@ const MESSAGES_ZH: Record<TranslationKey, string> = {
   // BoardPage
   'board.srHeading': '推文归档看板',
   'board.emptyTitle': '还没有推文',
-  'board.emptyDesc': '粘贴 X 链接开始归档你的视觉灵感库',
+  'board.emptyDesc': '粘贴 X、Threads 或小红书链接开始归档你的视觉灵感库',
   'board.allLoaded': '已加载全部 {count} 条归档',
 
   // TagFilterBar
@@ -764,7 +764,7 @@ const MESSAGES_ZH: Record<TranslationKey, string> = {
 
   // AddPostsDialog
   'addPosts.title': '添加推文',
-  'addPosts.desc': '粘贴 X 推文链接，每行一个，支持批量导入。',
+  'addPosts.desc': '粘贴 X、Threads 或小红书链接，每行一个，支持批量导入。',
   'addPosts.urlsLabel': '推文链接',
   'addPosts.validCount': '已识别 {count} 个有效链接',
   'addPosts.invalidCount': '（{count} 条无效格式将被跳过）',

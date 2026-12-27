@@ -34,11 +34,25 @@ export function isVideoMedia(
 const TWEET_URL_RE =
   /^https?:\/\/(?:www\.)?(?:twitter\.com|x\.com)\/[^/?#]+\/status(?:es)?\/\d+(?:[/?#].*)?$/i
 
+const THREADS_URL_RE =
+  /^https?:\/\/(?:www\.)?threads\.(?:net|com)\/(?:@[A-Za-z0-9._]+\/post|t|share)\/[A-Za-z0-9_-]+(?:\/(?:media)?)?(?:[/?#].*)?$/i
+
+const XHS_NOTE_RE =
+  /^https?:\/\/(?:www\.)?xiaohongshu\.com\/(?:explore|discovery\/item|user\/profile\/[A-Za-z0-9]+)\/[0-9a-f]{24}(?:[/?#].*)?$/i
+
+const XHS_SHORT_RE =
+  /^https?:\/\/(?:www\.)?xhslink\.com\/(?:[A-Za-z0-9]+\/)?[A-Za-z0-9_-]+(?:[/?#].*)?$/i
+
 export function isValidTweetUrl(raw: string): boolean {
   const s = raw.trim()
   if (!s) return false
   if (/^\d+$/.test(s)) return true
-  return TWEET_URL_RE.test(s)
+  return (
+    TWEET_URL_RE.test(s) ||
+    THREADS_URL_RE.test(s) ||
+    XHS_NOTE_RE.test(s) ||
+    XHS_SHORT_RE.test(s)
+  )
 }
 
 export function shortJobUrl(url: string): string {
@@ -48,6 +62,20 @@ export function shortJobUrl(url: string): string {
     if (m && /(?:^|\.)(?:x|twitter)\.com$/i.test(parsed.hostname)) {
       const handle = m[1] === 'i' ? 'x.com' : `@${m[1]}`
       return `${handle} / status/${m[2]}`
+    }
+    if (/(?:^|\.)threads\.(?:net|com)$/i.test(parsed.hostname)) {
+      const thUser = /^\/@([A-Za-z0-9._]+)\/post\/([A-Za-z0-9_-]+)/.exec(parsed.pathname)
+      if (thUser) return `@${thUser[1]} / post/${thUser[2]}`
+      const thShort = /^\/(t|share)\/([A-Za-z0-9_-]+)/.exec(parsed.pathname)
+      if (thShort) return `threads.com / ${thShort[1]}/${thShort[2]}`
+    }
+    if (/(?:^|\.)xiaohongshu\.com$/i.test(parsed.hostname)) {
+      const xhsNote = /^\/(?:explore|discovery\/item|user\/profile\/[A-Za-z0-9]+)\/([0-9a-f]{24})/i.exec(parsed.pathname)
+      if (xhsNote) return `xiaohongshu / ${xhsNote[1].slice(0, 8)}…`
+    }
+    if (/(?:^|\.)xhslink\.com$/i.test(parsed.hostname)) {
+      const xhsShort = /^\/(?:[A-Za-z0-9]+\/)?([A-Za-z0-9_-]+)/.exec(parsed.pathname)
+      if (xhsShort) return `xhslink.com / ${xhsShort[1]}`
     }
     return `${parsed.host}${parsed.pathname}${parsed.search}`.replace(/\/$/, '')
   } catch {

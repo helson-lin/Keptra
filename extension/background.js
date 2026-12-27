@@ -5,7 +5,56 @@ if (typeof importScripts === 'function') {
 const i18n = globalThis.XBoardI18n
 const CONTEXT_MENU_ID = 'xboard-save'
 const STATUS_URL = /^https?:\/\/(?:www\.)?(?:x\.com|twitter\.com)\/([A-Za-z0-9_]+)\/status\/(\d+)/i
+const THREADS_USER_URL =
+  /^https?:\/\/(?:www\.)?threads\.(?:net|com)\/@([A-Za-z0-9._]+)\/post\/([A-Za-z0-9_-]+)/i
+const THREADS_SHORT_URL =
+  /^https?:\/\/(?:www\.)?threads\.(?:net|com)\/(t|share)\/([A-Za-z0-9_-]+)/i
+const XHS_NOTE_URL =
+  /^https?:\/\/(?:www\.)?xiaohongshu\.com\/(?:explore|discovery\/item|user\/profile\/[A-Za-z0-9]+)\/([0-9a-f]{24})(?:[/?#].*)?$/i
+const XHS_SHORT_URL =
+  /^https?:\/\/(?:www\.)?xhslink\.com\/((?:[A-Za-z0-9]+\/)?([A-Za-z0-9_-]+))/i
 const SUBMIT_TIMEOUT_MS = 12000
+
+function parseSupportedPostUrl(rawUrl) {
+  const url = String(rawUrl || '')
+  const xMatch = url.match(STATUS_URL)
+  if (xMatch) {
+    return {
+      statusId: xMatch[2],
+      canonicalUrl: `https://x.com/${xMatch[1]}/status/${xMatch[2]}`,
+    }
+  }
+  const thUser = url.match(THREADS_USER_URL)
+  if (thUser) {
+    return {
+      statusId: `threads_${thUser[2]}`,
+      canonicalUrl: `https://www.threads.com/@${thUser[1]}/post/${thUser[2]}`,
+    }
+  }
+  const thShort = url.match(THREADS_SHORT_URL)
+  if (thShort) {
+    const kind = thShort[1].toLowerCase()
+    return {
+      statusId: kind === 'share' ? `threads_share_${thShort[2]}` : `threads_${thShort[2]}`,
+      canonicalUrl: `https://www.threads.com/${kind}/${thShort[2]}`,
+    }
+  }
+  const xhsNote = url.match(XHS_NOTE_URL)
+  if (xhsNote) {
+    return {
+      statusId: `xhs_${xhsNote[1].toLowerCase()}`,
+      canonicalUrl: url.replace(/^http:\/\//i, 'https://'),
+    }
+  }
+  const xhsShort = url.match(XHS_SHORT_URL)
+  if (xhsShort) {
+    return {
+      statusId: `xhs_share_${xhsShort[2]}`,
+      canonicalUrl: `https://xhslink.com/${xhsShort[1]}`,
+    }
+  }
+  return null
+}
 
 let badgeTimer = null
 
@@ -139,7 +188,16 @@ function createContextMenu(locale) {
         id: CONTEXT_MENU_ID,
         title,
         contexts: ['page', 'link'],
-        documentUrlPatterns: ['https://x.com/*', 'https://twitter.com/*'],
+        documentUrlPatterns: [
+          'https://x.com/*',
+          'https://twitter.com/*',
+          'https://www.threads.net/*',
+          'https://threads.net/*',
+          'https://www.threads.com/*',
+          'https://threads.com/*',
+          'https://www.xiaohongshu.com/*',
+          'https://xiaohongshu.com/*',
+        ],
       },
       () => {
         void chrome.runtime.lastError
@@ -179,8 +237,8 @@ i18n.onLocaleChange((locale) => {
 chrome.contextMenus.onClicked.addListener(async (info, tab) => {
   if (info.menuItemId !== CONTEXT_MENU_ID) return
   const rawUrl = info.linkUrl || tab?.url || ''
-  const match = rawUrl.match(STATUS_URL)
-  if (!match) {
+  const parsed = parseSupportedPostUrl(rawUrl)
+  if (!parsed) {
     await setBadge('!', '#D70015', 3000)
     sendTabToast(tab?.id, {
       kind: 'error',
@@ -189,8 +247,7 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
     return
   }
 
-  const statusId = match[2]
-  const canonicalUrl = `https://x.com/${match[1]}/status/${statusId}`
+  const { statusId, canonicalUrl } = parsed
   await setBadge('…', '#111113', 0)
 
   try {

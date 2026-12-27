@@ -36,7 +36,7 @@ export function AddPostsDialog({
 
   const { validUrls, invalidCount } = useMemo(() => {
     const tokens = raw
-      .split(/[\s,]+/)
+      .split(/[\s,，。；;！!]+/)
       .map((s) => s.trim())
       .filter(Boolean)
     const valid: string[] = []
@@ -74,7 +74,7 @@ export function AddPostsDialog({
               onChange={(e) => setRaw(e.target.value)}
               rows={6}
               autoFocus
-              placeholder={'https://x.com/user/status/1234567890\nhttps://x.com/user/status/9876543210'}
+              placeholder={'https://x.com/user/status/1234567890\nhttps://www.threads.com/@user/post/C8H5FiCtESk\nhttps://xhslink.com/o/97LvNxmEgAw'}
               className="field-sizing-fixed min-w-0 max-w-full break-all font-mono text-xs"
             />
             <p className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">

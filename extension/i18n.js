@@ -9,7 +9,7 @@
   const MESSAGES = {
     en: {
       'popup.title': 'Keptra Saver',
-      'popup.subtitle': 'One-click X post archiving',
+      'popup.subtitle': 'One-click X, Threads & RedNote archiving',
       'popup.localeToggleTitle': 'Switch language',
       'popup.pill.unconfigured': 'Not set',
       'popup.pill.saved': 'Saved',
@@ -17,7 +17,7 @@
       'popup.pill.connected': 'Connected',
       'popup.pill.error': 'Error',
       'popup.pill.dirty': 'Unsaved',
-      'popup.quickSave.eyebrow': 'Current X post',
+      'popup.quickSave.eyebrow': 'Current post',
       'popup.quickSave.action': 'Save post',
       'popup.quickSave.saving': 'Saving…',
       'popup.quickSave.saved': 'Queued',
@@ -36,7 +36,7 @@
       'popup.guide.summary': 'How it works',
       'popup.guide.step1': 'Copy your API Token from Keptra Settings → Browser Extension.',
       'popup.guide.step2':
-        'Click the Liquid K icon at the end of any X post’s action bar to queue it. After first install, refresh open X tabs once.',
+        'Click the Liquid K icon at the end of any X or Threads post’s action bar to queue it. After first install, refresh open tabs once.',
       'popup.status.missingFields': 'Enter both Keptra URL and API Token',
       'popup.status.invalidUrl': 'Enter a valid http:// or https:// URL',
       'popup.status.saved': 'Settings saved and active immediately',
@@ -74,7 +74,7 @@
     },
     'zh-CN': {
       'popup.title': 'Keptra Saver',
-      'popup.subtitle': '推文一键归档',
+      'popup.subtitle': 'X / Threads / 小红书 一键归档',
       'popup.localeToggleTitle': '切换语言',
       'popup.pill.unconfigured': '未配置',
       'popup.pill.saved': '已保存',
@@ -82,7 +82,7 @@
       'popup.pill.connected': '已连接',
       'popup.pill.error': '异常',
       'popup.pill.dirty': '未保存',
-      'popup.quickSave.eyebrow': '当前 X 推文',
+      'popup.quickSave.eyebrow': '当前帖子',
       'popup.quickSave.action': '一键保存',
       'popup.quickSave.saving': '保存中…',
       'popup.quickSave.saved': '已入队',
@@ -101,7 +101,7 @@
       'popup.guide.summary': '使用说明',
       'popup.guide.step1': '在 Keptra「设置 → 浏览器插件」中复制 API Token。',
       'popup.guide.step2':
-        '推文底部操作栏末尾会出现 Liquid K 图标，点击即可入队下载。首次安装后若未出现，刷新一次 X 页面即可。',
+        'X 或 Threads 帖子底部操作栏末尾会出现 Liquid K 图标，点击即可入队下载。首次安装后若未出现，刷新一次页面即可。',
       'popup.status.missingFields': '请填写 Keptra 地址和 API Token',
       'popup.status.invalidUrl': '请输入有效的 http:// 或 https:// 地址',
       'popup.status.saved': '配置已保存并立即生效',

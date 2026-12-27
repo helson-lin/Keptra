@@ -32,6 +32,14 @@ const quickSaveIcon = document.querySelector('#quick-save-icon')
 const quickSaveLabel = document.querySelector('#quick-save-label')
 
 const STATUS_URL_RE = /^https?:\/\/(?:www\.)?(?:x\.com|twitter\.com)\/([A-Za-z0-9_]+)\/status\/(\d+)/i
+const THREADS_USER_URL_RE =
+  /^https?:\/\/(?:www\.)?threads\.(?:net|com)\/@([A-Za-z0-9._]+)\/post\/([A-Za-z0-9_-]+)/i
+const THREADS_SHORT_URL_RE =
+  /^https?:\/\/(?:www\.)?threads\.(?:net|com)\/(t|share)\/([A-Za-z0-9_-]+)/i
+const XHS_NOTE_URL_RE =
+  /^https?:\/\/(?:www\.)?xiaohongshu\.com\/(?:explore|discovery\/item|user\/profile\/[A-Za-z0-9]+)\/([0-9a-f]{24})(?:[/?#].*)?$/i
+const XHS_SHORT_URL_RE =
+  /^https?:\/\/(?:www\.)?xhslink\.com\/((?:[A-Za-z0-9]+\/)?([A-Za-z0-9_-]+))/i
 const LOCAL_HOST_RE =
   /^(?:localhost|127\.\d+\.\d+\.\d+|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(?:1[6-9]|2\d|3[01])\.\d+\.\d+|\[::1\]|[^./:]+\.local|[^/]+:\d+)(?:[:/]|$)/i
 
@@ -192,7 +200,7 @@ function renderQuickSave() {
     return
   }
   quickSaveSection.hidden = false
-  quickSaveHandle.textContent = `@${activePost.handle}/status/${activePost.id}`
+  quickSaveHandle.textContent = activePost.display || `@${activePost.handle}/status/${activePost.id}`
   quickSaveBtn.dataset.state = quickSaveState
   quickSaveBtn.disabled = quickSaveState === 'saving'
   quickSaveBtn.setAttribute('aria-busy', quickSaveState === 'saving' ? 'true' : 'false')
@@ -363,15 +371,50 @@ async function detectActiveTweetTab() {
   try {
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true })
     const rawUrl = (tab && tab.url) || ''
-    const match = rawUrl.match(STATUS_URL_RE)
-    if (!match) {
-      activePost = null
-    } else {
+    const xMatch = rawUrl.match(STATUS_URL_RE)
+    const thUser = !xMatch ? rawUrl.match(THREADS_USER_URL_RE) : null
+    const thShort = !xMatch && !thUser ? rawUrl.match(THREADS_SHORT_URL_RE) : null
+    const xhsNote = !xMatch && !thUser && !thShort ? rawUrl.match(XHS_NOTE_URL_RE) : null
+    const xhsShort = !xMatch && !thUser && !thShort && !xhsNote ? rawUrl.match(XHS_SHORT_URL_RE) : null
+    if (xMatch) {
       activePost = {
-        url: `https://x.com/${match[1]}/status/${match[2]}`,
-        handle: match[1],
-        id: match[2],
+        url: `https://x.com/${xMatch[1]}/status/${xMatch[2]}`,
+        handle: xMatch[1],
+        id: xMatch[2],
+        display: `@${xMatch[1]}/status/${xMatch[2]}`,
       }
+    } else if (thUser) {
+      activePost = {
+        url: `https://www.threads.com/@${thUser[1]}/post/${thUser[2]}`,
+        handle: thUser[1],
+        id: thUser[2],
+        display: `@${thUser[1]}/post/${thUser[2]}`,
+      }
+    } else if (thShort) {
+      const kind = thShort[1].toLowerCase()
+      activePost = {
+        url: `https://www.threads.com/${kind}/${thShort[2]}`,
+        handle: 'threads',
+        id: thShort[2],
+        display: `threads.com/${kind}/${thShort[2]}`,
+      }
+    } else if (xhsNote) {
+      const nid = xhsNote[1].toLowerCase()
+      activePost = {
+        url: rawUrl.replace(/^http:\/\//i, 'https://'),
+        handle: 'xiaohongshu',
+        id: nid,
+        display: `xiaohongshu/${nid.slice(0, 8)}…`,
+      }
+    } else if (xhsShort) {
+      activePost = {
+        url: `https://xhslink.com/${xhsShort[1]}`,
+        handle: 'xhslink',
+        id: xhsShort[2],
+        display: `xhslink.com/${xhsShort[2]}`,
+      }
+    } else {
+      activePost = null
     }
     renderQuickSave()
   } catch {

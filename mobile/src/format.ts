@@ -43,6 +43,40 @@ export function isVideoMedia(
   );
 }
 
+export function isThreadsPost(
+  post?: { id?: string | null; url?: string | null; source?: string | null } | null,
+): boolean {
+  if (!post) return false;
+  if (post.source === 'threads') return true;
+  if (post.id?.startsWith('threads_')) return true;
+  if (post.url) {
+    try {
+      const host = new URL(post.url).hostname;
+      if (/(?:^|\.)threads\.(?:net|com)$/i.test(host)) return true;
+    } catch {
+      /* ignore invalid URL */
+    }
+  }
+  return false;
+}
+
+export function isXhsPost(
+  post?: { id?: string | null; url?: string | null; source?: string | null } | null,
+): boolean {
+  if (!post) return false;
+  if (post.source === 'xiaohongshu') return true;
+  if (post.id?.startsWith('xhs_')) return true;
+  if (post.url) {
+    try {
+      const host = new URL(post.url).hostname;
+      if (/(?:^|\.)(?:xiaohongshu|xhslink)\.com$/i.test(host)) return true;
+    } catch {
+      /* ignore invalid URL */
+    }
+  }
+  return false;
+}
+
 export function sortMedia(post: Post): MediaItem[] {
   return post.media?.length
     ? [...post.media].sort((a, b) => (a.position ?? 0) - (b.position ?? 0))
@@ -55,15 +89,38 @@ const TWEET_URL_RE =
 const TWEET_URL_GLOBAL_RE =
   /https?:\/\/(?:(?:www|mobile)\.)?(?:twitter\.com|x\.com|fxtwitter\.com|vxtwitter\.com|fixupx\.com)\/([^/?#\s]+)\/status(?:es)?\/(\d+)(?:[/?#][^\s]*)?/gi;
 
+const THREADS_URL_RE =
+  /^https?:\/\/(?:www\.)?threads\.(?:net|com)\/(?:@[A-Za-z0-9._]+\/post|t|share)\/[A-Za-z0-9_-]+(?:\/(?:media)?)?(?:[/?#][^\s]*)?$/i;
+
+const THREADS_URL_GLOBAL_RE =
+  /https?:\/\/(?:www\.)?threads\.(?:net|com)\/(?:@([A-Za-z0-9._]+)\/post|(t|share))\/([A-Za-z0-9_-]+)(?:\/(?:media)?)?(?:[/?#][^\s]*)?/gi;
+
+const XHS_NOTE_RE =
+  /^https?:\/\/(?:www\.)?xiaohongshu\.com\/(?:explore|discovery\/item|user\/profile\/[A-Za-z0-9]+)\/[0-9a-f]{24}(?:[/?#][^\s]*)?$/i;
+
+const XHS_NOTE_GLOBAL_RE =
+  /https?:\/\/(?:www\.)?xiaohongshu\.com\/(?:explore|discovery\/item|user\/profile\/[A-Za-z0-9]+)\/([0-9a-f]{24})(?:\?[^\s,，。；;！!#]*)?/gi;
+
+const XHS_SHORT_RE =
+  /^https?:\/\/(?:www\.)?xhslink\.com\/(?:[A-Za-z0-9]+\/)?[A-Za-z0-9_-]+(?:[/?#][^\s]*)?$/i;
+
+const XHS_SHORT_GLOBAL_RE =
+  /https?:\/\/(?:www\.)?xhslink\.com\/((?:[A-Za-z0-9]+\/)?([A-Za-z0-9_-]+))/gi;
+
 export function isValidTweetUrl(raw: string): boolean {
   const s = raw.trim();
   if (!s) return false;
   if (/^\d{10,25}$/.test(s)) return true;
-  return TWEET_URL_RE.test(s);
+  return (
+    TWEET_URL_RE.test(s) ||
+    THREADS_URL_RE.test(s) ||
+    XHS_NOTE_RE.test(s) ||
+    XHS_SHORT_RE.test(s)
+  );
 }
 
 /**
- * Extract normalized https://x.com/<handle>/status/<id> URLs from raw text,
+ * Extract normalized X, Threads, and Xiaohongshu URLs from raw text,
  * share captions, or multi-line paste (also accepts raw numeric tweet IDs).
  */
 export function extractTweetUrls(raw: string): string[] {
@@ -78,6 +135,38 @@ export function extractTweetUrls(raw: string): string[] {
     if (!id || seen.has(id)) continue;
     seen.add(id);
     out.push(`https://x.com/${handle}/status/${id}`);
+  }
+
+  for (const m of text.matchAll(THREADS_URL_GLOBAL_RE)) {
+    const handle = m[1];
+    const shortKind = m[2]?.toLowerCase();
+    const code = m[3];
+    const key = shortKind === 'share' ? `threads_share_${code}` : `threads_${code}`;
+    if (!code || seen.has(key)) continue;
+    seen.add(key);
+    out.push(
+      handle
+        ? `https://www.threads.com/@${handle}/post/${code}`
+        : `https://www.threads.com/${shortKind || 't'}/${code}`,
+    );
+  }
+
+  for (const m of text.matchAll(XHS_NOTE_GLOBAL_RE)) {
+    const noteId = m[1].toLowerCase();
+    const key = `xhs_${noteId}`;
+    if (!noteId || seen.has(key)) continue;
+    seen.add(key);
+    const full = m[0].replace(/^http:\/\//i, 'https://');
+    out.push(full);
+  }
+
+  for (const m of text.matchAll(XHS_SHORT_GLOBAL_RE)) {
+    const relPath = m[1];
+    const token = m[2];
+    const key = `xhs_share_${token}`;
+    if (!token || seen.has(key)) continue;
+    seen.add(key);
+    out.push(`https://xhslink.com/${relPath}`);
   }
 
   // Fallback for plain numeric tweet IDs on separate lines/commas
@@ -103,6 +192,24 @@ export function shortJobUrl(url: string): string {
     if (m && /(?:^|\.)(?:x|twitter)\.com$/i.test(parsed.hostname)) {
       const handle = m[1] === 'i' ? 'x.com' : `@${m[1]}`;
       return `${handle} / status/${m[2]}`;
+    }
+    if (/(?:^|\.)threads\.(?:net|com)$/i.test(parsed.hostname)) {
+      const thUser = /^\/@([A-Za-z0-9._]+)\/post\/([A-Za-z0-9_-]+)/.exec(
+        parsed.pathname,
+      );
+      if (thUser) return `@${thUser[1]} / post/${thUser[2]}`;
+      const thShort = /^\/(t|share)\/([A-Za-z0-9_-]+)/.exec(parsed.pathname);
+      if (thShort) return `threads.com / ${thShort[1]}/${thShort[2]}`;
+    }
+    if (/(?:^|\.)xiaohongshu\.com$/i.test(parsed.hostname)) {
+      const xhsNote = /^\/(?:explore|discovery\/item|user\/profile\/[A-Za-z0-9]+)\/([0-9a-f]{24})/i.exec(
+        parsed.pathname,
+      );
+      if (xhsNote) return `xiaohongshu / ${xhsNote[1].slice(0, 8)}…`;
+    }
+    if (/(?:^|\.)xhslink\.com$/i.test(parsed.hostname)) {
+      const xhsShort = /^\/(?:[A-Za-z0-9]+\/)?([A-Za-z0-9_-]+)/.exec(parsed.pathname);
+      if (xhsShort) return `xhslink.com / ${xhsShort[1]}`;
     }
     return `${parsed.host}${parsed.pathname}${parsed.search}`.replace(/\/$/, '');
   } catch {
@@ -137,6 +244,49 @@ export function parseJobMeta(
           ? `${author} ${shortId}`
           : tFor(locale, 'format.postFallback', { shortId }),
       };
+    }
+    if (/(?:^|\.)threads\.(?:net|com)$/i.test(parsed.hostname)) {
+      const thUser = /^\/@([A-Za-z0-9._]+)\/post\/([A-Za-z0-9_-]+)/.exec(
+        parsed.pathname,
+      );
+      const thShort = /^\/(?:t|share)\/([A-Za-z0-9_-]+)/.exec(parsed.pathname);
+      const code = thUser ? thUser[2] : thShort ? thShort[1] : null;
+      if (code) {
+        const author = thUser ? `@${thUser[1]}` : null;
+        const shortId = code.length > 6 ? `#${code.slice(-6)}` : `#${code}`;
+        return {
+          author,
+          shortId,
+          fallback: author
+            ? `${author} ${shortId}`
+            : tFor(locale, 'format.postFallback', { shortId }),
+        };
+      }
+    }
+    if (/(?:^|\.)xiaohongshu\.com$/i.test(parsed.hostname)) {
+      const xhsNote = /^\/(?:explore|discovery\/item|user\/profile\/[A-Za-z0-9]+)\/([0-9a-f]{24})/i.exec(
+        parsed.pathname,
+      );
+      if (xhsNote) {
+        const shortId = `#${xhsNote[1].slice(-6)}`;
+        return {
+          author: null,
+          shortId,
+          fallback: `xiaohongshu ${shortId}`,
+        };
+      }
+    }
+    if (/(?:^|\.)xhslink\.com$/i.test(parsed.hostname)) {
+      const xhsShort = /^\/(?:[A-Za-z0-9]+\/)?([A-Za-z0-9_-]+)/.exec(parsed.pathname);
+      if (xhsShort) {
+        const code = xhsShort[1];
+        const shortId = code.length > 6 ? `#${code.slice(-6)}` : `#${code}`;
+        return {
+          author: null,
+          shortId,
+          fallback: `xhslink ${shortId}`,
+        };
+      }
     }
     const clean = `${parsed.host}${parsed.pathname}${parsed.search}`.replace(
       /\/$/,

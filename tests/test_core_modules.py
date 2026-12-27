@@ -46,9 +46,52 @@ class DownloaderCoreTests(unittest.TestCase):
             downloader.parse_tweet_id("https://www.twitter.com/user/statuses/111222"),
             "111222",
         )
+        self.assertEqual(
+            downloader.parse_tweet_id("https://www.threads.com/@natgeo/post/C8H5FiCtESk"),
+            "threads_C8H5FiCtESk",
+        )
+        self.assertEqual(
+            downloader.parse_tweet_id("https://threads.net/@user.name/post/C8Kx_s-q-cd/media?xmt=1"),
+            "threads_C8Kx_s-q-cd",
+        )
+        self.assertEqual(
+            downloader.parse_tweet_id("https://www.threads.com/t/DhE9iJPDHcR"),
+            "threads_DhE9iJPDHcR",
+        )
+        self.assertEqual(
+            downloader.parse_tweet_id("https://www.threads.com/share/GurGhGZ33"),
+            "threads_share_GurGhGZ33",
+        )
+        self.assertEqual(
+            downloader.parse_tweet_id("https://xhslink.com/o/97LvNxmEgAw"),
+            "xhs_share_97LvNxmEgAw",
+        )
+        self.assertEqual(
+            downloader.parse_tweet_id("http://xhslink.com/a/abc123XYZ"),
+            "xhs_share_abc123XYZ",
+        )
+        self.assertEqual(
+            downloader.parse_tweet_id(
+                "https://www.xiaohongshu.com/explore/6b138612000000000602463c?xsec_token=abc"
+            ),
+            "xhs_6b138612000000000602463c",
+        )
+        self.assertEqual(
+            downloader.parse_tweet_id(
+                "https://www.xiaohongshu.com/discovery/item/6b138612000000000602463c"
+            ),
+            "xhs_6b138612000000000602463c",
+        )
         self.assertIsNone(downloader.parse_tweet_id(""))
         self.assertIsNone(downloader.parse_tweet_id("https://127.0.0.1/https://x.com/u/status/1"))
         self.assertIsNone(downloader.parse_tweet_id("http://x.com/u/status/1"))
+        self.assertIsNone(downloader.parse_tweet_id("https://127.0.0.1/https://www.threads.com/@u/post/ABC123"))
+        self.assertIsNone(downloader.parse_tweet_id("http://www.threads.com/@u/post/ABC123"))
+        self.assertIsNone(downloader.parse_tweet_id("https://evilthreads.com/@u/post/ABC123"))
+        self.assertIsNone(downloader.parse_tweet_id("https://www.threads.com/@u/post/.."))
+        self.assertIsNone(downloader.parse_tweet_id("https://127.0.0.1/https://xhslink.com/o/97LvNxmEgAw"))
+        self.assertIsNone(downloader.parse_tweet_id("https://evilxiaohongshu.com/explore/6b138612000000000602463c"))
+        self.assertIsNone(downloader.parse_tweet_id("http://www.xiaohongshu.com/explore/6b138612000000000602463c"))
 
     def test_download_avatar_validates_host_caches_and_enforces_mime_and_size(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -59,13 +102,14 @@ class DownloaderCoreTests(unittest.TestCase):
                     "https://evil.example/a.jpg",
                     "https://pbs.twimg.com:8443/a.jpg",
                     "https://user:pass@pbs.twimg.com/a.jpg",
+                    "https://evilcdninstagram.com/a.jpg",
                 ):
                     with self.assertRaises(downloader.DownloadError):
                         downloader.download_avatar(bad)
 
                 # Valid download + cache hit on second call
                 fake_opener = MagicMock()
-                fake_opener.open.return_value = _FakeHttpResponse(b"\xff\xd8jpg", "image/jpeg")
+                fake_opener.open.side_effect = lambda *a, **kw: _FakeHttpResponse(b"\xff\xd8jpg", "image/jpeg")
                 with patch("urllib.request.build_opener", return_value=fake_opener):
                     p1 = downloader.download_avatar("https://pbs.twimg.com/profile/1.jpg")
                     self.assertTrue(p1.is_file())
@@ -74,7 +118,16 @@ class DownloaderCoreTests(unittest.TestCase):
                     self.assertEqual(p1, p2)
                     self.assertEqual(fake_opener.open.call_count, 1)
 
+                    # Threads/Meta & Xiaohongshu CDN avatar hosts are also allowed
+                    p3 = downloader.download_avatar("https://scontent-sea5-2.cdninstagram.com/v/avatar.jpg")
+                    self.assertTrue(p3.is_file())
+                    p4 = downloader.download_avatar("https://scontent.xx.fbcdn.net/v/avatar2.jpg")
+                    self.assertTrue(p4.is_file())
+                    p5 = downloader.download_avatar("https://sns-avatar-qc.xhscdn.com/avatar/1.jpg")
+                    self.assertTrue(p5.is_file())
+
                 # Unsupported MIME type rejected
+                fake_opener.open.side_effect = None
                 fake_opener.open.return_value = _FakeHttpResponse(b"<html>", "text/html")
                 with patch("urllib.request.build_opener", return_value=fake_opener):
                     with self.assertRaises(downloader.DownloadError):
