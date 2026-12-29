@@ -23,7 +23,8 @@
 
 <p align="center">
   <a href="https://github.com/helson-lin/Keptra">Repository</a> ·
-  <a href="https://github.com/helson-lin/Keptra/releases">Releases</a> ·
+  <a href="https://testflight.apple.com/join/RHzSYzmf">iOS beta (TestFlight)</a> ·
+  <a href="https://github.com/helson-lin/Keptra/releases">Android APK</a> ·
   <a href="mobile/README.md">Mobile app</a> ·
   <a href="extension/README.txt">Extension</a> ·
   <a href="DOCKER-DEPLOY.md">Docker guide</a>
@@ -259,7 +260,7 @@ Help me install, deploy, and start using Keptra from https://github.com/helson-l
    - Walk me through:
      a) Signing in at `/admin` and browsing the gallery at `/`.
      b) Optionally enabling "Require auth for public gallery" under Settings -> Tunnel & Mobile Pairing before exposing the service.
-     c) Saving my first post (X, Threads, or Xiaohongshu) via Add Posts (and checking Jobs), installing the Keptra Saver Chrome/Edge extension from Settings -> Browser Extension, and pairing the mobile app (Android APK from GitHub Releases or Expo client) via the QR code in Settings -> Tunnel & Mobile Pairing.
+     c) Saving my first post (X, Threads, or Xiaohongshu) via Add Posts (and checking Jobs), installing the Keptra Saver Chrome/Edge extension from Settings -> Browser Extension, and pairing the mobile app (iOS beta via TestFlight, Android APK from GitHub Releases, or Expo client) via the QR code in Settings -> Tunnel & Mobile Pairing.
      d) Adding Netscape-format `config/cookies.txt` only if I need to archive login-gated or restricted posts.
 ```
 
@@ -316,13 +317,18 @@ Upstream changes can still make downloads fail; see **Jobs** for details.
   Enter the server URL and API token in the extension. On X and Threads, click the K icon on a post to queue it;
   on X, Threads, and Xiaohongshu pages you can also use the popup or right-click **Save to Keptra**. Refresh
   open tabs once after installing or updating the extension. See the [extension guide](extension/README.txt).
-- **Android or iOS** — Download the prebuilt Android APK (with `.sha256` checksum) from
-  [GitHub Releases](https://github.com/helson-lin/Keptra/releases), or run the [Expo client](mobile/README.md).
-  The APK bundles no server URL or token: enter your server address or scan a pairing code from
-  **Settings → Tunnel & Mobile Pairing**. Add an API token to submit X, Threads, or Xiaohongshu links or access
-  a protected gallery. The mobile client supports pinch/double-tap image zoom, swipe-down to close, and
-  automatic switching between LAN/Tailscale and tunnel routes when the network changes. Keep pairing codes that
-  contain a token private.
+- **iOS** — Install [TestFlight from the App Store](https://apps.apple.com/app/testflight/id899247664),
+  then [join the Keptra beta](https://testflight.apple.com/join/RHzSYzmf) on your device.
+- **Android** — Download the APK and its `.sha256` checksum from
+  [GitHub Releases](https://github.com/helson-lin/Keptra/releases). The APK includes no server URL or token.
+- **Development** — Run the [Expo client](mobile/README.md) on iOS or Android.
+
+To connect the mobile app, enter your server address or scan the QR code in **Settings → Tunnel & Mobile Pairing**.
+Add an API token to submit X, Threads, or Xiaohongshu links or access a protected gallery. Keep pairing codes that
+contain a token private.
+
+The mobile client supports pinch/double-tap image zoom, swipe-down to close, and automatic switching between
+LAN/Tailscale and tunnel routes when the network changes.
 
 ### Mobile releases and OTA updates
 

@@ -23,7 +23,8 @@
 
 <p align="center">
   <a href="https://github.com/helson-lin/Keptra">GitHub 仓库</a> ·
-  <a href="https://github.com/helson-lin/Keptra/releases">下载发布版</a> ·
+  <a href="https://testflight.apple.com/join/RHzSYzmf">iOS 测试版（TestFlight）</a> ·
+  <a href="https://github.com/helson-lin/Keptra/releases">Android APK</a> ·
   <a href="mobile/README.md">移动端</a> ·
   <a href="extension/README.txt">浏览器插件</a> ·
   <a href="DOCKER-DEPLOY.md">Docker 部署</a>
@@ -252,7 +253,7 @@ cd web && npm install && npm run dev   # http://127.0.0.1:5173，/api 自动代�
    - 一步步带我完成：
      a) 登录 `/admin` 管理台并访问 `/` 公开画廊。
      b) 如需对外开放，先在「设置 → 内网穿透与移动端配对」按需开启「公开画廊需鉴权」。
-     c) 通过右上角「添加推文」粘贴 X / Threads / 小红书链接测试归档并在「任务」页查看进度；从「设置 → 浏览器插件」下载安装 Keptra Saver 插件；从 GitHub Releases 下载 Android APK（或按 mobile/README.md 运行移动端）并扫描配对二维码连接。
+     c) 通过右上角「添加推文」粘贴 X / Threads / 小红书链接测试归档并在「任务」页查看进度。从「设置 → 浏览器插件」下载安装 Keptra Saver 插件。iOS 通过 TestFlight 安装测试版，Android 从 GitHub Releases 下载 APK，也可按 mobile/README.md 运行 Expo 客户端。安装后扫描配对二维码连接。
      d) 如需归档受限/需登录的帖子，再指导我放置 Netscape 格式的 `config/cookies.txt`。
 ```
 
@@ -305,11 +306,16 @@ cd web && npm install && npm run dev   # http://127.0.0.1:5173，/api 自动代�
   Keptra 地址和 **API Token**：在 X / Threads 帖子操作栏点击 K 图标即可一键入队；在 X / Threads / 小红书
   页面也可通过弹窗或右键「保存到 Keptra」提交。首次安装或更新后请刷新已打开的页面。详见
   [插件指南](extension/README.txt)。
-- **Android / iOS**：从 [GitHub Releases](https://github.com/helson-lin/Keptra/releases) 下载预构建 Android
-  APK（附 `.sha256` 校验文件），或按[移动端指南](mobile/README.md)使用 Expo 运行。安装包不含默认服务器地址
-  或 Token，安装后手动填写服务器地址，或扫描 **设置 → 内网穿透与移动端配对** 中的二维码即可连接。提交
-  X / Threads / 小红书链接或访问已开启鉴权的画廊需要 API Token。移动端支持双指/双击图片缩放、放大后拖动、
-  下滑关闭，以及网络切换时在局域网 / Tailscale 与隧道之间自动故障转移。含 Token 的配对二维码请勿分享。
+- **iOS** — 先从 [App Store 安装 TestFlight](https://apps.apple.com/app/testflight/id899247664)，
+  再在同一设备上打开 [Keptra 测试邀请](https://testflight.apple.com/join/RHzSYzmf)并安装测试版。
+- **Android** — 从 [GitHub Releases](https://github.com/helson-lin/Keptra/releases) 下载 APK 和
+  `.sha256` 校验文件。APK 不包含默认服务器地址或令牌。
+- **开发调试** — 按[移动端指南](mobile/README.md)在 iOS 或 Android 上运行 Expo 客户端。
+
+安装后手动填写服务器地址，或扫描 **设置 → 内网穿透与移动端配对** 中的二维码即可连接。提交
+X / Threads / 小红书链接或访问已开启鉴权的画廊需要 API Token。含 Token 的配对二维码请勿分享。
+
+移动端支持双指或双击缩放图片、放大后拖动、下滑关闭，以及网络切换时在局域网 / Tailscale 与隧道之间自动故障转移。
 
 ### 移动端发布与 OTA 热更新
 
