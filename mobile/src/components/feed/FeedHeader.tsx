@@ -23,6 +23,7 @@ export const FeedHeader = memo(function FeedHeader({
   headerShiftY,
   selectedKind,
   secondaryFilterChip,
+  secondaryFilterColor,
   hasSecondaryFilters,
   onSelectKind,
   onScrollTop,
@@ -36,6 +37,7 @@ export const FeedHeader = memo(function FeedHeader({
   headerShiftY: Animated.AnimatedInterpolation<number>;
   selectedKind: string | null;
   secondaryFilterChip: string | null;
+  secondaryFilterColor?: string | null;
   hasSecondaryFilters: boolean;
   onSelectKind: (kind: string | null) => void;
   onScrollTop: () => void;
@@ -83,6 +85,7 @@ export const FeedHeader = memo(function FeedHeader({
             <View style={styles.filterChipWrap}>
               <Chip
                 label={secondaryFilterChip}
+                dotColor={secondaryFilterColor ?? undefined}
                 size="sm"
                 trailingIcon="close"
                 palette={palette}

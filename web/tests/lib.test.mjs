@@ -26,6 +26,18 @@ import {
   timeAgo,
 } from '../src/lib/format'
 import { formatTagName, getLocaleOption, tFor, translateJobStage } from '../src/lib/i18n'
+import {
+  clearRemoteSwatchCache,
+  fetchMediaSwatchesQuiet,
+  formatSwatchesAsCss,
+  formatSwatchesAsSvg,
+  formatSwatchesAsTailwind,
+  getPresetColorLabel,
+  normalizeHexColor,
+  normalizeSwatches,
+  pickDefaultActiveSwatch,
+  PRESET_COLORS,
+} from '../src/lib/palette'
 import { publicApi } from '../src/lib/publicApi'
 import { publicUrl } from '../src/lib/publicBase'
 import { cn } from '../src/lib/utils'
@@ -301,8 +313,20 @@ describe('web/src/lib/api & publicApi', () => {
     await assert.rejects(() => api.stats(), /expired/)
     assert.equal(unauthTriggered, true)
 
-    const pub = await publicApi.listPosts({ tag: 'AI', kind: null, q: '', sort: 'new' }, 20, 0)
+    const pub = await publicApi.listPosts(
+      { tag: 'AI', kind: null, q: '', color: '#2563EB', colorThreshold: 125, sort: 'color' },
+      20,
+      0,
+    )
     assert.equal(pub.items.length, 1)
+    assert.ok(
+      calls.some(
+        (c) =>
+          c.url.includes('/public/posts?') &&
+          c.url.includes('color=%232563EB') &&
+          c.url.includes('color_threshold=125'),
+      ),
+    )
     const single = await publicApi.getPost('1')
     assert.equal(single.id, '1')
     await publicApi.tags()
@@ -331,5 +355,66 @@ describe('web/src/lib/api & publicApi', () => {
     } finally {
       Object.defineProperty(globalThis, 'document', { value: origDoc, configurable: true })
     }
+  })
+})
+
+describe('web/src/lib/palette', () => {
+  it('picks high-saturation default swatch, formats CSS/Tailwind/SVG exports, and degrades quietly on fetch error', async () => {
+    assert.equal(normalizeHexColor('136cc5'), '#136CC5')
+    assert.equal(normalizeHexColor('  #aabbcc '), '#AABBCC')
+    assert.equal(normalizeHexColor('nope'), null)
+    assert.deepEqual(normalizeSwatches(['#181c24', '#181C24', 'bad', '#4a6178']), [
+      '#181C24',
+      '#4A6178',
+    ])
+
+    // BDD Scenario 6: high-saturation default swatch & grayscale fallback
+    assert.equal(pickDefaultActiveSwatch(['#181C24', '#4A6178', '#E6EDF2']), '#4A6178')
+    assert.equal(pickDefaultActiveSwatch(['#111111', '#666666', '#EEEEEE']), '#666666')
+    assert.equal(pickDefaultActiveSwatch([]), null)
+
+    const swatches = ['#181C24', '#4A6178', '#E6EDF2']
+    assert.equal(
+      formatSwatchesAsCss(swatches),
+      ':root {\n  --palette-1: #181C24;\n  --palette-2: #4A6178;\n  --palette-3: #E6EDF2;\n}',
+    )
+    assert.equal(
+      formatSwatchesAsTailwind(swatches),
+      '@theme {\n  --color-palette-1: #181C24;\n  --color-palette-2: #4A6178;\n  --color-palette-3: #E6EDF2;\n}',
+    )
+    const svg = formatSwatchesAsSvg(swatches)
+    assert.ok(svg.startsWith('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 120"'))
+    assert.ok(svg.includes('fill="#181C24"'))
+    assert.ok(svg.includes('fill="#4A6178"'))
+    assert.ok(svg.includes('fill="#E6EDF2"'))
+    assert.equal(formatSwatchesAsCss([]), '')
+    assert.equal(formatSwatchesAsTailwind([]), '')
+    assert.equal(formatSwatchesAsSvg([]), '')
+
+    assert.equal(PRESET_COLORS.length, 12)
+    assert.equal(getPresetColorLabel(PRESET_COLORS[0], 'zh'), '绯红')
+    assert.equal(getPresetColorLabel(PRESET_COLORS[0], 'en'), 'Red')
+    assert.equal(getSortOptions('en', { includeColor: true })[0].value, 'color')
+
+    // On-demand remote fetch caches hits and silently degrades on 401/network failure
+    clearRemoteSwatchCache()
+    let calls = 0
+    globalThis.fetch = async (url) => {
+      calls += 1
+      if (String(url).includes('/999/')) {
+        return new Response('unauthorized', { status: 401 })
+      }
+      return new Response(JSON.stringify({ id: 42, swatches: ['#112233', '#ddeeff'] }), {
+        status: 200,
+      })
+    }
+    assert.deepEqual(await fetchMediaSwatchesQuiet(42), ['#112233', '#DDEEFF'])
+    assert.deepEqual(await fetchMediaSwatchesQuiet(42), ['#112233', '#DDEEFF'])
+    assert.equal(calls, 1)
+    assert.deepEqual(await fetchMediaSwatchesQuiet(999), [])
+    globalThis.fetch = async () => {
+      throw new Error('offline')
+    }
+    assert.deepEqual(await fetchMediaSwatchesQuiet(1000), [])
   })
 })

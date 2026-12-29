@@ -40,6 +40,8 @@ export interface PublicFilters {
   q: string
   sort: string
   author?: string | null
+  color?: string | null
+  colorThreshold?: number | null
 }
 
 export const publicApi = {
@@ -51,6 +53,8 @@ export const publicApi = {
         q: filters.q,
         sort: filters.sort,
         author: filters.author,
+        color: filters.color,
+        color_threshold: filters.color ? filters.colorThreshold : null,
         limit,
         offset,
       })}`,

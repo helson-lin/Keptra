@@ -6,7 +6,7 @@
  */
 
 export type MediaKind = 'video' | 'image' | 'text' | 'gif' | string
-export type SortKey = 'new' | 'old' | 'added' | 'size' | 'duration'
+export type SortKey = 'new' | 'old' | 'added' | 'size' | 'duration' | 'color'
 export type TunnelProvider = 'cloudflared' | 'frpc'
 export type TunnelRunStatus = 'stopped' | 'starting' | 'running' | 'error'
 
@@ -63,6 +63,7 @@ export interface PostsPage {
   total: number
   limit: number
   offset: number
+  color_applied?: string | null
 }
 
 export interface Tag {

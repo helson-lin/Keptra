@@ -9,14 +9,19 @@ export const DEFAULT_SORT: SortKey = 'added'
 
 export function getSortOptions(
   locale: Locale = getStoredLocale(),
+  options: { includeColor?: boolean } = {},
 ): { value: SortKey; label: string }[] {
-  return [
+  const base: { value: SortKey; label: string }[] = [
     { value: 'added', label: tFor(locale, 'sort.added') },
     { value: 'new', label: tFor(locale, 'sort.new') },
     { value: 'old', label: tFor(locale, 'sort.old') },
     { value: 'size', label: tFor(locale, 'sort.size') },
     { value: 'duration', label: tFor(locale, 'sort.duration') },
   ]
+  if (options.includeColor) {
+    return [{ value: 'color', label: tFor(locale, 'sort.color') }, ...base]
+  }
+  return base
 }
 
 export const SORT_OPTIONS: { value: SortKey; label: string }[] = getSortOptions('en')

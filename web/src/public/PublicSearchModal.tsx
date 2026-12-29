@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react'
 import { FileText, Film, Image as ImageIcon, Layers, Play, Search, X } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 
+import { ColorFilterPicker } from '@/components/board/ColorFilterPicker'
 import { isVideoMedia } from '@/lib/format'
 import { useI18n, type TranslationKey } from '@/lib/i18n'
 import type { Post, Tag } from '@/lib/types'
@@ -21,6 +22,9 @@ export function PublicSearchModal({
   onChange,
   kind,
   onKind,
+  color,
+  onPickColor,
+  onClearColor,
   tags,
   onPickTag,
   recentPosts = [],
@@ -33,6 +37,9 @@ export function PublicSearchModal({
   onChange: (q: string) => void
   kind: string | null
   onKind: (kind: string | null) => void
+  color?: string | null
+  onPickColor?: (hex: string, threshold: number | null) => void
+  onClearColor?: () => void
   tags: Tag[]
   onPickTag: (name: string) => void
   recentPosts?: Post[]
@@ -143,6 +150,26 @@ export function PublicSearchModal({
                   })}
                 </div>
               </div>
+
+              {/* Color Palette Filter */}
+              {onPickColor ? (
+                <div>
+                  <p className="mb-2.5 text-[11.5px] font-medium text-subtle">
+                    {t('filter.colorHeading')}
+                  </p>
+                  <ColorFilterPicker
+                    value={color}
+                    onSelect={(hex, threshold) => {
+                      onPickColor(hex, threshold)
+                      onClose()
+                    }}
+                    onClear={() => {
+                      onClearColor?.()
+                      onClose()
+                    }}
+                  />
+                </div>
+              ) : null}
 
               {/* Topics */}
               {tags.length > 0 ? (

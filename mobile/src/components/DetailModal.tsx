@@ -15,7 +15,11 @@ import {
   SYSTEM_TAGS,
 } from '../format';
 import { tFor, useI18n } from '../i18n';
-import { extractSwatches, normalizeSwatches } from '../paletteExtract';
+import {
+  extractSwatches,
+  normalizeSwatches,
+  pickDefaultActiveSwatch,
+} from '../paletteExtract';
 import type { Palette } from '../theme';
 import type { Locale, MediaItem, Post, ServerProfile, Tag } from '../types';
 import {
@@ -54,6 +58,7 @@ export function DetailModal({
   onClose,
   onFilterAuthor,
   onFilterTag,
+  onFilterColor,
   onSaveCurrent,
   onSaveAll,
   onToast,
@@ -67,6 +72,7 @@ export function DetailModal({
   onClose: () => void;
   onFilterAuthor: (handle: string) => void;
   onFilterTag: (tag: string) => void;
+  onFilterColor?: (hex: string) => void;
   onSaveCurrent: (post: Post, media: MediaItem | null) => void;
   onSaveAll: (post: Post) => void;
   onToast: (msg: string, colorDot?: string | null) => void;
@@ -176,13 +182,24 @@ export function DetailModal({
     linkTimerRef.current = setTimeout(() => setLinkCopied(false), 1600);
   };
 
-  const handlePickSwatch = async (hex: string) => {
+  const handleSelectSwatch = (hex: string) => {
+    setPickedHex(hex);
+    if (copiedHex && copiedHex !== hex) {
+      setCopiedHex(null);
+    }
+  };
+
+  const handleCopySwatch = async (hex: string) => {
     setPickedHex(hex);
     setCopiedHex(hex);
     if (copiedTimerRef.current) clearTimeout(copiedTimerRef.current);
     copiedTimerRef.current = setTimeout(() => setCopiedHex(null), 1600);
     await Clipboard.setStringAsync(hex);
   };
+
+  const activeSwatchHex =
+    (pickedHex && swatches.includes(pickedHex) ? pickedHex : null) ??
+    pickDefaultActiveSwatch(swatches);
 
   return (
     <BottomSheet
@@ -293,8 +310,8 @@ export function DetailModal({
         </Text>
       ) : null}
 
-      {/* 5-Color Interactive Swatch Strip (Idea 6) */}
-      {swatches.length > 0 ? (
+      {/* 5-Color Interactive Swatch Strip (2-row touch-safe layout) */}
+      {swatches.length > 0 && activeSwatchHex ? (
         <View
           style={[
             styles.swatchCard,
@@ -303,15 +320,16 @@ export function DetailModal({
         >
           <View style={styles.swatchList}>
             {swatches.map((hex) => {
-              const picked = pickedHex === hex;
+              const picked = activeSwatchHex === hex;
               return (
                 <ScalePressable
                   key={hex}
                   pressScale={0.86}
                   haptic="selection"
-                  onPress={() => void handlePickSwatch(hex)}
+                  onPress={() => handleSelectSwatch(hex)}
                   accessibilityRole="button"
-                  accessibilityLabel={t('detail.copyHexA11y', { hex })}
+                  accessibilityState={{ selected: picked }}
+                  accessibilityLabel={t('detail.selectSwatchA11y', { hex })}
                   contentStyle={[
                     styles.swatchRing,
                     picked && {
@@ -333,26 +351,97 @@ export function DetailModal({
               );
             })}
           </View>
-          <View style={styles.swatchReadout}>
-            {copiedHex ? (
-              <Icon
-                name="check-circle"
-                size={13}
-                color={palette.success}
-              />
-            ) : null}
-            <Text
-              style={[
-                TYPE.caption,
-                MONO_FONT,
-                styles.swatchHex,
-                { color: copiedHex ? palette.text : palette.muted },
+          <View style={styles.swatchActionRow}>
+            <ScalePressable
+              pressScale={0.95}
+              haptic="selection"
+              onPress={() => void handleCopySwatch(activeSwatchHex)}
+              accessibilityRole="button"
+              accessibilityLabel={t('detail.copyHexA11y', { hex: activeSwatchHex })}
+              contentStyle={[
+                styles.swatchHexPill,
+                {
+                  backgroundColor: palette.surface,
+                  borderColor: palette.hairline,
+                },
               ]}
             >
-              {copiedHex
-                ? t('detail.copiedHex', { hex: copiedHex })
-                : (pickedHex ?? swatches[Math.min(2, swatches.length - 1)])}
-            </Text>
+              {copiedHex === activeSwatchHex ? (
+                <Icon
+                  name="check-circle"
+                  size={13}
+                  color={palette.success}
+                />
+              ) : (
+                <View
+                  style={[
+                    styles.swatchMiniDot,
+                    {
+                      backgroundColor: activeSwatchHex,
+                      borderColor: palette.hairline,
+                    },
+                  ]}
+                />
+              )}
+              <Text
+                style={[
+                  TYPE.caption,
+                  MONO_FONT,
+                  styles.swatchHex,
+                  {
+                    color:
+                      copiedHex === activeSwatchHex
+                        ? palette.text
+                        : palette.muted,
+                  },
+                ]}
+              >
+                {copiedHex === activeSwatchHex
+                  ? t('detail.copiedHex', { hex: activeSwatchHex })
+                  : activeSwatchHex}
+              </Text>
+            </ScalePressable>
+
+            {onFilterColor ? (
+              <ScalePressable
+                pressScale={0.95}
+                haptic="selection"
+                onPress={() => {
+                  onFilterColor(activeSwatchHex);
+                  onClose();
+                }}
+                accessibilityRole="button"
+                accessibilityLabel={t('detail.findSimilarA11y', {
+                  hex: activeSwatchHex,
+                })}
+                contentStyle={[
+                  styles.findSimilarBtn,
+                  {
+                    backgroundColor: palette.text,
+                  },
+                ]}
+              >
+                <View
+                  style={[
+                    styles.swatchMiniDot,
+                    {
+                      backgroundColor: activeSwatchHex,
+                      borderColor: palette.bg,
+                    },
+                  ]}
+                />
+                <Icon name="search" size={12} color={palette.bg} />
+                <Text
+                  style={[
+                    TYPE.caption,
+                    styles.findSimilarText,
+                    { color: palette.bg },
+                  ]}
+                >
+                  {t('detail.findSimilar')}
+                </Text>
+              </ScalePressable>
+            ) : null}
           </View>
         </View>
       ) : null}
@@ -493,11 +582,10 @@ const styles = StyleSheet.create({
     lineHeight: 24,
   },
   swatchCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
+    flexDirection: 'column',
+    gap: 10,
     paddingHorizontal: SPACE.md,
-    paddingVertical: 10,
+    paddingVertical: 11,
     borderRadius: RADIUS.lg + 2,
   },
   swatchList: {
@@ -506,26 +594,53 @@ const styles = StyleSheet.create({
     gap: SPACE.sm,
   },
   swatchRing: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
+    width: 34,
+    height: 34,
+    borderRadius: 17,
     alignItems: 'center',
     justifyContent: 'center',
   },
   swatchDot: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
+    width: 24,
+    height: 24,
+    borderRadius: 12,
     borderWidth: StyleSheet.hairlineWidth,
   },
-  swatchReadout: {
+  swatchActionRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
+    justifyContent: 'space-between',
+    gap: SPACE.sm,
+  },
+  swatchHexPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    height: 30,
+    paddingHorizontal: 10,
+    borderRadius: RADIUS.full,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  swatchMiniDot: {
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    borderWidth: StyleSheet.hairlineWidth,
   },
   swatchHex: {
     fontWeight: '600',
     letterSpacing: 0.35,
+  },
+  findSimilarBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    height: 30,
+    paddingHorizontal: 11,
+    borderRadius: RADIUS.full,
+  },
+  findSimilarText: {
+    fontWeight: '600',
   },
   exifText: {
     fontSize: 11.5,

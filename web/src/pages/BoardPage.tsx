@@ -26,6 +26,8 @@ export function BoardPage({
   hasMore = false,
   error,
   view,
+  activeColor,
+  onResetFilters,
   onOpen,
   onDelete,
   tagColor,
@@ -38,6 +40,8 @@ export function BoardPage({
   hasMore?: boolean
   error: string | null
   view: 'grid' | 'list'
+  activeColor?: string | null
+  onResetFilters?: () => void
   onOpen: (post: Post) => void
   onDelete: (post: Post) => void
   tagColor: (name: string) => string | undefined
@@ -86,12 +90,23 @@ export function BoardPage({
           <div>
             <p className="text-sm font-medium">{t('board.emptyTitle')}</p>
             <p className="mt-1 text-xs text-muted-foreground">
-              {t('board.emptyDesc')}
+              {activeColor ? t('palette.emptyColorDesc') : t('board.emptyDesc')}
             </p>
           </div>
-          <Button size="sm" onClick={onAdd} className="mt-1 rounded-full px-4">
-            {t('nav.addPost')}
-          </Button>
+          {activeColor && onResetFilters ? (
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={onResetFilters}
+              className="mt-1 rounded-full px-4"
+            >
+              {t('filter.resetAll')}
+            </Button>
+          ) : (
+            <Button size="sm" onClick={onAdd} className="mt-1 rounded-full px-4">
+              {t('nav.addPost')}
+            </Button>
+          )}
         </div>
       ) : view === 'grid' ? (
         <MasonryGrid>

@@ -87,6 +87,8 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
     error,
     pending,
     patchFilters,
+    setColorFilter,
+    clearColorFilter,
     setSort,
     resetFilters,
     refresh,
@@ -287,6 +289,8 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
               patchFilters({ tag: filters.tag === name ? null : name })
             }
             onKind={(kind) => patchFilters({ kind })}
+            onColor={setColorFilter}
+            onClearColor={clearColorFilter}
             onSort={setSort}
             onView={setView}
             onReset={resetFilters}
@@ -305,6 +309,8 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
               hasMore={hasMore}
               error={error}
               view={view}
+              activeColor={filters.color}
+              onResetFilters={resetFilters}
               onOpen={openPost}
               onDelete={(post) => setConfirmDeletePost(post)}
               tagColor={tagColor}
@@ -442,6 +448,10 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
               prev && prev.id === post.id ? { ...prev, ...updated } : prev,
             )
             toast.success(t('app.tagsSaved'))
+          }}
+          onFilterColor={(hex) => {
+            setColorFilter(hex, null)
+            setPage('board')
           }}
           onSaveNote={async (post, note) => {
             try {

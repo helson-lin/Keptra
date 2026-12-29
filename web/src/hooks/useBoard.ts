@@ -20,6 +20,8 @@ const EMPTY_FILTERS: Filters = {
   kind: null,
   q: '',
   author: null,
+  color: null,
+  colorThreshold: null,
   sort: DEFAULT_SORT,
 }
 
@@ -46,6 +48,7 @@ export function useBoard() {
   const offsetRef = useRef(0)
   const postsLengthRef = useRef(0)
   const busyMoreRef = useRef(false)
+  const prevSortRef = useRef<SortKey>(DEFAULT_SORT)
 
   const debouncedQ = useDebounced(filters.q, 300)
   const activeFilters = useMemo<Filters>(
@@ -279,15 +282,46 @@ export function useBoard() {
     setFilters((prev) => ({ ...prev, ...patch }))
   }, [])
 
+  const setColorFilter = useCallback(
+    (hex: string, threshold: number | null = null) => {
+      setFilters((prev) => {
+        if (!prev.color && prev.sort !== 'color') {
+          prevSortRef.current = prev.sort
+        }
+        return {
+          ...prev,
+          color: hex,
+          colorThreshold: threshold,
+          sort: 'color',
+        }
+      })
+    },
+    [],
+  )
+
+  const clearColorFilter = useCallback(() => {
+    setFilters((prev) => ({
+      ...prev,
+      color: null,
+      colorThreshold: null,
+      sort: prev.sort === 'color' ? prevSortRef.current : prev.sort,
+    }))
+  }, [])
+
   const toggleTag = useCallback((name: string) => {
     setFilters((prev) => ({ ...prev, tag: prev.tag === name ? null : name }))
   }, [])
 
   const setSort = useCallback((sort: SortKey) => {
+    if (sort !== 'color') {
+      prevSortRef.current = sort
+    }
     setFilters((prev) => ({ ...prev, sort }))
   }, [])
 
-  const resetFilters = useCallback(() => setFilters(EMPTY_FILTERS), [])
+  const resetFilters = useCallback(() => {
+    setFilters({ ...EMPTY_FILTERS, sort: prevSortRef.current === 'color' ? DEFAULT_SORT : prevSortRef.current })
+  }, [])
 
   const addPosts = useCallback(
     async (urls: string[], autoTag?: boolean) => {
@@ -377,6 +411,8 @@ export function useBoard() {
     busy,
     pending,
     patchFilters,
+    setColorFilter,
+    clearColorFilter,
     toggleTag,
     setSort,
     resetFilters,

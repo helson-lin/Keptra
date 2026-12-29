@@ -79,7 +79,7 @@ class MediaSignRequest(BaseModel):
 
 TunnelProvider = Literal["cloudflared", "frpc"]
 TunnelRunStatus = Literal["stopped", "starting", "running", "error"]
-SortKey = Literal["new", "old", "added", "size", "duration"]
+SortKey = Literal["new", "old", "added", "size", "duration", "color"]
 
 
 class MediaItem(BaseModel):
@@ -135,6 +135,7 @@ class PostsPage(BaseModel):
     total: int
     limit: int
     offset: int
+    color_applied: str | None = None
 
 
 class Tag(BaseModel):

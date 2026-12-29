@@ -8,6 +8,7 @@ import {
   X,
 } from 'lucide-react'
 
+import { ColorFilterPicker } from '@/components/board/ColorFilterPicker'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -48,6 +49,8 @@ export function TagFilterBar({
   onQ,
   onToggleTag,
   onKind,
+  onColor,
+  onClearColor,
   onSort,
   onView,
   onReset,
@@ -64,6 +67,8 @@ export function TagFilterBar({
   onQ: (q: string) => void
   onToggleTag: (name: string) => void
   onKind: (kind: MediaKind | null) => void
+  onColor?: (hex: string, threshold: number | null) => void
+  onClearColor?: () => void
   onSort: (s: SortKey) => void
   onView: (v: 'grid' | 'list') => void
   onReset: () => void
@@ -72,11 +77,16 @@ export function TagFilterBar({
   loading: boolean
 }) {
   const { locale, t, formatTagName } = useI18n()
-  const sortOptions = getSortOptions(locale)
+  const sortOptions = getSortOptions(locale, { includeColor: Boolean(filters.color) })
   const dirty =
-    filters.tag !== null || filters.kind !== null || filters.q.trim() !== ''
+    filters.tag !== null ||
+    filters.kind !== null ||
+    Boolean(filters.color) ||
+    filters.q.trim() !== ''
   const activeFilterCount =
-    (filters.kind !== null ? 1 : 0) + (filters.tag !== null ? 1 : 0)
+    (filters.kind !== null ? 1 : 0) +
+    (filters.tag !== null ? 1 : 0) +
+    (filters.color ? 1 : 0)
 
   return (
     <div className="sticky top-[56px] z-20 border-b border-border/75 bg-white/90 backdrop-blur-md dark:bg-[#0d0d0f]/88 lg:top-[62px]">
@@ -130,7 +140,7 @@ export function TagFilterBar({
               type="button"
               className={cn(
                 'inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border px-3 text-[12.5px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/25 focus-visible:ring-offset-2 focus-visible:ring-offset-background',
-                filters.kind !== null
+                filters.kind !== null || Boolean(filters.color)
                   ? 'border-foreground bg-foreground text-background'
                   : 'border-border bg-card text-foreground hover:border-border-strong',
               )}
@@ -144,7 +154,7 @@ export function TagFilterBar({
               ) : null}
             </button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="start" className="agndex-dashboard w-48">
+          <DropdownMenuContent align="start" className="agndex-dashboard w-60">
             <DropdownMenuLabel className="text-xs text-muted-foreground">
               {t('filter.mediaType')}
             </DropdownMenuLabel>
@@ -158,6 +168,23 @@ export function TagFilterBar({
                 </DropdownMenuRadioItem>
               ))}
             </DropdownMenuRadioGroup>
+
+            {onColor ? (
+              <>
+                <DropdownMenuSeparator />
+                <DropdownMenuLabel className="text-xs text-muted-foreground">
+                  {t('filter.colorHeading')}
+                </DropdownMenuLabel>
+                <div className="px-2 pb-2 pt-1">
+                  <ColorFilterPicker
+                    value={filters.color}
+                    onSelect={onColor}
+                    onClear={onClearColor}
+                    compact
+                  />
+                </div>
+              </>
+            ) : null}
 
             <div className="lg:hidden">
               <DropdownMenuSeparator />
@@ -212,6 +239,22 @@ export function TagFilterBar({
           >
             {t('common.all')}
           </button>
+
+          {filters.color && onClearColor ? (
+            <button
+              type="button"
+              onClick={onClearColor}
+              aria-label={t('palette.clearColor')}
+              className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-primary px-3 font-mono text-xs font-medium text-primary-foreground transition-opacity hover:opacity-90"
+            >
+              <span
+                className="size-3 rounded-full border border-white/40"
+                style={{ backgroundColor: filters.color }}
+              />
+              <span>{filters.color}</span>
+              <X className="size-3" />
+            </button>
+          ) : null}
 
           {loading && tags.length === 0 ? (
             <>

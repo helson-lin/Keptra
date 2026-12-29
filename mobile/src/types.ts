@@ -32,6 +32,8 @@ export interface Filters {
   kind: string | null;
   q: string;
   author: string | null;
+  color?: string | null;
+  colorThreshold?: number | null;
   sort: SortKey;
 }
 

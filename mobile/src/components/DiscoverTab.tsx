@@ -351,7 +351,11 @@ export const DiscoverTab = memo(function DiscoverTab({
     [tags, filters.tag],
   );
   const hasFilters = Boolean(
-    filters.tag || filters.kind || filters.author || filters.q.trim(),
+    filters.tag ||
+      filters.kind ||
+      filters.author ||
+      filters.color ||
+      filters.q.trim(),
   );
 
   // Distribute into balanced 2-column clamped masonry (0.68 ~ 1.35) (Idea 5)
@@ -381,6 +385,8 @@ export const DiscoverTab = memo(function DiscoverTab({
       kind: null,
       q: '',
       author: null,
+      color: null,
+      colorThreshold: null,
       sort: DEFAULT_SORT,
     });
   };
@@ -496,6 +502,25 @@ export const DiscoverTab = memo(function DiscoverTab({
             showsHorizontalScrollIndicator={false}
             contentContainerStyle={styles.rail}
           >
+            {filters.color ? (
+              <Chip
+                label={filters.color}
+                dotColor={filters.color}
+                palette={palette}
+                selected
+                selectedTone="solid"
+                trailingIcon="close"
+                onPress={() =>
+                  onChangeFilters({
+                    ...filters,
+                    color: null,
+                    colorThreshold: null,
+                    sort: filters.sort === 'color' ? DEFAULT_SORT : filters.sort,
+                  })
+                }
+              />
+            ) : null}
+
             {filters.author ? (
               <Chip
                 label={`@${filters.author.replace(/^@/, '')}`}
@@ -569,7 +594,11 @@ export const DiscoverTab = memo(function DiscoverTab({
           palette={palette}
           icon="gallery"
           title={t('discover.emptyTitle')}
-          subtitle={t('discover.emptySubtitle')}
+          subtitle={
+            filters.color
+              ? t('discover.emptyColorSubtitle')
+              : t('discover.emptySubtitle')
+          }
           primaryAction={
             hasFilters
               ? { label: t('common.resetFilters'), onPress: resetFilters }

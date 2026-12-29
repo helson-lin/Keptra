@@ -47,6 +47,8 @@ import {
   clearPaletteCache,
   extractSwatches,
   normalizeSwatches,
+  pickDefaultActiveSwatch,
+  PRESET_COLORS,
 } from '../src/paletteExtract'
 
 const origFetch = globalThis.fetch
@@ -535,5 +537,44 @@ describe('mobile/src/paletteExtract', () => {
       },
     })
     assert.deepEqual(failed, [])
+
+    // 5. Default active swatch picks highest saturation (avoids shadow black), middle for grayscale
+    assert.equal(pickDefaultActiveSwatch(['#181C24', '#4A6178', '#E6EDF2']), '#4A6178')
+    assert.equal(pickDefaultActiveSwatch(['#111111', '#666666', '#EEEEEE']), '#666666')
+    assert.equal(pickDefaultActiveSwatch([]), null)
+    assert.equal(PRESET_COLORS.length, 12)
+
+    // 6. Sort options include Closest Color when color filter is active
+    const withColorSort = getSortOptions('en', { includeColor: true })
+    assert.equal(withColorSort[0].value, 'color')
+
+    // 7. fetchPosts forwards color & color_threshold query params
+    let seenUrl = ''
+    globalThis.fetch = async (url) => {
+      seenUrl = String(url)
+      return new Response(
+        JSON.stringify({ items: [], total: 0, limit: 24, offset: 0, color_applied: '#2563EB' }),
+        { status: 200 },
+      )
+    }
+    const colorPage = await fetchPosts(
+      'http://nas:8765',
+      {
+        tag: null,
+        kind: null,
+        q: '',
+        author: null,
+        color: '#2563EB',
+        colorThreshold: 125,
+        sort: 'color',
+      },
+      24,
+      0,
+      'xb_tok',
+    )
+    assert.ok(seenUrl.includes('color=%232563EB'))
+    assert.ok(seenUrl.includes('color_threshold=125'))
+    assert.ok(seenUrl.includes('sort=color'))
+    assert.equal(colorPage.color_applied, '#2563EB')
   })
 })

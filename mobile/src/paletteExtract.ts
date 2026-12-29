@@ -1,6 +1,60 @@
 const HEX_RE = /^#[0-9A-Fa-f]{6}$/;
 const MAX_CACHE_ENTRIES = 512;
 
+export interface PresetColor {
+  key: string;
+  hex: string;
+  threshold: number;
+  labelZh: string;
+  labelEn: string;
+}
+
+export const PRESET_COLORS: readonly PresetColor[] = [
+  { key: 'crimson', hex: '#DC2626', threshold: 125, labelZh: '绯红', labelEn: 'Red' },
+  { key: 'orange', hex: '#EA580C', threshold: 125, labelZh: '暖橙', labelEn: 'Orange' },
+  { key: 'amber', hex: '#EAB308', threshold: 125, labelZh: '琥珀黄', labelEn: 'Yellow' },
+  { key: 'emerald', hex: '#16A34A', threshold: 125, labelZh: '翠绿', labelEn: 'Green' },
+  { key: 'teal', hex: '#0D9488', threshold: 125, labelZh: '青绿', labelEn: 'Teal' },
+  { key: 'sky', hex: '#0284C7', threshold: 125, labelZh: '天蓝', labelEn: 'Sky' },
+  { key: 'cobalt', hex: '#2563EB', threshold: 125, labelZh: '钴蓝', labelEn: 'Blue' },
+  { key: 'violet', hex: '#7C3AED', threshold: 125, labelZh: '紫罗兰', labelEn: 'Purple' },
+  { key: 'rose', hex: '#EC4899', threshold: 125, labelZh: '玫粉', labelEn: 'Pink' },
+  { key: 'earth', hex: '#92400E', threshold: 125, labelZh: '焦糖棕', labelEn: 'Brown' },
+  { key: 'charcoal', hex: '#18181B', threshold: 60, labelZh: '深炭黑', labelEn: 'Dark' },
+  { key: 'ivory', hex: '#F4F4F5', threshold: 60, labelZh: '浅灰白', labelEn: 'Light' },
+];
+
+function rgbSaturation(hex: string): number {
+  const r = Number.parseInt(hex.slice(1, 3), 16);
+  const g = Number.parseInt(hex.slice(3, 5), 16);
+  const b = Number.parseInt(hex.slice(5, 7), 16);
+  const mx = Math.max(r, g, b);
+  if (mx <= 0) return 0;
+  const mn = Math.min(r, g, b);
+  return (mx - mn) / mx;
+}
+
+/**
+ * Picks the most visually distinctive default swatch (highest HSV saturation >= 0.12),
+ * falling back to the middle tone for purely achromatic/grayscale palettes.
+ */
+export function pickDefaultActiveSwatch(
+  raw: readonly string[] | null | undefined,
+): string | null {
+  const list = normalizeSwatches(raw);
+  if (list.length === 0) return null;
+  let bestHex: string | null = null;
+  let bestSat = -1;
+  for (const hex of list) {
+    const sat = rgbSaturation(hex);
+    if (sat >= 0.12 && sat > bestSat) {
+      bestSat = sat;
+      bestHex = hex;
+    }
+  }
+  return bestHex ?? list[Math.floor(list.length / 2)];
+}
+
 const paletteCache = new Map<string, string[]>();
 
 function toHex(r: number, g: number, b: number): string {

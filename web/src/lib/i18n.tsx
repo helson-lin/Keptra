@@ -139,6 +139,7 @@ const MESSAGES_EN = {
   'sort.old': 'Published ↑',
   'sort.size': 'Size ↓',
   'sort.duration': 'Duration ↓',
+  'sort.color': 'Closest Color',
   'sort.label': 'Sort',
 
   // Relative time
@@ -253,6 +254,32 @@ const MESSAGES_EN = {
   'filter.retagAll': 'Re-tag all posts',
   'filter.resetAll': 'Reset all filters',
   'filter.tagFilterAria': 'Filter by tag',
+  'filter.colorHeading': 'Color Palette',
+
+  // Palette & Color Search
+  'palette.stripAria': 'Artwork color palette',
+  'palette.clickToCopy': 'Click to copy HEX',
+  'palette.copyHexA11y': 'Copy color {hex}',
+  'palette.selectSwatchA11y': 'Select color {hex}',
+  'palette.copiedHex': 'Copied {hex}',
+  'palette.copiedShort': 'Copied',
+  'palette.copyFailed': 'Copy failed',
+  'palette.findSimilar': 'Similar',
+  'palette.findSimilarTitle': 'Find artworks similar to {hex}',
+  'palette.export': 'Export',
+  'palette.exportAria': 'Export palette',
+  'palette.exportCss': 'Copy CSS Variables',
+  'palette.exportTailwind': 'Copy Tailwind @theme',
+  'palette.exportSvg': 'Copy SVG Swatches (Figma)',
+  'palette.exportedCss': 'Copied CSS variables',
+  'palette.exportedTailwind': 'Copied Tailwind @theme tokens',
+  'palette.exportedSvg': 'Copied SVG swatches — paste into Figma',
+  'palette.sectionLabel': 'Color Palette',
+  'palette.customColor': 'Custom color',
+  'palette.customColorAria': 'Pick custom color',
+  'palette.clearColor': 'Clear color',
+  'palette.filterByPresetAria': 'Filter by {name} ({hex})',
+  'palette.emptyColorDesc': 'No artworks match this color (text-only or unanalyzed media are excluded)',
 
   // AddPostsDialog
   'addPosts.title': 'Add Posts',
@@ -649,6 +676,7 @@ const MESSAGES_ZH: Record<TranslationKey, string> = {
   'sort.old': '发布时间 ↑',
   'sort.size': '体积 ↓',
   'sort.duration': '时长 ↓',
+  'sort.color': '配色最接近',
   'sort.label': '排序',
 
   // Relative time
@@ -761,6 +789,32 @@ const MESSAGES_ZH: Record<TranslationKey, string> = {
   'filter.retagAll': '全部重新归类',
   'filter.resetAll': '重置所有筛选',
   'filter.tagFilterAria': '标签筛选',
+  'filter.colorHeading': '按色系筛选',
+
+  // Palette & Color Search
+  'palette.stripAria': '作品主色调色卡',
+  'palette.clickToCopy': '点击复制 HEX',
+  'palette.copyHexA11y': '复制颜色 {hex}',
+  'palette.selectSwatchA11y': '选中颜色 {hex}',
+  'palette.copiedHex': '已复制 {hex}',
+  'palette.copiedShort': '已复制',
+  'palette.copyFailed': '复制失败',
+  'palette.findSimilar': '找相似',
+  'palette.findSimilarTitle': '查找与 {hex} 配色相近的作品',
+  'palette.export': '导出',
+  'palette.exportAria': '导出色卡',
+  'palette.exportCss': '复制 CSS 变量',
+  'palette.exportTailwind': '复制 Tailwind @theme',
+  'palette.exportSvg': '复制 SVG 色板（可贴 Figma）',
+  'palette.exportedCss': '已复制 CSS 变量',
+  'palette.exportedTailwind': '已复制 Tailwind @theme 变量',
+  'palette.exportedSvg': '已复制 SVG 色板，可直接粘贴到 Figma',
+  'palette.sectionLabel': '主色调色卡',
+  'palette.customColor': '自定义取色',
+  'palette.customColorAria': '选择自定义颜色',
+  'palette.clearColor': '清除颜色',
+  'palette.filterByPresetAria': '按 {name}（{hex}）筛选',
+  'palette.emptyColorDesc': '当前颜色暂无匹配作品（纯文字或未提取色卡素材不参与颜色检索）',
 
   // AddPostsDialog
   'addPosts.title': '添加推文',

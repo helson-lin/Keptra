@@ -62,7 +62,6 @@ export default function PublicHome() {
   const { locale, t, formatTagName } = useI18n()
   const toast = useToast()
   const isDark = resolvedTheme === 'dark'
-  const sortOptions = useMemo(() => getSortOptions(locale), [locale])
 
   useEffect(() => {
     document.title = t('title.public')
@@ -74,9 +73,16 @@ export default function PublicHome() {
   const [tag, setTag] = useState<string | null>(null)
   const [kind, setKind] = useState<string | null>(null)
   const [author, setAuthor] = useState<string | null>(null)
+  const [color, setColor] = useState<string | null>(null)
+  const [colorThreshold, setColorThreshold] = useState<number | null>(null)
   const [q, setQ] = useState('')
   const [debouncedQ, setDebouncedQ] = useState('')
   const [sort, setSort] = useState<SortKey>(DEFAULT_SORT)
+  const prevSortRef = useRef<SortKey>(DEFAULT_SORT)
+  const sortOptions = useMemo(
+    () => getSortOptions(locale, { includeColor: Boolean(color) }),
+    [locale, color],
+  )
   const [mode, setMode] = useState<'gallery' | 'wall'>('gallery')
   const [searchOpen, setSearchOpen] = useState(false)
 
@@ -154,7 +160,7 @@ export default function PublicHome() {
     setLoading(true)
     setError(null)
     publicApi
-      .listPosts({ tag, kind, author, q: debouncedQ, sort }, PAGE, 0)
+      .listPosts({ tag, kind, author, color, colorThreshold, q: debouncedQ, sort }, PAGE, 0)
       .then((res) => {
         if (!alive) return
         setPosts(res.items)
@@ -180,14 +186,14 @@ export default function PublicHome() {
       alive = false
       busyRef.current = false
     }
-  }, [tag, kind, author, debouncedQ, sort])
+  }, [tag, kind, author, color, colorThreshold, debouncedQ, sort])
 
   const loadMore = useCallback(() => {
     if (busyRef.current || loading || !hasMore) return
     busyRef.current = true
     setLoadingMore(true)
     publicApi
-      .listPosts({ tag, kind, author, q: debouncedQ, sort }, PAGE, offsetRef.current)
+      .listPosts({ tag, kind, author, color, colorThreshold, q: debouncedQ, sort }, PAGE, offsetRef.current)
       .then((res) => {
         setPosts((prev) => {
           const seen = new Set(prev.map((p) => p.id))
@@ -203,7 +209,7 @@ export default function PublicHome() {
         setLoadingMore(false)
         busyRef.current = false
       })
-  }, [tag, kind, author, debouncedQ, sort, loading, hasMore])
+  }, [tag, kind, author, color, colorThreshold, debouncedQ, sort, loading, hasMore])
 
   useEffect(() => {
     const el = sentinelRef.current
@@ -247,10 +253,32 @@ export default function PublicHome() {
     setSelected(i)
   }
 
+  const applyColorFilter = useCallback(
+    (hex: string, threshold: number | null = null) => {
+      if (!color && sort !== 'color') {
+        prevSortRef.current = sort
+      }
+      setColor(hex)
+      setColorThreshold(threshold)
+      setSort('color')
+      window.scrollTo({ top: 0, behavior: 'smooth' })
+    },
+    [color, sort],
+  )
+
+  const clearColorFilter = useCallback(() => {
+    setColor(null)
+    setColorThreshold(null)
+    setSort((prev) => (prev === 'color' ? prevSortRef.current : prev))
+  }, [])
+
   const resetAll = () => {
     setTag(null)
     setKind(null)
     setAuthor(null)
+    setColor(null)
+    setColorThreshold(null)
+    setSort((prev) => (prev === 'color' ? prevSortRef.current : prev))
     setQ('')
     setDebouncedQ('')
   }
@@ -260,8 +288,8 @@ export default function PublicHome() {
     [tags, tag],
   )
 
-  const hasFilters = Boolean(tag || kind || author || q.trim())
-  const hasSecondaryChips = Boolean(topicTags.length > 0 || author || q.trim())
+  const hasFilters = Boolean(tag || kind || author || color || q.trim())
+  const hasSecondaryChips = Boolean(topicTags.length > 0 || author || color || q.trim())
   const showFilterBar = mode === 'gallery' || hasFilters
 
   const gridColumns =
@@ -503,6 +531,22 @@ export default function PublicHome() {
                     </>
                   ) : null}
 
+                  {color ? (
+                    <button
+                      type="button"
+                      onClick={clearColorFilter}
+                      aria-label={t('palette.clearColor')}
+                      className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-primary px-3 font-mono text-xs font-medium text-primary-foreground transition-opacity hover:opacity-90"
+                    >
+                      <span
+                        className="size-3 rounded-full border border-white/40"
+                        style={{ backgroundColor: color }}
+                      />
+                      <span>{color}</span>
+                      <X className="size-3" />
+                    </button>
+                  ) : null}
+
                   {author ? (
                     <button
                       type="button"
@@ -605,9 +649,11 @@ export default function PublicHome() {
                 {hasFilters ? t('public.emptyFilteredTitle') : t('public.emptyTitle')}
               </p>
               <p className="mt-1 text-xs text-muted-foreground">
-                {hasFilters
-                  ? t('public.emptyFilteredDesc')
-                  : t('public.emptyDesc')}
+                {color
+                  ? t('palette.emptyColorDesc')
+                  : hasFilters
+                    ? t('public.emptyFilteredDesc')
+                    : t('public.emptyDesc')}
               </p>
             </div>
             {hasFilters ? (
@@ -681,6 +727,9 @@ export default function PublicHome() {
         onChange={setQ}
         kind={kind}
         onKind={setKind}
+        color={color}
+        onPickColor={applyColorFilter}
+        onClearColor={clearColorFilter}
         tags={topicTags}
         onPickTag={(name) => setTag(name)}
         recentPosts={posts.slice(0, 4)}
@@ -697,6 +746,7 @@ export default function PublicHome() {
         onNavigate={(i) => setSelected(i)}
         onFilterAuthor={(h) => setAuthor(h)}
         onFilterTag={(t) => setTag(t)}
+        onFilterColor={(hex) => applyColorFilter(hex, null)}
         tagColor={tagColor}
         hasMore={hasMore}
         onLoadMore={loadMore}

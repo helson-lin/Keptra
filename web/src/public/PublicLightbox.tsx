@@ -14,6 +14,7 @@ import {
 import { AnimatePresence, motion } from 'motion/react'
 
 import { LightboxZoomControls } from '@/components/board/LightboxZoomControls'
+import { MediaPaletteStrip } from '@/components/board/MediaPaletteStrip'
 import { MediaShelfStrip } from '@/components/board/MediaShelfStrip'
 import { VideoPlayer } from '@/components/board/VideoPlayer'
 import { ZoomableImage } from '@/components/board/ZoomableImage'
@@ -45,6 +46,7 @@ export function PublicLightbox({
   onNavigate,
   onFilterAuthor,
   onFilterTag,
+  onFilterColor,
   tagColor,
   hasMore,
   onLoadMore,
@@ -57,6 +59,7 @@ export function PublicLightbox({
   onNavigate: (index: number) => void
   onFilterAuthor: (handle: string) => void
   onFilterTag: (tag: string) => void
+  onFilterColor?: (hex: string) => void
   tagColor: (name: string) => string | undefined
   hasMore?: boolean
   onLoadMore?: () => void
@@ -249,6 +252,7 @@ export function PublicLightbox({
               onNavigate={onNavigate}
               onFilterAuthor={onFilterAuthor}
               onFilterTag={onFilterTag}
+              onFilterColor={onFilterColor}
               tagColor={tagColor}
               hasMore={hasMore}
               onLoadMore={onLoadMore}
@@ -483,6 +487,21 @@ export function PublicLightbox({
                         </p>
                       ) : null}
 
+                      <MediaPaletteStrip
+                        media={currentMedia}
+                        postReady={post.status === 'ready'}
+                        variant="desktop"
+                        onFilterColor={
+                          onFilterColor
+                            ? (hex) => {
+                                setDetailOpen(false)
+                                onFilterColor(hex)
+                                onClose()
+                              }
+                            : undefined
+                        }
+                      />
+
                       {topicTags.length > 0 ? (
                         <div className="flex flex-wrap gap-1.5">
                           {topicTags.map((tagName) => {
@@ -636,6 +655,24 @@ export function PublicLightbox({
 
               {renderMetadata('shrink-0 pl-[2.625rem] md:justify-end md:pl-0')}
             </div>
+
+            {currentMedia ? (
+              <div className="mx-auto mt-2 w-full max-w-6xl pl-[2.625rem] md:pl-0">
+                <MediaPaletteStrip
+                  media={currentMedia}
+                  postReady={post.status === 'ready'}
+                  variant="desktop"
+                  onFilterColor={
+                    onFilterColor
+                      ? (hex) => {
+                          onFilterColor(hex)
+                          onClose()
+                        }
+                      : undefined
+                  }
+                />
+              </div>
+            ) : null}
           </footer>
             </>
           )}

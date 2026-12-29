@@ -46,6 +46,8 @@ export function useFeedPosts({
     kind: null,
     q: '',
     author: null,
+    color: null,
+    colorThreshold: null,
     sort: DEFAULT_SORT,
   });
   const [loading, setLoading] = useState(true);
@@ -186,6 +188,9 @@ export function useFeedPosts({
           () => [],
         );
         lastSyncAtRef.current = Date.now();
+        if (filters.color && !page.color_applied) {
+          showToast(t('filter.colorUnsupported'));
+        }
         setPosts(page.items);
         setTotal(page.total);
         setTags(tagItems);
@@ -198,7 +203,7 @@ export function useFeedPosts({
         setRefreshing(false);
       }
     },
-    [server, filters, applyRouteUpdate, onResetPosition, t],
+    [server, filters, applyRouteUpdate, onResetPosition, showToast, t],
   );
 
   useEffect(() => {
@@ -273,6 +278,8 @@ export function useFeedPosts({
       kind: null,
       q: '',
       author: null,
+      color: null,
+      colorThreshold: null,
       sort: DEFAULT_SORT,
     });
   }, []);

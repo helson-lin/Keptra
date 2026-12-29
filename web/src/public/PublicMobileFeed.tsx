@@ -13,6 +13,7 @@ import {
 } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 
+import { MediaPaletteStrip } from '@/components/board/MediaPaletteStrip'
 import { MediaShelfStrip } from '@/components/board/MediaShelfStrip'
 import { VideoPlayer } from '@/components/board/VideoPlayer'
 import { ZoomableImage, type ImageZoomHandle } from '@/components/board/ZoomableImage'
@@ -148,6 +149,7 @@ function MobileFeedSlide({
   onMutedChange,
   zoomRef,
   onZoomChange,
+  onMediaIndexChange,
   onOpenDetail,
   onFilterAuthor,
   onFilterTag,
@@ -161,6 +163,7 @@ function MobileFeedSlide({
   onMutedChange: (muted: boolean) => void
   zoomRef: RefObject<ImageZoomHandle | null>
   onZoomChange: (scale: number) => void
+  onMediaIndexChange?: (postId: string, idx: number) => void
   onOpenDetail: () => void
   onFilterAuthor: (handle: string) => void
   onFilterTag: (tag: string) => void
@@ -211,12 +214,14 @@ function MobileFeedSlide({
     const next = Math.max(0, Math.min(media.length - 1, Math.round(el.scrollLeft / w)))
     if (next !== mediaIndex) {
       setMediaIndex(next)
+      onMediaIndexChange?.(post.id, next)
       if (isActive) onZoomChange(1)
     }
   }
 
   const scrollToMedia = (idx: number) => {
     setMediaIndex(idx)
+    onMediaIndexChange?.(post.id, idx)
     if (isActive) onZoomChange(1)
     const el = carouselRef.current
     if (el && el.clientWidth > 0) {
@@ -435,6 +440,7 @@ export function PublicMobileFeed({
   onNavigate,
   onFilterAuthor,
   onFilterTag,
+  onFilterColor,
   tagColor,
   hasMore,
   onLoadMore,
@@ -446,6 +452,7 @@ export function PublicMobileFeed({
   onNavigate: (index: number) => void
   onFilterAuthor: (handle: string) => void
   onFilterTag: (tag: string) => void
+  onFilterColor?: (hex: string) => void
   tagColor: (name: string) => string | undefined
   hasMore?: boolean
   onLoadMore?: () => void
@@ -459,15 +466,24 @@ export function PublicMobileFeed({
   const preloadedRef = useRef<Set<string>>(new Set())
 
   const [activeIndex, setActiveIndex] = useState(index)
+  const [mediaIndexByPost, setMediaIndexByPost] = useState<Record<string, number>>({})
   const [videoMuted, setVideoMuted] = useState(true)
   const [zoomScale, setZoomScale] = useState(1)
   const [detailOpen, setDetailOpen] = useState(false)
   const [copied, setCopied] = useState(false)
   const [hasSwiped, setHasSwiped] = useState(false)
 
+  const handleSlideMediaIndex = useCallback((postId: string, idx: number) => {
+    setMediaIndexByPost((prev) => (prev[postId] === idx ? prev : { ...prev, [postId]: idx }))
+  }, [])
+
   const safeIndex = Math.min(Math.max(0, activeIndex), Math.max(0, posts.length - 1))
   const activePost = posts[safeIndex]
   const activeMedia = useMemo(() => (activePost ? sortMedia(activePost) : []), [activePost])
+  const activeMediaIdx = activePost
+    ? Math.min(mediaIndexByPost[activePost.id] ?? 0, Math.max(0, activeMedia.length - 1))
+    : 0
+  const activeCurrentMedia = activeMedia.length ? activeMedia[activeMediaIdx] : null
   const activeHandle = activePost?.author_handle?.replace(/^@/, '') || null
   const activeTopicTags = useMemo(
     () => (activePost?.tags ?? []).filter((tagName) => !SYSTEM_TAGS.has(tagName)),
@@ -476,9 +492,9 @@ export function PublicMobileFeed({
   const activeMetaParts = useMemo(
     () =>
       activePost
-        ? getMetaParts(activePost, activeMedia, activeMedia[0] ?? null, locale)
+        ? getMetaParts(activePost, activeMedia, activeCurrentMedia, locale)
         : [],
-    [activePost, activeMedia, locale],
+    [activePost, activeMedia, activeCurrentMedia, locale],
   )
   const ambientUrl =
     activeMedia[0] && !isVideoMedia(activeMedia[0])
@@ -708,6 +724,7 @@ export function PublicMobileFeed({
                   onMutedChange={setVideoMuted}
                   zoomRef={activeZoomRef}
                   onZoomChange={setZoomScale}
+                  onMediaIndexChange={handleSlideMediaIndex}
                   onOpenDetail={() => setDetailOpen(true)}
                   onFilterAuthor={onFilterAuthor}
                   onFilterTag={onFilterTag}
@@ -795,6 +812,21 @@ export function PublicMobileFeed({
                     {activePost.text}
                   </p>
                 ) : null}
+
+                <MediaPaletteStrip
+                  media={activeCurrentMedia}
+                  postReady={activePost.status === 'ready'}
+                  variant="mobile"
+                  onFilterColor={
+                    onFilterColor
+                      ? (hex) => {
+                          setDetailOpen(false)
+                          onFilterColor(hex)
+                          onClose()
+                        }
+                      : undefined
+                  }
+                />
 
                 {activeTopicTags.length > 0 ? (
                   <div className="flex flex-wrap gap-1.5">

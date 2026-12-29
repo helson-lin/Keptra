@@ -410,6 +410,19 @@ export function FeedScreen({
     [setFilters],
   );
 
+  const handleFilterColor = useCallback(
+    (hex: string) => {
+      setFilters((f) => ({
+        ...f,
+        color: hex,
+        colorThreshold: null,
+        sort: 'color',
+      }));
+      switchTab('discover');
+    },
+    [setFilters, switchTab],
+  );
+
   const handleSelectKind = useCallback(
     (kind: string | null) => {
       setFilters((f) => ({ ...f, kind }));
@@ -563,22 +576,26 @@ export function FeedScreen({
     (filters.tag ? 1 : 0) +
     (filters.kind ? 1 : 0) +
     (filters.author ? 1 : 0) +
+    (filters.color ? 1 : 0) +
     (filters.q.trim() ? 1 : 0);
 
   const hasSecondaryFilters = Boolean(
     filters.tag ||
       filters.author ||
+      filters.color ||
       filters.q.trim() ||
       filters.sort !== DEFAULT_SORT,
   );
   const hasDiscoverFilters = Boolean(
-    filters.tag || filters.author || filters.q.trim(),
+    filters.tag || filters.author || filters.color || filters.q.trim(),
   );
 
   const secondaryFilterChip =
+    filters.color ||
     (filters.tag ? formatTagName(filters.tag) : null) ||
     (filters.author ? `@${filters.author.replace(/^@/, '')}` : null) ||
     (filters.q.trim() ? filters.q.trim() : null);
+  const secondaryFilterColor = filters.color ?? null;
 
   const headerOpacity = focusAnim.interpolate({
     inputRange: [0, 1],
@@ -611,6 +628,7 @@ export function FeedScreen({
             headerShiftY={headerShiftY}
             selectedKind={filters.kind}
             secondaryFilterChip={secondaryFilterChip}
+            secondaryFilterColor={secondaryFilterColor}
             hasSecondaryFilters={hasSecondaryFilters}
             onSelectKind={handleSelectKind}
             onScrollTop={handleScrollTop}
@@ -868,6 +886,7 @@ export function FeedScreen({
         onClose={() => setDetailTarget(null)}
         onFilterAuthor={handleFilterAuthor}
         onFilterTag={handleFilterTag}
+        onFilterColor={handleFilterColor}
         onSaveCurrent={(post, media) => void handleSaveCurrent(post, media)}
         onSaveAll={(post) => void handleSaveAll(post)}
         onToast={showToast}

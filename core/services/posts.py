@@ -56,12 +56,17 @@ def query_posts(
     limit: int = 60,
     offset: int = 0,
     only_ready: bool = False,
+    color: str | None = None,
+    color_threshold: float = palette.DEFAULT_COLOR_THRESHOLD,
 ) -> dict:
+    norm_color = palette.normalize_hex_color(color)
     total, rows, tag_map, media_map = db.query_posts_rows(
         tag=tag,
         q=q,
         kind=kind,
         author=author,
+        color=norm_color,
+        color_threshold=color_threshold,
         sort=sort,
         limit=limit,
         offset=offset,
@@ -73,7 +78,10 @@ def query_posts(
         if only_ready:
             payload.pop("note", None)
         items.append(payload)
-    return {"items": items, "total": total, "limit": limit, "offset": offset}
+    result: dict = {"items": items, "total": total, "limit": limit, "offset": offset}
+    if norm_color is not None:
+        result["color_applied"] = norm_color
+    return result
 
 
 def list_tags_with_rules() -> list[dict]:

@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { SPACE, TYPE } from '../design/tokens';
 import { DEFAULT_SORT, getSortOptions, SYSTEM_TAGS } from '../format';
 import { useI18n } from '../i18n';
+import { PRESET_COLORS, type PresetColor } from '../paletteExtract';
 import type { Palette } from '../theme';
 import type { Filters, SortKey, Tag } from '../types';
 import {
@@ -11,6 +12,7 @@ import {
   Button,
   Chip,
   IconButton,
+  ScalePressable,
   SectionHeader,
   SegmentedControl,
   TextField,
@@ -35,6 +37,9 @@ export function FilterSheet({
 }) {
   const { locale, t, formatTagName } = useI18n();
   const [draft, setDraft] = useState<Filters>(filters);
+  const prevSortRef = useRef<SortKey>(
+    filters.sort === 'color' ? DEFAULT_SORT : filters.sort,
+  );
 
   const mediaKinds = useMemo<{ value: string | null; label: string }[]>(
     () => [
@@ -45,15 +50,45 @@ export function FilterSheet({
     [t],
   );
 
-  const sortOptions = useMemo(() => getSortOptions(locale), [locale]);
+  const sortOptions = useMemo(
+    () => getSortOptions(locale, { includeColor: Boolean(draft.color) }),
+    [locale, draft.color],
+  );
 
   useEffect(() => {
-    if (visible) setDraft(filters);
+    if (visible) {
+      setDraft(filters);
+      if (filters.sort !== 'color') {
+        prevSortRef.current = filters.sort;
+      }
+    }
   }, [visible, filters]);
 
   const topicTags = tags.filter(
     (tg) => !SYSTEM_TAGS.has(tg.name) && (tg.count > 0 || draft.tag === tg.name),
   );
+
+  const togglePresetColor = (preset: PresetColor) => {
+    setDraft((d) => {
+      if (d.color?.toUpperCase() === preset.hex) {
+        return {
+          ...d,
+          color: null,
+          colorThreshold: null,
+          sort: d.sort === 'color' ? prevSortRef.current : d.sort,
+        };
+      }
+      if (!d.color && d.sort !== 'color') {
+        prevSortRef.current = d.sort;
+      }
+      return {
+        ...d,
+        color: preset.hex,
+        colorThreshold: preset.threshold,
+        sort: 'color',
+      };
+    });
+  };
 
   const reset = () => {
     setDraft({
@@ -61,6 +96,8 @@ export function FilterSheet({
       kind: null,
       q: '',
       author: null,
+      color: null,
+      colorThreshold: null,
       sort: DEFAULT_SORT,
     });
   };
@@ -166,6 +203,55 @@ export function FilterSheet({
         />
       </View>
 
+      {/* Color palette presets */}
+      <View style={styles.section}>
+        <SectionHeader
+          title={
+            draft.color
+              ? `${t('filter.color')} · ${draft.color}`
+              : t('filter.color')
+          }
+          palette={palette}
+        />
+        <View style={styles.colorGrid}>
+          {PRESET_COLORS.map((preset) => {
+            const active = draft.color?.toUpperCase() === preset.hex;
+            const name = locale === 'zh' ? preset.labelZh : preset.labelEn;
+            return (
+              <ScalePressable
+                key={preset.key}
+                pressScale={0.86}
+                haptic="selection"
+                onPress={() => togglePresetColor(preset)}
+                accessibilityRole="button"
+                accessibilityState={{ selected: active }}
+                accessibilityLabel={t('filter.colorPresetA11y', {
+                  name,
+                  hex: preset.hex,
+                })}
+                contentStyle={[
+                  styles.colorRing,
+                  active && {
+                    borderColor: palette.text,
+                    borderWidth: 2,
+                  },
+                ]}
+              >
+                <View
+                  style={[
+                    styles.colorDot,
+                    {
+                      backgroundColor: preset.hex,
+                      borderColor: palette.hairline,
+                    },
+                  ]}
+                />
+              </ScalePressable>
+            );
+          })}
+        </View>
+      </View>
+
       {/* Sort */}
       <View style={styles.section}>
         <SectionHeader title={t('filter.sortBy')} palette={palette} />
@@ -247,5 +333,23 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: SPACE.sm,
+  },
+  colorGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: SPACE.sm,
+  },
+  colorRing: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  colorDot: {
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    borderWidth: StyleSheet.hairlineWidth,
   },
 });

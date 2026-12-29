@@ -485,6 +485,193 @@ class PaletteDbAndApiTests(unittest.TestCase):
         self.assertTrue(payload["media"][1]["swatches"])
         self.assertNotEqual(payload["media"][0]["swatches"], payload["media"][1]["swatches"])
 
+    def test_color_search_bdd_scenarios(self):
+        """BDD Scenarios 1-5: similarity ranking, multi-image match, neutral guard,
+        combined pagination/sort override, invalid params, cache isolation & auth."""
+        db.init_db()
+        import app as app_mod
+
+        app_mod.PUBLIC_CACHE.clear()
+        asgi = app_mod.create_app(init_runtime=False, mount_static=False)
+        auth_hdr = {"Authorization": "Bearer xb_pal_tok"}
+
+        def seed(post_id, created_at, media_list, tags=None, media_kind="image"):
+            db.upsert_post({
+                "id": post_id,
+                "url": f"https://x.com/i/status/{post_id}",
+                "media_kind": media_kind,
+                "status": "ready",
+                "created_at": created_at,
+                "added_at": created_at,
+            })
+            if media_list:
+                db.replace_media(post_id, media_list)
+            if tags:
+                db.set_post_tags(post_id, [(tg, 1.0) for tg in tags], source="manual")
+
+        # Scenario 1: crimson vs dark-red vs blue
+        seed("post_a", "2026-01-01T00:00:00Z", [
+            {"kind": "image", "path": "a/1.png", "swatches": ["#DC2626", "#F5D0C5"]},
+        ])
+        seed("post_b", "2026-01-05T00:00:00Z", [
+            {"kind": "image", "path": "b/1.png", "swatches": ["#B91C1C", "#222222"]},
+        ])
+        seed("post_c", "2026-01-06T00:00:00Z", [
+            {"kind": "image", "path": "c/1.png", "swatches": ["#1D4ED8", "#DBEAFE"]},
+        ], tags=["摄影"])
+        # Scenario 2: multi-image where only 2nd image is emerald green
+        seed("post_d", "2026-01-07T00:00:00Z", [
+            {"kind": "image", "path": "d/1.png", "swatches": ["#202020", "#EAEAEA"]},
+            {"kind": "image", "path": "d/2.png", "swatches": ["#16A34A", "#DCFCE7"]},
+        ])
+        # Scenario 3: neutral guard + text-only + uncomputed swatches
+        seed("post_text", "2026-01-08T00:00:00Z", [], media_kind="text")
+        seed("post_uncomputed", "2026-01-09T00:00:00Z", [
+            {"kind": "image", "path": "u/1.png", "swatches": None},
+        ])
+        seed("post_pastel_pink", "2026-01-10T00:00:00Z", [
+            {"kind": "image", "path": "pp/1.png", "swatches": ["#FCE7F3", "#F472B6"]},
+        ])
+        seed("post_ivory", "2026-01-11T00:00:00Z", [
+            {"kind": "image", "path": "iv/1.png", "swatches": ["#F4F4F5", "#A1A1AA"]},
+        ])
+        seed("post_deep_blue", "2026-01-12T00:00:00Z", [
+            {"kind": "image", "path": "db/1.png", "swatches": ["#102040", "#1E3A8A"]},
+        ])
+        seed("post_charcoal", "2026-01-13T00:00:00Z", [
+            {"kind": "image", "path": "ch/1.png", "swatches": ["#18181B", "#3F3F46"]},
+        ])
+        # Scenario 4: blue UI posts (ui_exact is older & closer; ui_newer is newer & farther)
+        seed("post_ui_exact", "2026-01-02T00:00:00Z", [
+            {"kind": "image", "path": "u1/1.png", "swatches": ["#2563EB"]},
+        ], tags=["UI"])
+        seed("post_ui_newer", "2026-01-15T00:00:00Z", [
+            {"kind": "image", "path": "u2/1.png", "swatches": ["#3B82F6"]},
+        ], tags=["UI"])
+
+        # Prime PUBLIC_CACHE with unfiltered list first (Scenario 5 cache isolation)
+        status, _, body = asyncio.run(_asgi_request(asgi, "GET", "/public/posts"))
+        self.assertEqual(status, 200)
+        self.assertEqual(json.loads(body)["total"], 12)
+
+        # Scenario 1: /public/posts and /api/posts both filter and rank closest first
+        for endpoint, qs, hdrs in [
+            ("/public/posts", "color=%23DC2626", None),
+            ("/api/posts", "color=DC2626", auth_hdr),
+        ]:
+            status, _, body = asyncio.run(
+                _asgi_request(asgi, "GET", endpoint, query_string=qs, headers=hdrs)
+            )
+            self.assertEqual(status, 200)
+            data = json.loads(body)
+            self.assertEqual(data["color_applied"], "#DC2626")
+            self.assertEqual(data["total"], 2)
+            self.assertEqual([p["id"] for p in data["items"]], ["post_a", "post_b"])
+
+        # Scenario 2: multi-image match via 2nd image preserves independent swatches
+        status, _, body = asyncio.run(
+            _asgi_request(asgi, "GET", "/public/posts", query_string="color=%2316A34A")
+        )
+        self.assertEqual(status, 200)
+        data = json.loads(body)
+        self.assertEqual([p["id"] for p in data["items"]], ["post_d"])
+        self.assertEqual(data["items"][0]["media"][0]["swatches"], ["#202020", "#EAEAEA"])
+        self.assertEqual(data["items"][0]["media"][1]["swatches"], ["#16A34A", "#DCFCE7"])
+
+        # Scenario 3: neutral guard blocks pastel pink & deep blue; excludes text & uncomputed
+        status, _, body = asyncio.run(
+            _asgi_request(
+                asgi,
+                "GET",
+                "/public/posts",
+                query_string="color=%23F4F4F5&color_threshold=60",
+            )
+        )
+        self.assertEqual(status, 200)
+        ivory_ids = [p["id"] for p in json.loads(body)["items"]]
+        self.assertIn("post_ivory", ivory_ids)
+        self.assertNotIn("post_pastel_pink", ivory_ids)
+        self.assertNotIn("post_text", ivory_ids)
+        self.assertNotIn("post_uncomputed", ivory_ids)
+
+        status, _, body = asyncio.run(
+            _asgi_request(
+                asgi,
+                "GET",
+                "/public/posts",
+                query_string="color=%2318181B&color_threshold=60",
+            )
+        )
+        self.assertEqual(status, 200)
+        charcoal_ids = [p["id"] for p in json.loads(body)["items"]]
+        self.assertIn("post_charcoal", charcoal_ids)
+        self.assertNotIn("post_deep_blue", charcoal_ids)
+
+        # Invalid hex & out-of-range threshold return 422
+        status, _, _ = asyncio.run(
+            _asgi_request(asgi, "GET", "/public/posts", query_string="color=not-a-hex")
+        )
+        self.assertEqual(status, 422)
+        status, _, _ = asyncio.run(
+            _asgi_request(
+                asgi,
+                "GET",
+                "/public/posts",
+                query_string="color=%2316A34A&color_threshold=500",
+            )
+        )
+        self.assertEqual(status, 422)
+
+        # Scenario 4: combined tag + pagination + explicit sort override
+        status, _, p1_body = asyncio.run(
+            _asgi_request(
+                asgi,
+                "GET",
+                "/public/posts",
+                query_string="color=%232563EB&tag=UI&sort=color&limit=1&offset=0",
+            )
+        )
+        status2, _, p2_body = asyncio.run(
+            _asgi_request(
+                asgi,
+                "GET",
+                "/public/posts",
+                query_string="color=%232563EB&tag=UI&sort=color&limit=1&offset=1",
+            )
+        )
+        self.assertEqual((status, status2), (200, 200))
+        page1, page2 = json.loads(p1_body), json.loads(p2_body)
+        self.assertEqual((page1["total"], page2["total"]), (2, 2))
+        self.assertEqual(page1["items"][0]["id"], "post_ui_exact")
+        self.assertEqual(page2["items"][0]["id"], "post_ui_newer")
+
+        # Explicit sort=new overrides color ranking
+        status, _, new_body = asyncio.run(
+            _asgi_request(
+                asgi,
+                "GET",
+                "/public/posts",
+                query_string="color=%232563EB&tag=UI&sort=new",
+            )
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(
+            [p["id"] for p in json.loads(new_body)["items"]],
+            ["post_ui_newer", "post_ui_exact"],
+        )
+
+        # Scenario 5: public_require_auth blocks anonymous color & swatches requests
+        core_config.save_settings({"public_require_auth": True})
+        first_mid = int(db.get_media("post_a")[0]["id"])
+        status_posts, _, _ = asyncio.run(
+            _asgi_request(asgi, "GET", "/public/posts", query_string="color=%2316A34A")
+        )
+        status_sw, _, _ = asyncio.run(
+            _asgi_request(asgi, "GET", f"/public/media/{first_mid}/swatches")
+        )
+        self.assertEqual(status_posts, 401)
+        self.assertEqual(status_sw, 401)
+
 
 if __name__ == "__main__":
     unittest.main()

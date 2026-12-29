@@ -360,12 +360,16 @@ def query_posts_rows(
     q: str | None = None,
     kind: str | None = None,
     author: str | None = None,
+    color: str | None = None,
+    color_threshold: float = 95.0,
     sort: str = "new",
     limit: int = 60,
     offset: int = 0,
     only_ready: bool = False,
 ) -> tuple[int, list[sqlite3.Row], dict[str, list[str]], dict[str, list[sqlite3.Row]]]:
     """Query filtered/sorted posts with batch-loaded tags and media."""
+    from .palette import min_color_distance, normalize_hex_color, parse_swatches
+
     conn = get_conn()
     where: list[str] = []
     params: list[Any] = []
@@ -401,6 +405,7 @@ def query_posts_rows(
         where.append("p.author_handle = ?")
         params.append(author)
 
+    norm_color = normalize_hex_color(color)
     clause = f" WHERE {' AND '.join(where)}" if where else ""
     order = {
         "new": "COALESCE(p.created_at, p.added_at) DESC",
@@ -408,7 +413,68 @@ def query_posts_rows(
         "added": "p.added_at DESC",
         "size": "total_size DESC",
         "duration": "p.duration DESC NULLS LAST",
+        "color": "COALESCE(p.created_at, p.added_at) DESC",
     }[sort]
+
+    if norm_color is not None:
+        if sort == "size":
+            cand_rows = query(
+                f"""
+                SELECT p.*, COALESCE((SELECT SUM(m.filesize) FROM media m
+                                      WHERE m.post_id = p.id), 0) AS total_size
+                FROM posts p{clause}
+                ORDER BY {order}
+                """,
+                params,
+            )
+        else:
+            cand_rows = query(
+                f"SELECT p.* FROM posts p{clause} ORDER BY {order}",
+                params,
+            )
+
+        cand_ids = [r["id"] for r in cand_rows]
+        all_media_map: dict[str, list[sqlite3.Row]] = {i: [] for i in cand_ids}
+        if cand_ids:
+            # SQLite parameter limit safety: chunk IN queries by 500 IDs.
+            for start in range(0, len(cand_ids), 500):
+                chunk = cand_ids[start : start + 500]
+                placeholders = ",".join("?" * len(chunk))
+                for r in query(
+                    f"SELECT * FROM media WHERE post_id IN ({placeholders}) ORDER BY position, id",
+                    chunk,
+                ):
+                    all_media_map[r["post_id"]].append(r)
+
+        matched: list[tuple[float, sqlite3.Row]] = []
+        for row in cand_rows:
+            best_dist: float | None = None
+            for m in all_media_map[row["id"]]:
+                sw = parse_swatches(m["swatches"])
+                dist = min_color_distance(norm_color, sw, threshold=color_threshold)
+                if dist is not None and (best_dist is None or dist < best_dist):
+                    best_dist = dist
+            if best_dist is not None:
+                matched.append((best_dist, row))
+
+        if sort == "color":
+            # Python's Timsort is stable: equal color distance preserves SQL tie-break order.
+            matched.sort(key=lambda item: item[0])
+
+        total = len(matched)
+        page_rows = [row for _, row in matched[offset : offset + limit]]
+        ids = [r["id"] for r in page_rows]
+        tag_map: dict[str, list[str]] = {i: [] for i in ids}
+        media_map: dict[str, list[sqlite3.Row]] = {i: all_media_map[i] for i in ids}
+        if ids:
+            placeholders = ",".join("?" * len(ids))
+            for r in query(
+                f"SELECT pt.post_id, t.name FROM post_tags pt JOIN tags t ON t.id=pt.tag_id"
+                f" WHERE pt.post_id IN ({placeholders}) ORDER BY pt.score DESC, t.name",
+                ids,
+            ):
+                tag_map[r["post_id"]].append(r["name"])
+        return total, page_rows, tag_map, media_map
 
     total = int(query_one(f"SELECT COUNT(*) c FROM posts p{clause}", params)["c"])
     if sort == "size":
@@ -429,8 +495,8 @@ def query_posts_rows(
         )
 
     ids = [r["id"] for r in rows]
-    tag_map: dict[str, list[str]] = {i: [] for i in ids}
-    media_map: dict[str, list[sqlite3.Row]] = {i: [] for i in ids}
+    tag_map = {i: [] for i in ids}
+    media_map = {i: [] for i in ids}
     if ids:
         placeholders = ",".join("?" * len(ids))
         for r in query(

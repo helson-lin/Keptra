@@ -17,7 +17,12 @@ logger = logging.getLogger("keptra.palette")
 
 SAMPLE_SIZE = 48
 MAX_SWATCHES = 5
+DEFAULT_COLOR_THRESHOLD = 95.0
+NEUTRAL_TARGET_SAT_MAX = 0.15
+NEUTRAL_MATCH_SAT_MAX = 0.18
+NEUTRAL_COLOR_THRESHOLD_MAX = 60.0
 _HEX_RE = re.compile(r"^#[0-9A-Fa-f]{6}$")
+_RAW_HEX_RE = re.compile(r"^#?([0-9A-Fa-f]{6})$")
 
 
 def _to_hex(r: float, g: float, b: float) -> str:
@@ -50,8 +55,82 @@ def _saturation(r: float, g: float, b: float) -> float:
     return (mx - mn) / mx
 
 
+def _hsl_saturation(r: float, g: float, b: float) -> float:
+    """HSL saturation accurately separates pastel tints (e.g. #FCE7F3) from true grays."""
+    rn, gn, bn = r / 255.0, g / 255.0, b / 255.0
+    mx = max(rn, gn, bn)
+    mn = min(rn, gn, bn)
+    delta = mx - mn
+    if delta <= 1e-6:
+        return 0.0
+    denom = 1.0 - abs(mx + mn - 1.0)
+    return 0.0 if denom <= 1e-6 else delta / denom
+
+
 def _luminance(rgb: tuple[float, float, float]) -> float:
     return 0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2]
+
+
+def normalize_hex_color(value: str | None) -> str | None:
+    """Validate and normalize a 6-digit HEX color (with or without leading '#')."""
+    if not value or not isinstance(value, str):
+        return None
+    m = _RAW_HEX_RE.match(value.strip())
+    if not m:
+        return None
+    return f"#{m.group(1).upper()}"
+
+
+def hex_to_rgb(hex_color: str) -> tuple[float, float, float]:
+    norm = normalize_hex_color(hex_color)
+    if norm is None:
+        raise ValueError(f"Invalid HEX color: {hex_color!r}")
+    return (
+        float(int(norm[1:3], 16)),
+        float(int(norm[3:5], 16)),
+        float(int(norm[5:7], 16)),
+    )
+
+
+def min_color_distance(
+    target_hex: str,
+    swatches: list[str] | None,
+    *,
+    threshold: float = DEFAULT_COLOR_THRESHOLD,
+) -> float | None:
+    """Return the closest perceptual distance from ``target_hex`` to ``swatches`` if within threshold.
+
+    Applies a low-saturation guard when ``target_hex`` is achromatic (black/white/gray)
+    so dark blues or pastel tints are not spuriously matched as charcoal or ivory.
+    """
+    norm_target = normalize_hex_color(target_hex)
+    if norm_target is None or not swatches:
+        return None
+
+    target_rgb = hex_to_rgb(norm_target)
+    target_sat = _hsl_saturation(*target_rgb)
+    is_neutral_target = target_sat < NEUTRAL_TARGET_SAT_MAX
+    effective_threshold = (
+        min(float(threshold), NEUTRAL_COLOR_THRESHOLD_MAX)
+        if is_neutral_target
+        else float(threshold)
+    )
+
+    best: float | None = None
+    for code in swatches:
+        norm_code = normalize_hex_color(code)
+        if norm_code is None:
+            continue
+        rgb = hex_to_rgb(norm_code)
+        if is_neutral_target and _hsl_saturation(*rgb) >= NEUTRAL_MATCH_SAT_MAX:
+            continue
+        dist = _perceptual_distance(target_rgb, rgb)
+        if best is None or dist < best:
+            best = dist
+
+    if best is None or best > effective_threshold:
+        return None
+    return best
 
 
 def parse_swatches(raw: Any) -> list[str] | None:

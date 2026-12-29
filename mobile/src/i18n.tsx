@@ -130,6 +130,7 @@ const EN_MESSAGES = {
   'sort.old': 'Oldest',
   'sort.size': 'Size',
   'sort.duration': 'Duration',
+  'sort.color': 'Closest Color',
 
   // Theme
   'theme.system': 'System',
@@ -423,7 +424,10 @@ const EN_MESSAGES = {
   'detail.closeA11y': 'Close details',
   'detail.saveCurrent': 'Save Current Media',
   'detail.copyHexA11y': 'Copy color {hex}',
+  'detail.selectSwatchA11y': 'Select color {hex}',
   'detail.copiedHex': 'Copied {hex}',
+  'detail.findSimilar': 'Similar',
+  'detail.findSimilarA11y': 'Find artworks similar to {hex}',
   'detail.downloadZip': 'Download All ZIP ({count})',
   'detail.linkCopied': 'Link Copied',
   'detail.copyLink': 'Copy Link',
@@ -443,6 +447,10 @@ const EN_MESSAGES = {
   'filter.sortBy': 'Sort By',
   'filter.topicTags': 'Topic Tags',
   'filter.allTopics': 'All Topics',
+  'filter.color': 'Color Palette',
+  'filter.colorPresetA11y': 'Filter by {name} ({hex})',
+  'filter.colorUnsupported': 'Server version does not support color search yet — please update backend',
+  'discover.emptyColorSubtitle': 'No artworks match this color (text-only or unanalyzed media are excluded)',
 
   // ImageLightbox
   'lightbox.tallScroll': 'Tall · Scroll',
@@ -484,6 +492,7 @@ const ZH_MESSAGES: Record<TranslationKey, string> = {
   'sort.old': '最早',
   'sort.size': '体积',
   'sort.duration': '时长',
+  'sort.color': '配色最接近',
 
   // Theme
   'theme.system': '跟随系统',
@@ -766,7 +775,10 @@ const ZH_MESSAGES: Record<TranslationKey, string> = {
   'detail.closeA11y': '收起详情',
   'detail.saveCurrent': '保存当前素材',
   'detail.copyHexA11y': '复制色值 {hex}',
+  'detail.selectSwatchA11y': '选中色值 {hex}',
   'detail.copiedHex': '已复制 {hex}',
+  'detail.findSimilar': '找相似',
+  'detail.findSimilarA11y': '查找与 {hex} 配色相近的作品',
   'detail.downloadZip': '下载全部 ZIP ({count} 项)',
   'detail.linkCopied': '已复制链接',
   'detail.copyLink': '复制原帖链接',
@@ -786,6 +798,10 @@ const ZH_MESSAGES: Record<TranslationKey, string> = {
   'filter.sortBy': '排序方式',
   'filter.topicTags': '主题标签',
   'filter.allTopics': '全部主题',
+  'filter.color': '按色系筛选',
+  'filter.colorPresetA11y': '按 {name}（{hex}）筛选',
+  'filter.colorUnsupported': '当前服务端暂不支持按色筛选，请升级后端',
+  'discover.emptyColorSubtitle': '当前颜色暂无匹配作品（纯文字或未提取色卡素材不参与颜色检索）',
 
   // ImageLightbox
   'lightbox.tallScroll': '长图滚动',

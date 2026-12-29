@@ -94,6 +94,8 @@ export const api = {
         kind: filters.kind,
         q: filters.q,
         author: filters.author,
+        color: filters.color,
+        color_threshold: filters.color ? filters.colorThreshold : null,
         sort: filters.sort,
         limit,
         offset,

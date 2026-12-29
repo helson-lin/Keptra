@@ -23,6 +23,7 @@ import { Button } from '@/components/ui/button'
 import { Separator } from '@/components/ui/separator'
 import { Textarea } from '@/components/ui/textarea'
 import { LightboxZoomControls } from '@/components/board/LightboxZoomControls'
+import { MediaPaletteStrip } from '@/components/board/MediaPaletteStrip'
 import { MediaShelfStrip } from '@/components/board/MediaShelfStrip'
 import { VideoPlayer } from '@/components/board/VideoPlayer'
 import { ZoomableImage, type ImageZoomHandle } from '@/components/board/ZoomableImage'
@@ -78,6 +79,7 @@ export function PostLightbox({
   onRetryPost,
   onSaveNote,
   onSaveTags,
+  onFilterColor,
   tags = [],
   tagColor,
   busy,
@@ -93,6 +95,7 @@ export function PostLightbox({
   onRetryPost?: (post: Post) => void
   onSaveNote?: (post: Post, note: string) => void
   onSaveTags?: (post: Post, tags: string[]) => Promise<void>
+  onFilterColor?: (hex: string) => void
   tags?: Tag[]
   tagColor: (name: string) => string | undefined
   busy: boolean
@@ -420,6 +423,22 @@ export function PostLightbox({
                 <p className="prose-reading text-pretty whitespace-pre-wrap break-words text-[15px] leading-[1.7]">
                   {post.text}
                 </p>
+              ) : null}
+
+              {currentMedia ? (
+                <MediaPaletteStrip
+                  media={currentMedia}
+                  postReady={post.status === 'ready'}
+                  variant="desktop"
+                  onFilterColor={
+                    onFilterColor
+                      ? (hex) => {
+                          onFilterColor(hex)
+                          onClose()
+                        }
+                      : undefined
+                  }
+                />
               ) : null}
 
               <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">

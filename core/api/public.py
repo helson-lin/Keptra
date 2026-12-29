@@ -16,16 +16,35 @@ def public_list_posts(
     q: str | None = None,
     kind: str | None = None,
     author: str | None = None,
-    sort: str = Query("new", pattern="^(new|old|added|size|duration)$"),
+    color: str | None = Query(None, pattern="^#?[0-9A-Fa-f]{6}$"),
+    color_threshold: float = Query(95.0, ge=20.0, le=260.0),
+    sort: str | None = Query(None, pattern="^(new|old|added|size|duration|color)$"),
     limit: int = Query(60, ge=1, le=300),
     offset: int = Query(0, ge=0),
 ):
-    key = f"list:{tag}:{q}:{kind}:{author}:{sort}:{limit}:{offset}"
+    color_val = color if isinstance(color, str) else None
+    threshold_val = (
+        float(color_threshold) if isinstance(color_threshold, (int, float)) else 95.0
+    )
+    sort_val = sort if isinstance(sort, str) else None
+    effective_sort = sort_val if sort_val is not None else ("color" if color_val else "new")
+    key = f"list:{tag}:{q}:{kind}:{author}:{effective_sort}:{limit}:{offset}"
+    if color_val is not None:
+        key += f":c={color_val}:{threshold_val}"
     cached = PUBLIC_CACHE.get(key)
     if cached is not None:
         return cached
     result = posts_service.query_posts(
-        tag, q, kind, author, sort, limit, offset, only_ready=True
+        tag,
+        q,
+        kind,
+        author,
+        effective_sort,
+        limit,
+        offset,
+        only_ready=True,
+        color=color_val,
+        color_threshold=threshold_val,
     )
     PUBLIC_CACHE.set(key, result, 15.0)
     return result
