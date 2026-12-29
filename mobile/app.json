@@ -1,7 +1,7 @@
 {
   "expo": {
     "name": "Keptra",
-    "slug": "keptra-mobile",
+    "slug": "xboard-mobile",
     "owner": "jarinhe",
     "version": "1.0.0",
     "description": "Self-hosted archive browser for X (Twitter), Threads, and Xiaohongshu (RedNote) posts.",

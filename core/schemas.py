@@ -94,6 +94,7 @@ class MediaItem(BaseModel):
     duration: float | None = None
     filesize: int | None = None
     position: int | None = None
+    swatches: list[str] | None = None
 
 
 class Post(BaseModel):

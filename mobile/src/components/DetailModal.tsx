@@ -3,6 +3,7 @@ import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Image } from 'expo-image';
 import * as Clipboard from 'expo-clipboard';
 
+import { executeWithFailover, fetchMediaSwatches } from '../api';
 import { MONO_FONT, RADIUS, SPACE, TYPE } from '../design/tokens';
 import {
   formatCount,
@@ -14,9 +15,9 @@ import {
   SYSTEM_TAGS,
 } from '../format';
 import { tFor, useI18n } from '../i18n';
-import { extractSwatches } from '../paletteExtract';
+import { extractSwatches, normalizeSwatches } from '../paletteExtract';
 import type { Palette } from '../theme';
-import type { Locale, MediaItem, Post, Tag } from '../types';
+import type { Locale, MediaItem, Post, ServerProfile, Tag } from '../types';
 import {
   BottomSheet,
   Button,
@@ -46,6 +47,7 @@ function formatAspectBadge(
 export function DetailModal({
   visible,
   palette,
+  server,
   post,
   mediaIndex,
   tags,
@@ -58,6 +60,7 @@ export function DetailModal({
 }: {
   visible: boolean;
   palette: Palette;
+  server?: ServerProfile;
   post: Post | null;
   mediaIndex: number;
   tags: Tag[];
@@ -101,19 +104,54 @@ export function DetailModal({
     };
   }, []);
 
+  const currentMediaId = currentMedia?.id ?? null;
+  const inlineSwatches = useMemo(
+    () => normalizeSwatches(currentMedia?.swatches),
+    [currentMedia?.swatches],
+  );
+
   useEffect(() => {
     if (!visible || !activePost) return;
     let cancelled = false;
     setPickedHex(null);
     setCopiedHex(null);
     setLinkCopied(false);
-    void extractSwatches(swatchUri, activePost.id).then((cols) => {
+
+    if (inlineSwatches.length > 0) {
+      setSwatches(inlineSwatches);
+      return;
+    }
+
+    setSwatches([]);
+    const fetchRemote =
+      server && typeof currentMediaId === 'number'
+        ? async () => {
+            const { result } = await executeWithFailover(server, (url, timeoutMs) =>
+              fetchMediaSwatches(url, currentMediaId, server.apiToken, timeoutMs),
+            );
+            return result;
+          }
+        : undefined;
+
+    void extractSwatches(swatchUri, {
+      mediaId: currentMediaId,
+      serverSwatches: currentMedia?.swatches,
+      fetchRemote,
+    }).then((cols) => {
       if (!cancelled) setSwatches(cols);
     });
     return () => {
       cancelled = true;
     };
-  }, [visible, swatchUri, activePost]);
+  }, [
+    visible,
+    swatchUri,
+    activePost,
+    currentMediaId,
+    currentMedia?.swatches,
+    inlineSwatches,
+    server,
+  ]);
 
   if (!activePost) return null;
 

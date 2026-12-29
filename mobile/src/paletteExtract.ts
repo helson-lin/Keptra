@@ -1,4 +1,5 @@
-import { Platform } from 'react-native';
+const HEX_RE = /^#[0-9A-Fa-f]{6}$/;
+const MAX_CACHE_ENTRIES = 512;
 
 const paletteCache = new Map<string, string[]>();
 
@@ -11,68 +12,117 @@ function toHex(r: number, g: number, b: number): string {
   return `#${c(r)}${c(g)}${c(b)}`;
 }
 
-function colorDist(a: [number, number, number], b: [number, number, number]): number {
+function colorDist(
+  a: [number, number, number],
+  b: [number, number, number],
+): number {
   const dr = a[0] - b[0];
   const dg = a[1] - b[1];
   const db = a[2] - b[2];
   return Math.sqrt(dr * dr + dg * dg + db * db);
 }
 
-/** Deterministic curated fallback palette when pixel sampling is unavailable (e.g. CORS / native without canvas). */
-function fallbackPalette(seed: string): string[] {
-  let h = 2166136261;
-  for (let i = 0; i < seed.length; i += 1) {
-    h ^= seed.charCodeAt(i);
-    h = Math.imul(h, 16777619);
+export function normalizeSwatches(
+  raw: readonly string[] | null | undefined,
+): string[] {
+  if (!Array.isArray(raw) || raw.length === 0) return [];
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const item of raw) {
+    if (typeof item !== 'string' || !HEX_RE.test(item)) continue;
+    const upper = item.toUpperCase();
+    if (!seen.has(upper)) {
+      seen.add(upper);
+      out.push(upper);
+    }
   }
-  const baseHue = Math.abs(h) % 360;
-  const hslToHex = (hue: number, sat: number, light: number) => {
-    const s = sat / 100;
-    const l = light / 100;
-    const k = (n: number) => (n + hue / 30) % 12;
-    const a = s * Math.min(l, 1 - l);
-    const f = (n: number) =>
-      l - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1)));
-    return toHex(f(0) * 255, f(8) * 255, f(4) * 255);
-  };
-  return [
-    hslToHex(baseHue, 24, 15),
-    hslToHex(baseHue, 58, 42),
-    hslToHex((baseHue + 18) % 360, 62, 58),
-    hslToHex((baseHue + 34) % 360, 44, 76),
-    hslToHex(baseHue, 14, 92),
-  ];
+  return out;
+}
+
+function cacheSet(key: string, swatches: string[]): void {
+  if (paletteCache.size >= MAX_CACHE_ENTRIES) {
+    const oldest = paletteCache.keys().next().value;
+    if (oldest !== undefined) paletteCache.delete(oldest);
+  }
+  paletteCache.set(key, swatches);
+}
+
+export function clearPaletteCache(): void {
+  paletteCache.clear();
+}
+
+export interface ExtractSwatchesOptions {
+  mediaId?: number | null;
+  serverSwatches?: readonly string[] | null;
+  fetchRemote?: () => Promise<string[]>;
+}
+
+function cacheKeyFor(
+  uri?: string | null,
+  mediaId?: number | null,
+): string | null {
+  if (typeof mediaId === 'number' && Number.isFinite(mediaId)) {
+    return `media:${mediaId}`;
+  }
+  return uri || null;
 }
 
 /**
- * Extracts 5 distinct dominant HEX swatches from an artwork URL.
- * Uses real offscreen HTML5 Canvas quantized sampling on Web, with instant
- * memoized cache and graceful fallback on native / cross-origin images.
+ * Resolves real dominant HEX swatches for a specific media item:
+ * 1. Backend-provided swatches attached to the MediaItem payload (instant, authoritative)
+ * 2. In-memory memoized cache (keyed per media item)
+ * 3. On-demand backend extraction via `/public/media/{id}/swatches` (for legacy rows not yet backfilled)
+ * 4. Offscreen HTML5 Canvas pixel sampling on Web when backend swatches are unavailable
+ *
+ * Never fabricates synthetic URL-hash colors on native when pixel data is unavailable.
  */
 export async function extractSwatches(
   uri?: string | null,
-  seed = '',
+  options: ExtractSwatchesOptions = {},
 ): Promise<string[]> {
-  const key = uri || seed;
-  if (!key) return fallbackPalette('keptra');
-  const cached = paletteCache.get(key);
-  if (cached) return cached;
+  const key = cacheKeyFor(uri, options.mediaId);
 
-  if (Platform.OS === 'web' && uri && typeof document !== 'undefined') {
+  const inline = normalizeSwatches(options.serverSwatches);
+  if (inline.length > 0) {
+    if (key) cacheSet(key, inline);
+    return inline;
+  }
+
+  if (key) {
+    const cached = paletteCache.get(key);
+    if (cached && cached.length > 0) return cached;
+  }
+
+  if (options.fetchRemote) {
     try {
-      const colors = await sampleWebImage(uri);
-      if (colors.length >= 5) {
-        paletteCache.set(key, colors);
-        return colors;
+      const remote = normalizeSwatches(await options.fetchRemote());
+      if (remote.length > 0) {
+        if (key) cacheSet(key, remote);
+        return remote;
       }
     } catch {
-      /* fallback below */
+      /* fall through to Web canvas sampling if available */
     }
   }
 
-  const fb = fallbackPalette(key);
-  paletteCache.set(key, fb);
-  return fb;
+  if (
+    uri &&
+    typeof document !== 'undefined' &&
+    typeof window !== 'undefined' &&
+    typeof window.Image === 'function'
+  ) {
+    try {
+      const colors = await sampleWebImage(uri);
+      if (colors.length > 0) {
+        if (key) cacheSet(key, colors);
+        return colors;
+      }
+    } catch {
+      /* cross-origin or unreadable image */
+    }
+  }
+
+  return [];
 }
 
 function sampleWebImage(uri: string): Promise<string[]> {
@@ -83,7 +133,7 @@ function sampleWebImage(uri: string): Promise<string[]> {
     img.onload = () => {
       clearTimeout(timer);
       try {
-        const size = 24;
+        const size = 32;
         const canvas = document.createElement('canvas');
         canvas.width = size;
         canvas.height = size;
@@ -92,13 +142,16 @@ function sampleWebImage(uri: string): Promise<string[]> {
         ctx.drawImage(img, 0, 0, size, size);
         const data = ctx.getImageData(0, 0, size, size).data;
 
-        const buckets = new Map<string, { r: number; g: number; b: number; n: number }>();
+        const buckets = new Map<
+          string,
+          { r: number; g: number; b: number; n: number }
+        >();
         for (let i = 0; i < data.length; i += 4) {
           if (data[i + 3] < 128) continue;
           const r = data[i];
           const g = data[i + 1];
           const b = data[i + 2];
-          const k = `${r >> 4}-${g >> 4}-${b >> 4}`;
+          const k = `${r >> 3}-${g >> 3}-${b >> 3}`;
           const prev = buckets.get(k);
           if (prev) {
             prev.r += r;
@@ -118,28 +171,28 @@ function sampleWebImage(uri: string): Promise<string[]> {
           .sort((a, b) => b.n - a.n);
 
         const picked: [number, number, number][] = [];
-        for (const cand of sorted) {
-          if (picked.every((p) => colorDist(p, cand.rgb) > 42)) {
-            picked.push(cand.rgb);
-            if (picked.length === 5) break;
-          }
-        }
-        // Relax threshold if monochromatic
-        if (picked.length < 5) {
+        for (const threshold of [52, 26, 12]) {
           for (const cand of sorted) {
-            if (picked.every((p) => colorDist(p, cand.rgb) > 18)) {
+            if (picked.every((p) => colorDist(p, cand.rgb) > threshold)) {
               picked.push(cand.rgb);
               if (picked.length === 5) break;
             }
           }
+          if (picked.length === 5) break;
         }
+        if (picked.length === 0 && sorted.length > 0) {
+          picked.push(sorted[0].rgb);
+        }
+
         // Sort dark -> light for editorial Leica swatch bar look
         picked.sort(
           (a, b) =>
-            0.299 * a[0] + 0.587 * a[1] + 0.114 * a[2] -
+            0.299 * a[0] +
+            0.587 * a[1] +
+            0.114 * a[2] -
             (0.299 * b[0] + 0.587 * b[1] + 0.114 * b[2]),
         );
-        resolve(picked.map((rgb) => toHex(rgb[0], rgb[1], rgb[2])));
+        resolve(normalizeSwatches(picked.map((rgb) => toHex(rgb[0], rgb[1], rgb[2]))));
       } catch (err) {
         reject(err);
       }

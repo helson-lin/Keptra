@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import shutil
 import tempfile
+import threading
 import zipfile
 from pathlib import Path
 from typing import Callable
@@ -12,7 +13,7 @@ from fastapi import HTTPException
 from fastapi.responses import FileResponse
 from starlette.background import BackgroundTask
 
-from core import config as core_config, db, events, storage, tagger
+from core import config as core_config, db, events, palette, storage, tagger
 
 
 def media_url(path: str | None) -> str | None:
@@ -27,6 +28,7 @@ def post_payload(row, media_rows=None, tags=None) -> dict:
     for m in media_rows:
         m = dict(m)
         m["url"] = media_url(m["path"])
+        m["swatches"] = palette.parse_swatches(m.get("swatches"))
         items.append(m)
     videos = [m for m in items if m["kind"] == "video"]
     images = [m for m in items if m["kind"] == "image"]
@@ -244,3 +246,85 @@ def _download_post_bundle(
         headers={"Content-Disposition": disposition},
         background=BackgroundTask(shutil.rmtree, temp_dir, ignore_errors=True),
     )
+
+
+def ensure_media_swatches(
+    media_id: int,
+    *,
+    require_ready: bool = False,
+    media_dir: Path | None = None,
+    on_change: Callable[[], None] | None = None,
+) -> list[str]:
+    """Return cached swatches for a media row, extracting & persisting on demand."""
+    row = db.get_media_by_id(media_id)
+    if not row:
+        raise HTTPException(404, "媒体不存在")
+    if require_ready and row["post_status"] != "ready":
+        raise HTTPException(404, "媒体不存在")
+
+    existing = palette.parse_swatches(row["swatches"])
+    if existing is not None:
+        return existing
+
+    extracted = palette.extract_swatches_for_ref(
+        row["path"],
+        row["kind"] or "image",
+        poster_ref=row["poster_path"],
+        media_dir=media_dir if media_dir is not None else core_config.MEDIA_DIR,
+    )
+    if extracted is None:
+        return []
+    db.update_media_swatches(media_id, extracted)
+    if on_change:
+        on_change()
+    return extracted
+
+
+def backfill_swatches(
+    *,
+    batch_size: int = 100,
+    max_items: int | None = None,
+    force: bool = False,
+    stop_event: threading.Event | None = None,
+    media_dir: Path | None = None,
+    on_change: Callable[[], None] | None = None,
+) -> dict[str, int]:
+    """Extract & persist swatches for archived media rows missing them."""
+    processed = 0
+    updated = 0
+    failed = 0
+    base_dir = media_dir if media_dir is not None else core_config.MEDIA_DIR
+    before_id: int | None = None
+
+    while True:
+        if stop_event is not None and stop_event.is_set():
+            break
+        remaining = batch_size if max_items is None else min(batch_size, max_items - processed)
+        if remaining <= 0:
+            break
+        rows = db.list_media_for_palette_backfill(
+            limit=remaining, force=force, before_id=before_id
+        )
+        if not rows:
+            break
+        for row in rows:
+            if stop_event is not None and stop_event.is_set():
+                break
+            mid = int(row["id"])
+            before_id = mid
+            processed += 1
+            extracted = palette.extract_swatches_for_ref(
+                row["path"],
+                row["kind"] or "image",
+                poster_ref=row["poster_path"],
+                media_dir=base_dir,
+            )
+            if extracted is None:
+                failed += 1
+                continue
+            db.update_media_swatches(mid, extracted)
+            updated += 1
+
+    if updated and on_change:
+        on_change()
+    return {"processed": processed, "updated": updated, "failed": failed}

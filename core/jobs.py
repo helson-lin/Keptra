@@ -10,7 +10,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Callable
 
-from . import db, downloader, events, tagger, storage
+from . import db, downloader, events, palette, tagger, storage
 from .config import DATA_DIR, MEDIA_DIR, load_settings
 
 logger = logging.getLogger("keptra.jobs")
@@ -247,6 +247,22 @@ class JobRunner:
                 post["width"] = video.get("width")
                 post["height"] = video.get("height")
                 post["duration"] = video.get("duration") or post.get("duration")
+
+            # Extract per-media color swatches while files are still local (before R2 upload).
+            for item in media_items:
+                if item.get("swatches") is not None:
+                    continue
+                try:
+                    extracted = palette.extract_swatches_for_ref(
+                        item.get("path"),
+                        item.get("kind") or "image",
+                        poster_ref=post.get("poster_path"),
+                        media_dir=MEDIA_DIR,
+                    )
+                    if extracted is not None:
+                        item["swatches"] = extracted
+                except Exception:  # noqa: BLE001 - palette extraction is non-fatal
+                    pass
 
             if storage.enabled():
                 set_job(stage="上传媒体和头像到 R2", progress=0.90)

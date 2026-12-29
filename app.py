@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from contextlib import asynccontextmanager
 import shutil
+import threading
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -79,9 +80,18 @@ async def _lifespan(_app: FastAPI):
             auto_tag = None if raw_auto_tag is None else bool(raw_auto_tag)
             jobs.runner.enqueue_existing(job["id"], job["url"], auto_tag=auto_tag)
     tunnel.manager.auto_start_if_enabled()
+    backfill_stop = threading.Event()
+    backfill_thread = threading.Thread(
+        target=posts_service.backfill_swatches,
+        kwargs={"stop_event": backfill_stop, "on_change": invalidate_public_cache},
+        name="keptra-palette-backfill",
+        daemon=True,
+    )
+    backfill_thread.start()
     try:
         yield
     finally:
+        backfill_stop.set()
         tunnel.manager.stop()
 
 

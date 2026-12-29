@@ -856,6 +856,7 @@ export function FeedScreen({
       <DetailModal
         visible={detailTarget !== null}
         palette={palette}
+        server={server}
         post={
           detailTarget
             ? (posts.find((p) => p.id === detailTarget.post.id) ??

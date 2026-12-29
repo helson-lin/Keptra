@@ -4,7 +4,7 @@ from __future__ import annotations
 from fastapi import APIRouter, HTTPException, Query
 
 from core import db
-from core.api.deps import PUBLIC_CACHE
+from core.api.deps import PUBLIC_CACHE, invalidate_public_cache
 from core.services import posts as posts_service
 
 router = APIRouter(tags=["public"])
@@ -49,6 +49,16 @@ def public_get_post(post_id: str):
 @router.get("/public/posts/{post_id}/download")
 def public_download_post(post_id: str):
     return posts_service.download_post(post_id, require_ready=True)
+
+
+@router.get("/public/media/{media_id}/swatches")
+def public_media_swatches(media_id: int):
+    swatches = posts_service.ensure_media_swatches(
+        media_id,
+        require_ready=True,
+        on_change=invalidate_public_cache,
+    )
+    return {"id": media_id, "swatches": swatches}
 
 
 @router.get("/public/tags")

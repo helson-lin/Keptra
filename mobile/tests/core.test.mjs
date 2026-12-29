@@ -6,6 +6,7 @@ import {
   executeWithFailover,
   extractHostLabel,
   fetchJobs,
+  fetchMediaSwatches,
   fetchPosts,
   fetchTags,
   getCachedRoute,
@@ -42,6 +43,11 @@ import {
   timeAgo,
 } from '../src/format'
 import { parsePairingPayload } from '../src/pairing'
+import {
+  clearPaletteCache,
+  extractSwatches,
+  normalizeSwatches,
+} from '../src/paletteExtract'
 
 const origFetch = globalThis.fetch
 
@@ -471,5 +477,63 @@ describe('mobile/src/api', () => {
     assert.deepEqual(getCachedRoute(server), { url: 'https://remote.dev', route: 'remote' })
 
     unsub()
+  })
+})
+
+describe('mobile/src/paletteExtract', () => {
+  it('prefers backend swatches per media item, fetches on demand, caches, and avoids fake hashes', async () => {
+    clearPaletteCache()
+    assert.deepEqual(normalizeSwatches(['#aa1122', '#AA1122', 'invalid', '#00ff00']), [
+      '#AA1122',
+      '#00FF00',
+    ])
+
+    // 1. Inline backend swatches returned immediately without calling remote
+    let remoteCalls = 0
+    const inline = await extractSwatches('https://cdn.example/img1.jpg', {
+      mediaId: 101,
+      serverSwatches: ['#102030', '#aabbcc'],
+      fetchRemote: async () => {
+        remoteCalls += 1
+        return ['#FFFFFF']
+      },
+    })
+    assert.deepEqual(inline, ['#102030', '#AABBCC'])
+    assert.equal(remoteCalls, 0)
+
+    // 2. Subsequent call for same mediaId hits cache even without serverSwatches
+    const cached = await extractSwatches('https://cdn.example/img1.jpg', {
+      mediaId: 101,
+      fetchRemote: async () => {
+        remoteCalls += 1
+        return ['#FFFFFF']
+      },
+    })
+    assert.deepEqual(cached, ['#102030', '#AABBCC'])
+    assert.equal(remoteCalls, 0)
+
+    // 3. Different image in same post (mediaId: 102) fetches on-demand via backend API
+    globalThis.fetch = async (url) => {
+      assert.ok(String(url).includes('/public/media/102/swatches'))
+      return new Response(
+        JSON.stringify({ id: 102, swatches: ['#223344', '#ddeeff'] }),
+        { status: 200 },
+      )
+    }
+    const fetched = await extractSwatches('https://cdn.example/img2.jpg', {
+      mediaId: 102,
+      fetchRemote: () => fetchMediaSwatches('http://nas:8765', 102, 'xb_tok'),
+    })
+    assert.deepEqual(fetched, ['#223344', '#DDEEFF'])
+    assert.notDeepEqual(fetched, inline)
+
+    // 4. When remote fails on native (no DOM), returns [] instead of fake URL-hash colors
+    const failed = await extractSwatches('https://cdn.example/img3.jpg', {
+      mediaId: 103,
+      fetchRemote: async () => {
+        throw new Error('404')
+      },
+    })
+    assert.deepEqual(failed, [])
   })
 })

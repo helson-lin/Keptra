@@ -34,6 +34,15 @@ def retag_all():
     return {"retagged": len(ids)}
 
 
+@router.post("/api/posts/recompute-palettes")
+def recompute_palettes(force: bool = False):
+    summary = posts_service.backfill_swatches(
+        force=force,
+        on_change=invalidate_public_cache,
+    )
+    return summary
+
+
 @router.post("/api/posts/bulk")
 def bulk(payload: BulkPostsRequest):
     ids = [str(i) for i in payload.ids if str(i).strip()]

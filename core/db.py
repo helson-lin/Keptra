@@ -12,7 +12,7 @@ from .config import DB_PATH
 _local = threading.local()
 _write_lock = threading.Lock()
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS posts (
@@ -54,7 +54,8 @@ CREATE TABLE IF NOT EXISTS media (
     height    INTEGER,
     duration  REAL,
     filesize  INTEGER,
-    position  INTEGER DEFAULT 0
+    position  INTEGER DEFAULT 0,
+    swatches  TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_media_post ON media(post_id);
 CREATE INDEX IF NOT EXISTS idx_media_kind_post ON media(kind, post_id);
@@ -214,6 +215,10 @@ def _run_migrations(conn: sqlite3.Connection) -> None:
             # Older SQLite builds without FTS5/trigram cleanly fall back to LIKE.
             pass
 
+    # Migration 3: persist per-media dominant color swatches (JSON array of HEX codes).
+    if not _has_column(conn, "media", "swatches"):
+        conn.execute("ALTER TABLE media ADD COLUMN swatches TEXT")
+
     if version < SCHEMA_VERSION:
         conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
 
@@ -273,16 +278,19 @@ def upsert_post(post: dict) -> None:
 
 
 def replace_media(post_id: str, items: list[dict]) -> None:
+    from .palette import serialize_swatches
+
     with transaction() as conn:
         conn.execute("DELETE FROM media WHERE post_id=?", (post_id,))
         for pos, item in enumerate(items):
+            swatches_json = serialize_swatches(item.get("swatches"))
             conn.execute(
                 "INSERT INTO media (post_id, kind, path, mime, width, height,"
-                " duration, filesize, position) VALUES (?,?,?,?,?,?,?,?,?)",
+                " duration, filesize, position, swatches) VALUES (?,?,?,?,?,?,?,?,?,?)",
                 (
                     post_id, item.get("kind"), item.get("path"), item.get("mime"),
                     item.get("width"), item.get("height"), item.get("duration"),
-                    item.get("filesize"), item.get("position", pos),
+                    item.get("filesize"), item.get("position", pos), swatches_json,
                 ),
             )
 
@@ -293,6 +301,49 @@ def get_post(post_id: str) -> sqlite3.Row | None:
 
 def get_media(post_id: str) -> list[sqlite3.Row]:
     return query("SELECT * FROM media WHERE post_id=? ORDER BY position, id", (post_id,))
+
+
+def get_media_by_id(media_id: int) -> sqlite3.Row | None:
+    return query_one(
+        """
+        SELECT m.*, p.poster_path, p.status AS post_status
+        FROM media m
+        JOIN posts p ON p.id = m.post_id
+        WHERE m.id = ?
+        """,
+        (media_id,),
+    )
+
+
+def update_media_swatches(media_id: int, swatches: list[str] | str | None) -> None:
+    from .palette import serialize_swatches
+
+    swatches_json = serialize_swatches(swatches)
+    execute("UPDATE media SET swatches=? WHERE id=?", (swatches_json, media_id))
+
+
+def list_media_for_palette_backfill(
+    *, limit: int = 200, force: bool = False, before_id: int | None = None
+) -> list[sqlite3.Row]:
+    where = ["p.status = 'ready'"]
+    params: list[Any] = []
+    if not force:
+        where.append("m.swatches IS NULL")
+    if before_id is not None:
+        where.append("m.id < ?")
+        params.append(before_id)
+    params.append(limit)
+    return query(
+        f"""
+        SELECT m.id, m.post_id, m.kind, m.path, p.poster_path
+        FROM media m
+        JOIN posts p ON p.id = m.post_id
+        WHERE {' AND '.join(where)}
+        ORDER BY m.id DESC
+        LIMIT ?
+        """,
+        params,
+    )
 
 
 def delete_post_records(post_id: str) -> None:

@@ -22,6 +22,7 @@ export interface MediaItem {
   duration?: number | null
   filesize?: number | null
   position?: number | null
+  swatches?: string[] | null
 }
 
 export interface Post {

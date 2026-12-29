@@ -812,6 +812,29 @@ export async function fetchTags(
   return body.items ?? [];
 }
 
+export async function fetchMediaSwatches(
+  rawBaseUrl: string,
+  mediaId: number,
+  apiToken?: string,
+  timeoutMs = 10000,
+): Promise<string[]> {
+  const baseUrl = normalizeBaseUrl(rawBaseUrl);
+  const tok = apiToken?.trim();
+  const headers: Record<string, string> = tok
+    ? { Authorization: `Bearer ${tok}` }
+    : {};
+  const res = await fetchWithTimeout(
+    `${baseUrl}/public/media/${encodeURIComponent(String(mediaId))}/swatches`,
+    { headers },
+    timeoutMs,
+  );
+  if (!res.ok) {
+    throw new HttpStatusError(res.status, await readErrorMessage(res));
+  }
+  const body = (await res.json()) as { swatches?: string[] };
+  return Array.isArray(body.swatches) ? body.swatches : [];
+}
+
 export function getPostDownloadUrl(
   rawBaseUrl: string,
   postId: string,
