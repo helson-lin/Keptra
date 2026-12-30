@@ -580,6 +580,58 @@ const MESSAGES_EN = {
     'Existing tokens configured in browser extensions and scripts will stop working immediately and must be updated.',
   'settings.rotateConfirm': 'Regenerate',
 
+  // McpSettingsCard
+  'mcp.title': 'Read-Only MCP Server (AI Assistant Integration)',
+  'mcp.desc':
+    'Expose your archive to Claude Desktop, Cursor, Codex, and other MCP clients for design critique, palette trend analysis, and visual search',
+  'mcp.readOnlyBadge': 'Read-only',
+  'mcp.enableLabel': 'Enable Read-Only MCP Endpoint (/mcp)',
+  'mcp.enableDesc':
+    'Disabled by default (returns 404). When enabled, external AI clients can search posts, inspect palettes, and view scaled design references via Bearer auth',
+  'mcp.envLockedBadge': 'Env Locked',
+  'mcp.envLockedDesc':
+    'Controlled by the KEPTRA_MCP_ENABLED environment variable; change it in your deployment config to toggle',
+  'mcp.unsavedHint':
+    'MCP toggle change is not saved yet — click "Save Settings" before testing client connections.',
+  'mcp.disabled404Hint':
+    'MCP server is currently disabled. Requests to /mcp will return 404 until you enable and save.',
+  'mcp.endpointLabel': 'MCP Streamable HTTP Endpoint',
+  'mcp.endpointSourceAria': 'MCP endpoint source',
+  'mcp.sourceCurrent': 'Current URL',
+  'mcp.sourceTunnel': 'Public Tunnel',
+  'mcp.endpointCurrentHint':
+    'Best for local clients (Cursor, Claude Desktop, Codex) running on this machine or LAN',
+  'mcp.endpointTunnelHint':
+    'Uses your active public tunnel URL for remote AI clients outside your local network',
+  'mcp.tokenLabel': 'Read-Only MCP Token (Bearer)',
+  'mcp.tokenScopeHint': 'Scoped strictly to /mcp',
+  'mcp.tokenEnvHint': 'Managed by KEPTRA_MCP_TOKEN env var',
+  'mcp.tokenIsolationHelp':
+    'This token is strictly read-only: it cannot call /api/* admin routes, delete posts, modify tags, or affect the browser extension.',
+  'mcp.clientConfigLabel': 'Client Configuration Snippets',
+  'mcp.includeTokenToggle': 'Include real token',
+  'mcp.tabCursor': 'Cursor / HTTP',
+  'mcp.tabClaudeDesktop': 'Claude Desktop',
+  'mcp.tabCodex': 'Codex TOML',
+  'mcp.tabCurl': 'cURL Test',
+  'mcp.copyConfig': 'Copy Config',
+  'mcp.tabCursorHint':
+    'Works with Cursor and any Streamable HTTP MCP client. For Claude Code CLI: claude mcp add --transport http keptra {url} --header "Authorization: Bearer <TOKEN>"',
+  'mcp.tabClaudeDesktopHint':
+    'Claude Desktop uses stdio bridges via mcp-remote. For non-HTTPS http:// endpoints, --allow-http is included automatically.',
+  'mcp.tabCodexHint': 'Paste into ~/.codex/config.toml to connect Keptra in Codex CLI.',
+  'mcp.tabCurlHint':
+    'Run in terminal to verify MCP initialize handshake and Bearer authentication.',
+  'mcp.urlCopied': 'Copied MCP endpoint URL',
+  'mcp.tokenCopied': 'Copied read-only MCP token',
+  'mcp.tokenRotated': 'Generated a new read-only MCP token',
+  'mcp.tokenRotateFailed': 'Failed to rotate MCP token',
+  'mcp.snippetCopied': 'Copied client configuration snippet',
+  'mcp.copyFailed': 'Copy failed — please copy manually',
+  'mcp.rotateTitle': 'Regenerate Read-Only MCP Token?',
+  'mcp.rotateDesc':
+    'Existing MCP clients using the previous read-only token will lose access immediately and must be updated. Your browser extension and mobile app API token will not be affected.',
+
   // TunnelSettingsCard
   'tunnel.title': 'Tunnel & Mobile Pairing',
   'tunnel.desc':
@@ -1251,6 +1303,57 @@ const MESSAGES_ZH: Record<TranslationKey, string> = {
   'tunnel.copyPairLink': '复制配对链接',
   'tunnel.pairingHelp':
     '在手机端「添加 / 编辑服务器」点击「粘贴配对链接」即可自动填入全部地址与 Token',
+
+  // McpSettingsCard
+  'mcp.title': '只读 MCP 服务（AI 助手接入）',
+  'mcp.desc':
+    '通过标准 Streamable HTTP MCP 端点向 Claude Desktop、Cursor、Codex 等 AI 助手安全开放设计拉片、色系趋势与视觉检索能力',
+  'mcp.readOnlyBadge': '仅只读',
+  'mcp.enableLabel': '开启只读 MCP 端点（/mcp）',
+  'mcp.enableDesc':
+    '默认关闭（返回 404 隐藏端点）。开启后外部 AI 客户端可通过只读 Bearer Token 检索帖子、色卡与按需查看缩放参考图',
+  'mcp.envLockedBadge': '环境变量锁定',
+  'mcp.envLockedDesc':
+    '当前状态由环境变量 KEPTRA_MCP_ENABLED 强制控制，如需切换请修改部署环境变量',
+  'mcp.unsavedHint':
+    'MCP 开关更改尚未保存，请先点击右上角或底部的「保存设置」再测试客户端连接。',
+  'mcp.disabled404Hint':
+    'MCP 服务当前未开启，此时访问 /mcp 将返回 404，请先开启并保存设置。',
+  'mcp.endpointLabel': 'MCP Streamable HTTP 端点地址',
+  'mcp.endpointSourceAria': 'MCP 端点来源',
+  'mcp.sourceCurrent': '当前地址',
+  'mcp.sourceTunnel': '公网隧道',
+  'mcp.endpointCurrentHint':
+    '推荐本机或局域网内的 Cursor / Claude Desktop / Codex 直连，延迟更低更稳',
+  'mcp.endpointTunnelHint':
+    '使用当前运行中的公网隧道地址，适合在公网环境或云端 AI 客户端连接',
+  'mcp.tokenLabel': '独立只读 MCP Token（Bearer）',
+  'mcp.tokenScopeHint': '仅限只读 /mcp 端点',
+  'mcp.tokenEnvHint': '由 KEPTRA_MCP_TOKEN 环境变量管理',
+  'mcp.tokenIsolationHelp':
+    '此令牌严格限定只读检索与看图，无法访问 /api/* 管理接口、无法修改或删除任何收藏，轮换也不会影响浏览器插件与移动端。',
+  'mcp.clientConfigLabel': '客户端接入配置（复制即用）',
+  'mcp.includeTokenToggle': '填入真实 Token',
+  'mcp.tabCursor': 'Cursor / HTTP',
+  'mcp.tabClaudeDesktop': 'Claude Desktop',
+  'mcp.tabCodex': 'Codex TOML',
+  'mcp.tabCurl': 'cURL 验证',
+  'mcp.copyConfig': '复制配置',
+  'mcp.tabCursorHint':
+    '适用于 Cursor 及支持 Streamable HTTP 的客户端；Claude Code 也可执行：claude mcp add --transport http keptra {url} --header "Authorization: Bearer <TOKEN>"',
+  'mcp.tabClaudeDesktopHint':
+    'Claude Desktop 本地配置需通过 mcp-remote 桥接；当端点为非 HTTPS 的 http:// 地址时已自动附加 --allow-http。',
+  'mcp.tabCodexHint': '粘贴至 ~/.codex/config.toml 即可在 Codex CLI 中接入 Keptra。',
+  'mcp.tabCurlHint': '在终端运行以验证 MCP initialize 协议握手与只读 Bearer 鉴权。',
+  'mcp.urlCopied': '已复制 MCP 端点地址',
+  'mcp.tokenCopied': '已复制只读 MCP Token',
+  'mcp.tokenRotated': '已生成新的只读 MCP Token',
+  'mcp.tokenRotateFailed': '轮换只读 MCP Token 失败',
+  'mcp.snippetCopied': '已复制客户端配置片段',
+  'mcp.copyFailed': '复制失败，请手动复制',
+  'mcp.rotateTitle': '重新生成只读 MCP Token？',
+  'mcp.rotateDesc':
+    '已在 AI 客户端中配置的旧只读 Token 将立即失效，需要重新替换。浏览器插件与移动端使用的 API Token 不受影响。',
 
   // Public Gallery
   'public.srHeading': 'Keptra 设计灵感画廊',

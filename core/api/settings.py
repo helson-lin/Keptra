@@ -20,6 +20,8 @@ def _public_settings_view(raw: dict) -> dict:
     view["cookies_present"] = (
         core_config.COOKIES_PATH.exists() and core_config.COOKIES_PATH.stat().st_size > 0
     )
+    view["mcp_enabled"] = core_config.is_mcp_enabled(raw)
+    view["mcp_env_override"] = core_config.mcp_env_override() is not None
     return view
 
 

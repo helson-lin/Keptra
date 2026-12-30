@@ -89,6 +89,16 @@ export const api = {
     })
   },
 
+  mcpToken() {
+    return request<{ token: string; env_override: boolean }>('/api/mcp/token')
+  },
+
+  rotateMcpToken() {
+    return request<{ token: string; env_override: boolean }>('/api/mcp/token/rotate', {
+      method: 'POST',
+    })
+  },
+
   pluginDownloadUrl() {
     return `${BASE}/api/plugin/download`
   },

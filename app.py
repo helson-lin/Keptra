@@ -15,6 +15,7 @@ from core.api import (
     auth as auth_router,
     events as events_router,
     jobs as jobs_router,
+    mcp as mcp_router,
     posts as posts_router,
     public as public_router,
     settings as settings_router,
@@ -123,6 +124,7 @@ def create_app(*, init_runtime: bool = True, mount_static: bool = True) -> FastA
         allow_credentials=False,
         allow_methods=["*"],
         allow_headers=["*"],
+        expose_headers=["MCP-Protocol-Version"],
     )
 
     @application.middleware("http")
@@ -208,6 +210,7 @@ def create_app(*, init_runtime: bool = True, mount_static: bool = True) -> FastA
     for router in (
         auth_router.router,
         jobs_router.router,
+        mcp_router.router,
         posts_router.router,
         public_router.router,
         tags_router.router,
@@ -219,7 +222,8 @@ def create_app(*, init_runtime: bool = True, mount_static: bool = True) -> FastA
 
     @application.exception_handler(404)
     async def not_found(request, exc):
-        if request.url.path.startswith(("/api/", "/public/", "/media/")):
+        path = request.url.path
+        if path.startswith(("/api/", "/public/", "/media/")) or path == "/mcp" or path.startswith("/mcp/"):
             return JSONResponse({"detail": getattr(exc, "detail", "not found")}, 404)
         public_html = core_config.STATIC_DIR / "public.html"
         if not public_html.is_file():

@@ -47,12 +47,14 @@ export function TunnelSettingsCard({
   pluginToken,
   publicRequireAuth,
   onTogglePublicRequireAuth,
+  onPublicUrlChange,
   open,
   onToggle,
 }: {
   pluginToken: string
   publicRequireAuth: boolean
   onTogglePublicRequireAuth: (checked: boolean) => void
+  onPublicUrlChange?: (url: string | null) => void
   open: boolean
   onToggle: () => void
 }) {
@@ -186,6 +188,11 @@ export function TunnelSettingsCard({
   const activeProvider: TunnelProvider = draft?.provider ?? 'cloudflared'
   const binaryInfo = tunnel?.binaries?.[activeProvider]
   const publicUrl = tunnel?.public_url || ''
+  const livePublicUrl = tunnel?.status === 'running' && publicUrl ? publicUrl : null
+
+  useEffect(() => {
+    onPublicUrlChange?.(livePublicUrl)
+  }, [livePublicUrl, onPublicUrlChange])
 
   const lanUrl = useMemo(() => {
     if (tunnel?.lan_urls?.length) return tunnel.lan_urls[0]
@@ -284,7 +291,7 @@ export function TunnelSettingsCard({
       ) : (
         <>
           {publicUrl ? (
-            <div className="flex flex-col gap-2 rounded-xl border border-border/80 bg-secondary/35 p-3.5 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex flex-col gap-2 rounded-xl bg-secondary/45 p-3.5 sm:flex-row sm:items-center sm:justify-between">
               <div className="min-w-0 space-y-0.5">
                 <div className="flex items-center gap-2">
                   <p className="text-[11px] font-medium text-muted-foreground">
@@ -304,8 +311,8 @@ export function TunnelSettingsCard({
                 <Button
                   type="button"
                   size="sm"
-                  variant="outline"
-                  className="h-8 gap-1.5"
+                  variant="secondary"
+                  className="h-8 gap-1.5 bg-background/80 hover:bg-background"
                   onClick={() => void handleCopyPublicUrl()}
                 >
                   {urlCopied ? (
@@ -319,8 +326,8 @@ export function TunnelSettingsCard({
                   asChild
                   type="button"
                   size="sm"
-                  variant="outline"
-                  className="h-8 gap-1.5"
+                  variant="secondary"
+                  className="h-8 gap-1.5 bg-background/80 hover:bg-background"
                 >
                   <a href={publicUrl} target="_blank" rel="noreferrer">
                     <ExternalLink className="size-3.5" />
@@ -334,14 +341,14 @@ export function TunnelSettingsCard({
           {tunnel?.error ? (
             <div
               role="alert"
-              className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive"
+              className="rounded-lg bg-destructive/10 px-3 py-2 text-xs text-destructive"
             >
               {tunnel.error}
             </div>
           ) : null}
 
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="inline-flex h-9 items-center rounded-full border border-border bg-secondary p-0.5">
+            <div className="inline-flex h-9 items-center rounded-full bg-secondary/75 p-0.5">
               {(
                 [
                   { key: 'cloudflared', label: 'Cloudflare Tunnel' },
@@ -455,7 +462,7 @@ export function TunnelSettingsCard({
           </div>
 
           {logsOpen ? (
-            <div className="max-h-44 overflow-auto rounded-lg border border-border bg-secondary/40 p-2.5 font-mono text-[11px] leading-5 text-muted-foreground">
+            <div className="max-h-44 overflow-auto rounded-xl bg-secondary/50 p-3 font-mono text-[11px] leading-5 text-muted-foreground">
               {tunnel?.logs?.length ? (
                 tunnel.logs.map((line, i) => (
                   <div key={`${i}-${line.slice(0, 16)}`} className="break-all">
@@ -468,9 +475,9 @@ export function TunnelSettingsCard({
             </div>
           ) : null}
 
-          <Separator />
+          <Separator className="bg-border/50" />
 
-          <div className="flex items-center justify-between gap-3 rounded-lg border border-border p-3">
+          <div className="flex items-center justify-between gap-4">
             <div className="flex items-start gap-2.5">
               <Shield className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
               <div className="space-y-0.5">
@@ -490,7 +497,7 @@ export function TunnelSettingsCard({
             />
           </div>
 
-          <Separator />
+          <Separator className="bg-border/50" />
 
           <TunnelPairingPanel
             lanUrl={lanUrl}

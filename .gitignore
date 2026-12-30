@@ -16,6 +16,7 @@ config/cookies.txt
 config/storage.json
 config/auth.json
 config/api_token.json
+config/mcp_token.json
 config/secret.key
 config/settings.json
 config/tunnel.json

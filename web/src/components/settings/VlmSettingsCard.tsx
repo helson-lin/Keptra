@@ -245,7 +245,7 @@ export function VlmSettingsCard({
         <Button
           type="button"
           size="sm"
-          variant="outline"
+          variant="secondary"
           className="h-8.5 gap-1.5"
           disabled={testing || !baseUrl.trim() || !model.trim()}
           onClick={() => void handleTest()}
@@ -277,9 +277,9 @@ export function VlmSettingsCard({
         ) : null}
       </div>
 
-      <Separator />
+      <Separator className="bg-border/50" />
 
-      <div className="space-y-3">
+      <div className="space-y-4">
         <div className="space-y-2">
           <Label htmlFor="set-vlm-tag-mode">{t('vlm.tagModeLabel')}</Label>
           <Select value={tagMode} onValueChange={(v) => onTagMode(v as VlmTagMode)}>
@@ -295,38 +295,40 @@ export function VlmSettingsCard({
           <p className="text-xs text-muted-foreground">{t('vlm.tagModeHelp')}</p>
         </div>
 
-        <div className="flex items-center justify-between gap-3 rounded-lg border border-border p-3">
-          <div className="space-y-0.5">
-            <Label htmlFor="set-vlm-auto" className="text-sm">
-              {t('vlm.autoAnalyzeLabel')}
-            </Label>
-            <p className="text-xs text-muted-foreground">{t('vlm.autoAnalyzeDesc')}</p>
+        <div className="divide-y divide-border/45">
+          <div className="flex items-center justify-between gap-4 pb-3">
+            <div className="space-y-0.5">
+              <Label htmlFor="set-vlm-auto" className="text-sm">
+                {t('vlm.autoAnalyzeLabel')}
+              </Label>
+              <p className="text-xs text-muted-foreground">{t('vlm.autoAnalyzeDesc')}</p>
+            </div>
+            <Switch
+              id="set-vlm-auto"
+              aria-label={t('vlm.autoAnalyzeLabel')}
+              checked={autoAnalyze}
+              onCheckedChange={onAutoAnalyze}
+            />
           </div>
-          <Switch
-            id="set-vlm-auto"
-            aria-label={t('vlm.autoAnalyzeLabel')}
-            checked={autoAnalyze}
-            onCheckedChange={onAutoAnalyze}
-          />
-        </div>
 
-        <div className="flex items-center justify-between gap-3 rounded-lg border border-border p-3">
-          <div className="space-y-0.5">
-            <Label htmlFor="set-vlm-sparse" className="text-sm">
-              {t('vlm.sparseOnlyLabel')}
-            </Label>
-            <p className="text-xs text-muted-foreground">{t('vlm.sparseOnlyDesc')}</p>
+          <div className="flex items-center justify-between gap-4 pt-3">
+            <div className="space-y-0.5">
+              <Label htmlFor="set-vlm-sparse" className="text-sm">
+                {t('vlm.sparseOnlyLabel')}
+              </Label>
+              <p className="text-xs text-muted-foreground">{t('vlm.sparseOnlyDesc')}</p>
+            </div>
+            <Switch
+              id="set-vlm-sparse"
+              aria-label={t('vlm.sparseOnlyLabel')}
+              checked={onlySparseText}
+              onCheckedChange={onOnlySparseText}
+            />
           </div>
-          <Switch
-            id="set-vlm-sparse"
-            aria-label={t('vlm.sparseOnlyLabel')}
-            checked={onlySparseText}
-            onCheckedChange={onOnlySparseText}
-          />
         </div>
       </div>
 
-      <Separator />
+      <Separator className="bg-border/50" />
 
       <div className="space-y-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -377,7 +379,7 @@ export function VlmSettingsCard({
         ) : null}
 
         {batchStatus && batchStatus.total > 0 ? (
-          <div className="space-y-1.5 rounded-lg border border-border/80 bg-secondary/40 p-3">
+          <div className="space-y-1.5 rounded-xl bg-secondary/50 p-3.5">
             <div className="h-1.5 w-full overflow-hidden rounded-full bg-secondary">
               <div
                 className="h-full rounded-full bg-primary transition-all duration-300"

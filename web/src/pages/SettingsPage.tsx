@@ -9,6 +9,7 @@ import {
 } from 'lucide-react'
 
 import { CollapsibleSettingsCard } from '@/components/settings/CollapsibleSettingsCard'
+import { McpSettingsCard } from '@/components/settings/McpSettingsCard'
 import { PaletteMaintenanceSection } from '@/components/settings/PaletteMaintenanceSection'
 import { PluginSettingsCard } from '@/components/settings/PluginSettingsCard'
 import { TunnelSettingsCard } from '@/components/settings/TunnelSettingsCard'
@@ -26,13 +27,14 @@ import { useI18n } from '@/lib/i18n'
 import type { Settings, VlmTagMode } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
-type SectionKey = 'download' | 'autoTag' | 'vlm' | 'tunnel' | 'plugin'
+type SectionKey = 'download' | 'autoTag' | 'vlm' | 'mcp' | 'tunnel' | 'plugin'
 
 const OPEN_SECTIONS_STORAGE_KEY = 'keptra_settings_open_sections_v1'
 const DEFAULT_OPEN_SECTIONS: Record<SectionKey, boolean> = {
   download: true,
   autoTag: false,
   vlm: false,
+  mcp: false,
   tunnel: true,
   plugin: false,
 }
@@ -55,6 +57,10 @@ function loadOpenSections(): Record<SectionKey, boolean> {
         typeof parsed.vlm === 'boolean'
           ? parsed.vlm
           : DEFAULT_OPEN_SECTIONS.vlm,
+      mcp:
+        typeof parsed.mcp === 'boolean'
+          ? parsed.mcp
+          : DEFAULT_OPEN_SECTIONS.mcp,
       tunnel:
         typeof parsed.tunnel === 'boolean'
           ? parsed.tunnel
@@ -90,6 +96,8 @@ export function SettingsPage({
   const origVlmAuto = Boolean(settings?.vlm_auto_analyze)
   const origVlmSparse = Boolean(settings?.vlm_only_sparse_text)
   const origVlmTagMode = (settings?.vlm_tag_mode ?? 'existing_only') as VlmTagMode
+  const origMcpEnabled = Boolean(settings?.mcp_enabled)
+  const mcpEnvOverride = Boolean(settings?.mcp_env_override)
   const settingsSig = [
     origConc,
     origHeight,
@@ -101,6 +109,8 @@ export function SettingsPage({
     origVlmAuto,
     origVlmSparse,
     origVlmTagMode,
+    origMcpEnabled,
+    mcpEnvOverride,
   ].join(':')
 
   const [draft, setDraft] = useState<{
@@ -115,6 +125,7 @@ export function SettingsPage({
     vlmAutoAnalyze?: boolean
     vlmOnlySparseText?: boolean
     vlmTagMode?: VlmTagMode
+    mcpEnabled?: boolean
   }>({ sig: '' })
 
   const activeDraft = draft.sig === settingsSig ? draft : null
@@ -128,6 +139,7 @@ export function SettingsPage({
   const vlmAutoAnalyze = activeDraft?.vlmAutoAnalyze ?? origVlmAuto
   const vlmOnlySparseText = activeDraft?.vlmOnlySparseText ?? origVlmSparse
   const vlmTagMode = activeDraft?.vlmTagMode ?? origVlmTagMode
+  const mcpEnabled = activeDraft?.mcpEnabled ?? origMcpEnabled
 
   const setConcurrency = (value: string) =>
     setDraft((prev) => ({ ...(prev.sig === settingsSig ? prev : { sig: settingsSig }), concurrency: value }))
@@ -149,6 +161,8 @@ export function SettingsPage({
     setDraft((prev) => ({ ...(prev.sig === settingsSig ? prev : { sig: settingsSig }), vlmOnlySparseText: value }))
   const setVlmTagMode = (value: VlmTagMode) =>
     setDraft((prev) => ({ ...(prev.sig === settingsSig ? prev : { sig: settingsSig }), vlmTagMode: value }))
+  const setMcpEnabled = (value: boolean) =>
+    setDraft((prev) => ({ ...(prev.sig === settingsSig ? prev : { sig: settingsSig }), mcpEnabled: value }))
 
   const [rules, setRules] = useState('')
   const [savedRules, setSavedRules] = useState('')
@@ -157,6 +171,7 @@ export function SettingsPage({
   const [saveError, setSaveError] = useState<string | null>(null)
   const [pluginToken, setPluginToken] = useState('')
   const [tokenLoading, setTokenLoading] = useState(true)
+  const [tunnelPublicUrl, setTunnelPublicUrl] = useState<string | null>(null)
   const [openSections, setOpenSections] =
     useState<Record<SectionKey, boolean>>(loadOpenSections)
 
@@ -183,6 +198,7 @@ export function SettingsPage({
       download: target,
       autoTag: target,
       vlm: target,
+      mcp: target,
       tunnel: target,
       plugin: target,
     }
@@ -257,6 +273,8 @@ export function SettingsPage({
     origVlmTagMode,
   ])
 
+  const mcpDirty = Boolean(settings && mcpEnabled !== origMcpEnabled)
+
   const settingsDirty = useMemo(() => {
     if (!settings) return false
     return (
@@ -264,7 +282,8 @@ export function SettingsPage({
       maxHeight !== origHeight ||
       autoTag !== origAutoTag ||
       publicRequireAuth !== origPublicAuth ||
-      vlmDirty
+      vlmDirty ||
+      mcpDirty
     )
   }, [
     settings,
@@ -277,6 +296,7 @@ export function SettingsPage({
     publicRequireAuth,
     origPublicAuth,
     vlmDirty,
+    mcpDirty,
   ])
 
   const isDirty = settingsDirty || rulesDirty
@@ -352,6 +372,7 @@ export function SettingsPage({
         vlm_auto_analyze: vlmAutoAnalyze,
         vlm_only_sparse_text: vlmOnlySparseText,
         vlm_tag_mode: vlmTagMode,
+        mcp_enabled: mcpEnabled,
       })
       toast.success(t('settings.saved'))
     } catch (err) {
@@ -473,12 +494,12 @@ export function SettingsPage({
           </div>
         </div>
 
-        <Separator />
+        <Separator className="bg-border/50" />
 
         <div className="space-y-1">
           <div className="flex items-center justify-between gap-3">
             <Label className="text-sm">{t('settings.xCookiesLabel')}</Label>
-            <Badge variant={cookiesPresent ? 'secondary' : 'outline'}>
+            <Badge variant="secondary" className="font-normal">
               {cookiesPresent ? t('settings.cookieConfigured') : t('settings.cookieMissing')}
             </Badge>
           </div>
@@ -489,7 +510,7 @@ export function SettingsPage({
           </p>
         </div>
 
-        <Separator />
+        <Separator className="bg-border/50" />
 
         <PaletteMaintenanceSection active={openSections.download} />
       </CollapsibleSettingsCard>
@@ -522,7 +543,7 @@ export function SettingsPage({
           </span>
         }
       >
-        <div className="flex items-center justify-between gap-3 rounded-lg border border-border p-3">
+        <div className="flex items-center justify-between gap-4">
           <div className="space-y-0.5">
             <Label htmlFor="set-autotag" className="text-sm">
               {t('settings.enableAutoTag')}
@@ -538,6 +559,8 @@ export function SettingsPage({
             onCheckedChange={setAutoTag}
           />
         </div>
+
+        <Separator className="bg-border/50" />
 
         <div className="space-y-2">
           <div className="flex items-center justify-between gap-2">
@@ -596,10 +619,22 @@ export function SettingsPage({
         onToggle={() => toggleSection('vlm')}
       />
 
+      <McpSettingsCard
+        mcpEnabled={mcpEnabled}
+        mcpEnabledSaved={origMcpEnabled}
+        mcpEnvOverride={mcpEnvOverride}
+        hasUnsavedChanges={mcpDirty}
+        tunnelPublicUrl={tunnelPublicUrl}
+        onToggleEnabled={setMcpEnabled}
+        open={openSections.mcp}
+        onToggle={() => toggleSection('mcp')}
+      />
+
       <TunnelSettingsCard
         pluginToken={pluginToken}
         publicRequireAuth={publicRequireAuth}
         onTogglePublicRequireAuth={setPublicRequireAuth}
+        onPublicUrlChange={setTunnelPublicUrl}
         open={openSections.tunnel}
         onToggle={() => toggleSection('tunnel')}
       />

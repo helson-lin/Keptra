@@ -67,6 +67,7 @@ class SettingsUpdateRequest(BaseModel):
     vlm_only_sparse_text: bool | None = None
     vlm_tag_mode: VlmTagMode | None = None
     public_require_auth: bool | None = None
+    mcp_enabled: bool | None = None
 
 
 class LlmTestRequest(BaseModel):
@@ -217,6 +218,8 @@ class Settings(BaseModel):
     concurrency: int | None = None
     auto_tag: bool | None = None
     public_require_auth: bool | None = None
+    mcp_enabled: bool | None = None
+    mcp_env_override: bool | None = None
 
 
 class LlmTestResult(BaseModel):

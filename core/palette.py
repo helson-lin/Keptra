@@ -24,6 +24,21 @@ NEUTRAL_COLOR_THRESHOLD_MAX = 60.0
 _HEX_RE = re.compile(r"^#[0-9A-Fa-f]{6}$")
 _RAW_HEX_RE = re.compile(r"^#?([0-9A-Fa-f]{6})$")
 
+COLOR_FAMILIES: tuple[str, ...] = (
+    "red",
+    "orange",
+    "yellow",
+    "green",
+    "teal",
+    "blue",
+    "purple",
+    "pink",
+    "brown",
+    "black",
+    "gray",
+    "white",
+)
+
 
 def _to_hex(r: float, g: float, b: float) -> str:
     cr = max(0, min(255, round(r)))
@@ -90,6 +105,91 @@ def hex_to_rgb(hex_color: str) -> tuple[float, float, float]:
         float(int(norm[3:5], 16)),
         float(int(norm[5:7], 16)),
     )
+
+
+def rgb_to_hsl(r: float, g: float, b: float) -> tuple[float, float, float]:
+    """Convert RGB (0-255) to HSL where H is in [0, 360) and S, L are in [0, 1]."""
+    rn, gn, bn = r / 255.0, g / 255.0, b / 255.0
+    mx = max(rn, gn, bn)
+    mn = min(rn, gn, bn)
+    delta = mx - mn
+    lightness = 0.5 * (mx + mn)
+    if delta <= 1e-6:
+        return 0.0, 0.0, lightness
+    denom = 1.0 - abs(2.0 * lightness - 1.0)
+    saturation = 0.0 if denom <= 1e-6 else delta / denom
+    if mx == rn:
+        hue = 60.0 * (((gn - bn) / delta) % 6.0)
+    elif mx == gn:
+        hue = 60.0 * (((bn - rn) / delta) + 2.0)
+    else:
+        hue = 60.0 * (((rn - gn) / delta) + 4.0)
+    return hue % 360.0, saturation, lightness
+
+
+def classify_color_family(hex_color: str) -> str | None:
+    """Classify a HEX color into one of Keptra's 12 authoritative color families."""
+    norm = normalize_hex_color(hex_color)
+    if norm is None:
+        return None
+    r, g, b = hex_to_rgb(norm)
+    hue, sat, light = rgb_to_hsl(r, g, b)
+    if sat < NEUTRAL_TARGET_SAT_MAX or light < 0.08 or light > 0.95:
+        if light < 0.22:
+            return "black"
+        if light > 0.82:
+            return "white"
+        return "gray"
+    # Warm low-lightness oranges/reds/yellows perceive as brown / earth tones.
+    if 12.0 <= hue < 50.0 and light < 0.38:
+        return "brown"
+    if hue < 15.0 or hue >= 345.0:
+        return "pink" if light > 0.68 else "red"
+    if hue < 42.0:
+        return "orange"
+    if hue < 68.0:
+        return "yellow"
+    if hue < 160.0:
+        return "green"
+    if hue < 198.0:
+        return "teal"
+    if hue < 258.0:
+        return "blue"
+    if hue < 305.0:
+        return "purple"
+    return "pink"
+
+
+def classify_aspect(width: int | None, height: int | None) -> str | None:
+    """Classify media dimensions using the exact integer thresholds from core/db.py."""
+    if not width or not height or width <= 0 or height <= 0:
+        return None
+    w100 = width * 100
+    if w100 > height * 118:
+        return "landscape"
+    if w100 >= height * 85:
+        return "square"
+    if w100 >= height * 45:
+        return "portrait"
+    return "tall"
+
+
+def format_swatches_css(swatches: list[str]) -> str:
+    """Format HEX swatches as standard CSS custom properties."""
+    lines = [":root {"]
+    for idx, code in enumerate(swatches, start=1):
+        lines.append(f"  --palette-{idx}: {code};")
+    lines.append("}")
+    return "\n".join(lines)
+
+
+def format_swatches_tailwind(swatches: list[str]) -> str:
+    """Format HEX swatches as a Tailwind v4 @theme block."""
+    lines = ["@theme {"]
+    for idx, code in enumerate(swatches, start=1):
+        lines.append(f"  --color-palette-{idx}: {code};")
+    lines.append("}")
+    return "\n".join(lines)
 
 
 def min_color_distance(

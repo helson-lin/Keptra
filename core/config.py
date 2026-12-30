@@ -55,6 +55,8 @@ DEFAULT_SETTINGS = {
     "vlm_tag_mode": "existing_only",
     # privacy guard when exposing Keptra over public tunnel
     "public_require_auth": False,
+    # optional read-only MCP Streamable HTTP endpoint (/mcp)
+    "mcp_enabled": False,
 }
 
 USER_AGENT = (
@@ -119,6 +121,7 @@ def save_settings(settings: dict) -> dict:
         merged["max_height"] = DEFAULT_SETTINGS["max_height"]
     merged["auto_tag"] = bool(merged.get("auto_tag"))
     merged["public_require_auth"] = bool(merged.get("public_require_auth"))
+    merged["mcp_enabled"] = bool(merged.get("mcp_enabled"))
     merged["vlm_auto_analyze"] = bool(merged.get("vlm_auto_analyze"))
     merged["vlm_only_sparse_text"] = bool(merged.get("vlm_only_sparse_text"))
     tag_mode = str(merged.get("vlm_tag_mode") or "existing_only").strip()
@@ -143,3 +146,25 @@ def ytdlp_cookie_arg() -> dict:
     if COOKIES_PATH.exists() and COOKIES_PATH.stat().st_size > 0:
         return {"cookiefile": str(COOKIES_PATH)}
     return {}
+
+
+def mcp_env_override() -> bool | None:
+    """Return forced MCP enabled state from KEPTRA_MCP_ENABLED, or None when unset."""
+    raw = os.environ.get("KEPTRA_MCP_ENABLED")
+    if raw is None:
+        return None
+    val = raw.strip().lower()
+    if val in ("1", "true", "yes", "on"):
+        return True
+    if val in ("0", "false", "no", "off"):
+        return False
+    return None
+
+
+def is_mcp_enabled(settings: dict | None = None) -> bool:
+    """Return effective read-only MCP server enabled state."""
+    override = mcp_env_override()
+    if override is not None:
+        return override
+    cfg = settings if settings is not None else load_settings()
+    return bool(cfg.get("mcp_enabled"))

@@ -16,8 +16,11 @@ from core.auth import (
     auth as auth_manager,
     create_token,
     get_api_token,
+    get_mcp_token,
+    is_mcp_token_env_override,
     limiter,
     rotate_api_token,
+    rotate_mcp_token,
     sign_media_token,
     verify_api_token,
     verify_token,
@@ -100,6 +103,34 @@ def rotate_api_token_endpoint(request: Request):
         return JSONResponse({"detail": "需要登录"}, status_code=401)
     return JSONResponse(
         {"token": rotate_api_token()},
+        headers={"Cache-Control": "no-store"},
+    )
+
+
+@router.get("/api/mcp/token")
+def view_mcp_token(request: Request):
+    """View the read-only MCP token (requires a logged-in browser session)."""
+    if verify_token(request.cookies.get(COOKIE_NAME)) is None:
+        return JSONResponse({"detail": "需要登录"}, status_code=401)
+    return JSONResponse(
+        {"token": get_mcp_token(), "env_override": is_mcp_token_env_override()},
+        headers={"Cache-Control": "no-store"},
+    )
+
+
+@router.post("/api/mcp/token/rotate")
+def rotate_mcp_token_endpoint(request: Request):
+    """Rotate the read-only MCP token (requires a logged-in browser session)."""
+    if verify_token(request.cookies.get(COOKIE_NAME)) is None:
+        return JSONResponse({"detail": "需要登录"}, status_code=401)
+    if is_mcp_token_env_override():
+        return JSONResponse(
+            {"detail": "MCP Token 由环境变量 KEPTRA_MCP_TOKEN 管理，无法在线轮换"},
+            status_code=409,
+            headers={"Cache-Control": "no-store"},
+        )
+    return JSONResponse(
+        {"token": rotate_mcp_token(), "env_override": False},
         headers={"Cache-Control": "no-store"},
     )
 

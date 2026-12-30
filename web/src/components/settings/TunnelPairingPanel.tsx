@@ -80,8 +80,8 @@ export function TunnelPairingPanel({
         </span>
       </div>
 
-      <div className="flex flex-col gap-4 rounded-lg border border-border p-3.5 sm:flex-row sm:items-center">
-        <div className="flex shrink-0 items-center justify-center self-center rounded-xl border border-border bg-white p-2">
+      <div className="flex flex-col gap-4 rounded-xl bg-secondary/45 p-4 sm:flex-row sm:items-center">
+        <div className="flex shrink-0 items-center justify-center self-center rounded-lg bg-white p-2 shadow-xs">
           {qrDataUrl ? (
             <img src={qrDataUrl} alt={t('tunnel.qrAlt')} className="size-36" />
           ) : (
@@ -144,8 +144,8 @@ export function TunnelPairingPanel({
             <Button
               type="button"
               size="sm"
-              variant="outline"
-              className="h-8 gap-1.5"
+              variant="secondary"
+              className="h-8 gap-1.5 bg-background/80 hover:bg-background"
               onClick={() => void handleCopyPairingUrl()}
             >
               {pairCopied ? (

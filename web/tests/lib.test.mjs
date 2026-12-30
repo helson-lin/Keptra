@@ -273,6 +273,8 @@ describe('web/src/lib/api & publicApi', () => {
     await api.me()
     await api.apiToken()
     await api.rotateApiToken()
+    await api.mcpToken()
+    await api.rotateMcpToken()
     assert.equal(api.pluginDownloadUrl(), '/api/plugin/download')
     assert.equal(api.downloadPostUrl('1'), '/api/posts/1/download')
 

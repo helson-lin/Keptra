@@ -130,6 +130,8 @@ export interface Settings {
   concurrency?: number
   auto_tag?: boolean
   public_require_auth?: boolean
+  mcp_enabled?: boolean
+  mcp_env_override?: boolean
 }
 
 export interface LlmTestResult {

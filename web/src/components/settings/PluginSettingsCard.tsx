@@ -97,14 +97,14 @@ export function PluginSettingsCard({
           </span>
         }
       >
-        <div className="flex flex-col gap-3 rounded-lg border border-border p-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-col gap-3 rounded-xl bg-secondary/45 p-3.5 sm:flex-row sm:items-center sm:justify-between">
           <div className="min-w-0">
             <p className="text-sm font-medium">Keptra Saver</p>
             <p className="mt-0.5 text-xs text-muted-foreground">
               {t('settings.extensionDesc')}
             </p>
           </div>
-          <Button asChild variant="outline" className="h-9 shrink-0 gap-1.5">
+          <Button asChild variant="secondary" className="h-9 shrink-0 gap-1.5 bg-background/80 hover:bg-background">
             <a href={api.pluginDownloadUrl()} download>
               <Download />
               {t('settings.downloadPlugin')}
@@ -112,7 +112,7 @@ export function PluginSettingsCard({
           </Button>
         </div>
 
-        <Separator />
+        <Separator className="bg-border/50" />
 
         <div className="space-y-2">
           <div className="flex items-center justify-between gap-3">
@@ -127,12 +127,12 @@ export function PluginSettingsCard({
               type={tokenVisible ? 'text' : 'password'}
               value={tokenLoading ? t('common.loading') : pluginToken}
               readOnly
-              className="min-w-0 flex-1 font-mono text-xs"
+              className="min-w-0 flex-1 border-transparent bg-secondary/50 font-mono text-xs shadow-none"
             />
-            <div className="flex shrink-0 gap-2">
+            <div className="flex shrink-0 gap-1.5">
               <Button
                 type="button"
-                variant="outline"
+                variant="secondary"
                 size="icon"
                 onClick={() => setTokenVisible((visible) => !visible)}
                 disabled={tokenLoading || !pluginToken}
@@ -143,7 +143,7 @@ export function PluginSettingsCard({
               </Button>
               <Button
                 type="button"
-                variant="outline"
+                variant="secondary"
                 className="h-9 gap-1.5"
                 onClick={() => void copyPluginToken()}
                 disabled={tokenLoading || !pluginToken}
@@ -153,7 +153,7 @@ export function PluginSettingsCard({
               </Button>
               <Button
                 type="button"
-                variant="outline"
+                variant="secondary"
                 className="h-9 gap-1.5"
                 onClick={() => setConfirmRotate(true)}
                 disabled={tokenLoading || tokenRotating}

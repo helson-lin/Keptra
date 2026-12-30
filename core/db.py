@@ -402,6 +402,35 @@ def get_media_by_id(media_id: int) -> sqlite3.Row | None:
     )
 
 
+def get_media_by_ids(media_ids: list[int]) -> list[sqlite3.Row]:
+    """Fetch multiple media rows along with parent post metadata, preserving input order."""
+    cleaned: list[int] = []
+    seen: set[int] = set()
+    for mid in media_ids:
+        try:
+            val = int(mid)
+        except (TypeError, ValueError):
+            continue
+        if val > 0 and val not in seen:
+            seen.add(val)
+            cleaned.append(val)
+    if not cleaned:
+        return []
+    placeholders = ",".join("?" * len(cleaned))
+    rows = query(
+        f"""
+        SELECT m.*, p.poster_path, p.status AS post_status, p.note AS post_note,
+               p.url AS post_url, p.author_handle, p.author_name, p.source AS post_source
+        FROM media m
+        JOIN posts p ON p.id = m.post_id
+        WHERE m.id IN ({placeholders})
+        """,
+        cleaned,
+    )
+    by_id = {int(r["id"]): r for r in rows}
+    return [by_id[mid] for mid in cleaned if mid in by_id]
+
+
 def update_media_swatches(media_id: int, swatches: list[str] | str | None) -> None:
     from .palette import serialize_swatches
 
@@ -522,6 +551,9 @@ def query_posts_rows(
     limit: int = 60,
     offset: int = 0,
     only_ready: bool = False,
+    has_note: bool = False,
+    search_note: bool = False,
+    added_after: str | None = None,
 ) -> tuple[int, list[sqlite3.Row], dict[str, list[str]], dict[str, list[sqlite3.Row]]]:
     """Query filtered/sorted posts with batch-loaded tags and media."""
     from .palette import min_color_distance, normalize_hex_color, parse_swatches
@@ -531,6 +563,13 @@ def query_posts_rows(
     params: list[Any] = []
     if only_ready:
         where.append("p.status = 'ready'")
+    if has_note:
+        where.append("TRIM(COALESCE(p.note, '')) != ''")
+    if added_after:
+        added_clean = added_after.strip()
+        if added_clean:
+            where.append("p.added_at >= ?")
+            params.append(added_clean)
     if tag == "__untagged__":
         where.append("p.id NOT IN (SELECT post_id FROM post_tags)")
     elif tag:
@@ -543,24 +582,37 @@ def query_posts_rows(
         q_stripped = q.strip()
         if q_stripped:
             use_fts = len(q_stripped) >= 3 and _has_fts(conn)
+            needle = f"%{q_stripped.lower()}%"
             if use_fts:
                 fts_expr = '"' + q_stripped.replace('"', '""') + '"'
-                where.append("p.rowid IN (SELECT rowid FROM posts_fts WHERE posts_fts MATCH ?)")
-                params.append(fts_expr)
+                if search_note:
+                    where.append(
+                        "(p.rowid IN (SELECT rowid FROM posts_fts WHERE posts_fts MATCH ?)"
+                        " OR LOWER(COALESCE(p.note, '')) LIKE ?)"
+                    )
+                    params += [fts_expr, needle]
+                else:
+                    where.append("p.rowid IN (SELECT rowid FROM posts_fts WHERE posts_fts MATCH ?)")
+                    params.append(fts_expr)
             else:
+                note_clause = " OR LOWER(COALESCE(p.note, '')) LIKE ?" if search_note else ""
                 where.append(
                     "(LOWER(p.text) LIKE ? OR LOWER(p.author_handle) LIKE ?"
                     " OR LOWER(p.author_name) LIKE ? OR LOWER(COALESCE(p.visual_caption, '')) LIKE ?"
-                    " OR p.id LIKE ?)"
+                    f"{note_clause} OR p.id LIKE ?)"
                 )
-                needle = f"%{q_stripped.lower()}%"
-                params += [needle, needle, needle, needle, f"%{q_stripped}%"]
+                params += [needle, needle, needle, needle]
+                if search_note:
+                    params.append(needle)
+                params.append(f"%{q_stripped}%")
     if kind:
         where.append("p.media_kind = ?")
         params.append(kind)
     if author:
-        where.append("p.author_handle = ?")
-        params.append(author)
+        author_norm = author.strip().lstrip("@")
+        if author_norm:
+            where.append("LOWER(LTRIM(COALESCE(p.author_handle, ''), '@')) = LOWER(?)")
+            params.append(author_norm)
     if platform:
         plat_sql = _platform_filter_sql(platform)
         if plat_sql:
@@ -815,7 +867,20 @@ def post_tag_names(post_id: str) -> list[str]:
     return [r["name"] for r in rows]
 
 
-def tag_counts() -> list[dict]:
+def tag_counts(*, only_ready: bool = False) -> list[dict]:
+    if only_ready:
+        rows = query(
+            """
+            SELECT t.id, t.name, t.color, t.kind,
+                   COUNT(CASE WHEN p.status = 'ready' THEN 1 END) AS count
+            FROM tags t
+            LEFT JOIN post_tags pt ON pt.tag_id = t.id
+            LEFT JOIN posts p ON p.id = pt.post_id
+            GROUP BY t.id
+            ORDER BY count DESC, t.name
+            """
+        )
+        return [dict(r) for r in rows]
     rows = query(
         """
         SELECT t.id, t.name, t.color, t.kind, COUNT(pt.post_id) AS count
@@ -826,6 +891,95 @@ def tag_counts() -> list[dict]:
         """
     )
     return [dict(r) for r in rows]
+
+
+def get_mcp_library_breakdown() -> dict[str, Any]:
+    """Return read-only design & coverage breakdown across ready posts for MCP."""
+    x_sql = _platform_filter_sql("x")
+    th_sql = _platform_filter_sql("threads")
+    xhs_sql = _platform_filter_sql("xiaohongshu")
+    p_row = query_one(
+        f"""
+        SELECT
+            COUNT(*) AS ready_posts,
+            COALESCE(SUM(CASE WHEN media_kind = 'image' THEN 1 ELSE 0 END), 0) AS images,
+            COALESCE(SUM(CASE WHEN media_kind = 'video' THEN 1 ELSE 0 END), 0) AS videos,
+            COALESCE(SUM(CASE WHEN media_kind = 'mixed' THEN 1 ELSE 0 END), 0) AS mixed,
+            COALESCE(SUM(CASE WHEN media_kind = 'text' THEN 1 ELSE 0 END), 0) AS text_only,
+            COALESCE(SUM(CASE WHEN TRIM(COALESCE(note, '')) != '' THEN 1 ELSE 0 END), 0) AS with_note,
+            COALESCE(SUM(CASE WHEN TRIM(COALESCE(visual_caption, '')) != '' THEN 1 ELSE 0 END), 0) AS with_visual_caption,
+            COALESCE(SUM(CASE WHEN {x_sql} THEN 1 ELSE 0 END), 0) AS plat_x,
+            COALESCE(SUM(CASE WHEN {th_sql} THEN 1 ELSE 0 END), 0) AS plat_threads,
+            COALESCE(SUM(CASE WHEN {xhs_sql} THEN 1 ELSE 0 END), 0) AS plat_xhs
+        FROM posts p
+        WHERE p.status = 'ready'
+        """
+    )
+    ready_posts = int(p_row["ready_posts"]) if p_row else 0
+    plat_x = int(p_row["plat_x"]) if p_row else 0
+    plat_threads = int(p_row["plat_threads"]) if p_row else 0
+    plat_xhs = int(p_row["plat_xhs"]) if p_row else 0
+    plat_other = max(0, ready_posts - plat_x - plat_threads - plat_xhs)
+
+    aspect_counts: dict[str, int] = {}
+    for aspect in ("landscape", "portrait", "square", "tall"):
+        m_cond = _aspect_ratio_sql("m", aspect)
+        p_cond = _aspect_ratio_sql("p", aspect)
+        a_row = query_one(
+            f"""
+            SELECT COUNT(*) AS c FROM posts p
+            WHERE p.status = 'ready' AND (
+                EXISTS (SELECT 1 FROM media m WHERE m.post_id = p.id
+                        AND m.width > 0 AND m.height > 0 AND {m_cond})
+                OR (COALESCE(p.media_kind, '') != 'text'
+                    AND NOT EXISTS (SELECT 1 FROM media m WHERE m.post_id = p.id
+                                    AND m.width > 0 AND m.height > 0)
+                    AND p.width > 0 AND p.height > 0 AND {p_cond})
+            )
+            """
+        )
+        aspect_counts[aspect] = int(a_row["c"]) if a_row else 0
+
+    pal = get_palette_stats()
+    top_authors = query(
+        """
+        SELECT author_handle, author_name, COUNT(*) AS count
+        FROM posts
+        WHERE status = 'ready' AND TRIM(COALESCE(author_handle, '')) != ''
+        GROUP BY LOWER(LTRIM(author_handle, '@'))
+        ORDER BY count DESC, author_handle ASC
+        LIMIT 10
+        """
+    )
+    return {
+        "ready_posts": ready_posts,
+        "total_media": pal["total_media"],
+        "images": int(p_row["images"]) if p_row else 0,
+        "videos": int(p_row["videos"]) if p_row else 0,
+        "mixed": int(p_row["mixed"]) if p_row else 0,
+        "text_only": int(p_row["text_only"]) if p_row else 0,
+        "platforms": {
+            "x": plat_x,
+            "threads": plat_threads,
+            "xiaohongshu": plat_xhs,
+            "other": plat_other,
+        },
+        "aspects": aspect_counts,
+        "coverage": {
+            "with_note": int(p_row["with_note"]) if p_row else 0,
+            "with_visual_caption": int(p_row["with_visual_caption"]) if p_row else 0,
+            "with_swatches_media": pal["with_swatches"],
+            "total_ready_media": pal["total_media"],
+        },
+        "top_authors": [
+            {
+                "author_handle": r["author_handle"],
+                "author_name": r["author_name"],
+                "count": int(r["count"]),
+            }
+            for r in top_authors
+        ],
+    }
 
 
 def delete_tag(tag_id: int) -> None:

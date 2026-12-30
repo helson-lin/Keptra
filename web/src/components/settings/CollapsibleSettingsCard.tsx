@@ -32,7 +32,7 @@ export function CollapsibleSettingsCard({
 }) {
   const panelId = `settings-panel-${id}`
   return (
-    <Card className={cn('gap-0 py-0', open && 'pb-5')}>
+    <Card className={cn('gap-0 border-border/75 py-0', open && 'pb-5')}>
       <div className="flex flex-col gap-3 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
         <button
           type="button"
@@ -81,7 +81,7 @@ export function CollapsibleSettingsCard({
       {open ? (
         <CardContent
           id={panelId}
-          className="space-y-4 border-t border-border/60 px-4 pt-4 sm:px-5"
+          className="space-y-5 border-t border-border/50 px-4 pt-5 sm:px-5"
         >
           {children}
         </CardContent>

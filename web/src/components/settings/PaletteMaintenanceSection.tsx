@@ -96,7 +96,7 @@ export function PaletteMaintenanceSection({ active }: { active: boolean }) {
       </div>
 
       {running ? (
-        <div className="space-y-1.5 rounded-lg border border-border bg-secondary/40 p-3">
+        <div className="space-y-1.5 rounded-xl bg-secondary/50 p-3.5">
           <div className="flex items-center justify-between gap-2 text-xs">
             <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
               <Loader2 className="size-3.5 animate-spin" />
@@ -139,9 +139,9 @@ export function PaletteMaintenanceSection({ active }: { active: boolean }) {
 
         <Button
           type="button"
-          variant="outline"
+          variant="ghost"
           size="sm"
-          className="h-8.5 gap-1.5"
+          className="h-8.5 gap-1.5 text-muted-foreground hover:text-foreground"
           disabled={running || starting || (stats !== null && stats.total_media === 0)}
           onClick={() => setConfirmForceOpen(true)}
         >

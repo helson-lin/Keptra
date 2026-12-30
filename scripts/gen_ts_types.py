@@ -120,6 +120,7 @@ def _render_interface(name: str, definition: dict[str, Any]) -> str:
             "vlm_auto_analyze", "vlm_only_sparse_text", "vlm_tag_mode", "vlm_configured",
             "max_height", "concurrent_downloads",
             "concurrency", "auto_tag", "public_require_auth",
+            "mcp_enabled", "mcp_env_override",
             "has_cf_token", "has_frp_token", "color", "note", "urls", "url",
         ) and name in ("MediaItem", "Post", "Settings", "TunnelConfig", "DownloadRequest", "PostPatchRequest", "TagCreateRequest", "TagRenameRequest"):
             if name == "Post" and prop_name in ("videos", "images"):

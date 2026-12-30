@@ -293,6 +293,83 @@ def rotate_api_token() -> str:
 
 
 # --------------------------------------------------------------------------
+# Read-only MCP tokens (least-privilege bearer tokens scoped solely to /mcp)
+# --------------------------------------------------------------------------
+
+MCP_TOKEN_FILE = CONFIG_DIR / "mcp_token.json"
+MCP_TOKEN_PREFIX = "kt_mcp_"
+
+_mcp_token: str | None = None
+
+
+def _new_mcp_token() -> str:
+    return MCP_TOKEN_PREFIX + secrets.token_urlsafe(32)
+
+
+def _write_mcp_token(token: str) -> None:
+    MCP_TOKEN_FILE.write_text(json.dumps({"token": token}, indent=2), "utf-8")
+    try:
+        os.chmod(MCP_TOKEN_FILE, 0o600)
+    except OSError:
+        pass
+
+
+def is_mcp_token_env_override() -> bool:
+    """True when KEPTRA_MCP_TOKEN env var pins the read-only MCP token."""
+    return bool((os.environ.get("KEPTRA_MCP_TOKEN") or "").strip())
+
+
+def get_mcp_token() -> str:
+    """Return the persistent read-only MCP token, creating it lazily on first use.
+
+    Resolution order: ``KEPTRA_MCP_TOKEN`` env var, then ``config/mcp_token.json``,
+    then a freshly generated ``kt_mcp_`` token persisted with 0600 permissions.
+    """
+    global _mcp_token
+    env = (os.environ.get("KEPTRA_MCP_TOKEN") or "").strip()
+    if env:
+        return env
+
+    if _mcp_token is not None:
+        return _mcp_token
+
+    if MCP_TOKEN_FILE.exists():
+        try:
+            token = json.loads(MCP_TOKEN_FILE.read_text("utf-8")).get("token")
+            if token:
+                _mcp_token = str(token)
+                return _mcp_token
+        except Exception:
+            pass
+
+    token = _new_mcp_token()
+    _mcp_token = token
+    _write_mcp_token(token)
+    return _mcp_token
+
+
+def verify_mcp_token(token: str | None) -> bool:
+    """Constant-time check of a supplied read-only MCP bearer token."""
+    if not token:
+        return False
+    return hmac.compare_digest(token.encode("utf-8"), get_mcp_token().encode("utf-8"))
+
+
+def rotate_mcp_token() -> str:
+    """Generate and persist a fresh read-only MCP token, invalidating the old one.
+
+    Raises ``RuntimeError`` when locked by ``KEPTRA_MCP_TOKEN``.
+    """
+    global _mcp_token
+    if is_mcp_token_env_override():
+        raise RuntimeError("MCP Token 由环境变量 KEPTRA_MCP_TOKEN 管理，无法在线轮换")
+    token = _new_mcp_token()
+    _mcp_token = token
+    _write_mcp_token(token)
+    return token
+
+
+# --------------------------------------------------------------------------
 # Login rate limiter (brute-force protection)
 # --------------------------------------------------------------------------
 
