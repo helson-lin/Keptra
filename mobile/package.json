@@ -1,6 +1,7 @@
 {
   "name": "keptra-mobile",
   "version": "1.0.0",
+  "license": "PolyForm-Noncommercial-1.0.0",
   "description": "Keptra mobile app (Expo / React Native) for archiving and browsing X, Threads, and Xiaohongshu posts.",
   "main": "index.ts",
   "scripts": {

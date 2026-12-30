@@ -31,7 +31,12 @@
 </p>
 
 <p align="center">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="License: MIT"></a>
+  <a href="LICENSE">
+    <img
+      src="https://img.shields.io/badge/license-PolyForm--Noncommercial--1.0.0-orange"
+      alt="License: PolyForm Noncommercial 1.0.0"
+    >
+  </a>
   <a href="https://github.com/helson-lin/Keptra/releases/latest">
     <img src="https://img.shields.io/github/v/release/helson-lin/Keptra?color=brightgreen" alt="release">
   </a>
@@ -534,4 +539,7 @@ The offline test suite lives in `tests/`; `test_r2.py` uses a fake S3 client and
 
 ## 🙏 License
 
-[MIT](LICENSE) © 2026 JarinHe
+[PolyForm Noncommercial 1.0.0](LICENSE) © 2026 JarinHe
+
+Free for personal and noncommercial use. Any commercial use, resale, or paid hosting without prior written
+authorization from the copyright holder is prohibited.

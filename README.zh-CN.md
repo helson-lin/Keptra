@@ -31,7 +31,12 @@
 </p>
 
 <p align="center">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="License: MIT"></a>
+  <a href="LICENSE">
+    <img
+      src="https://img.shields.io/badge/license-PolyForm--Noncommercial--1.0.0-orange"
+      alt="License: PolyForm Noncommercial 1.0.0"
+    >
+  </a>
   <a href="https://github.com/helson-lin/Keptra/releases/latest">
     <img src="https://img.shields.io/github/v/release/helson-lin/Keptra?color=brightgreen" alt="release">
   </a>
@@ -512,4 +517,6 @@ keptra/
 
 ## 🙏 许可证
 
-[MIT](LICENSE) © 2026 JarinHe
+[PolyForm Noncommercial 1.0.0](LICENSE) © 2026 JarinHe
+
+本项目仅限个人及非商业用途免费使用、修改与非商业分发；未经版权方书面授权，禁止任何形式的商业使用、转售或商业托管服务。
