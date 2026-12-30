@@ -1,6 +1,7 @@
 /** Backend DTOs (auto-generated from core/schemas.py) + Mobile UI types. */
 
 export type {
+  AspectKey,
   Author,
   BulkPostsRequest,
   DownloadRequest,
@@ -8,6 +9,7 @@ export type {
   MediaItem,
   MediaKind,
   MediaSignRequest,
+  PlatformKey,
   Post,
   PostPatchRequest,
   PostsPage,
@@ -25,13 +27,15 @@ export type {
   TunnelStatus,
 } from './api-types.generated';
 
-import type { SortKey } from './api-types.generated';
+import type { AspectKey, PlatformKey, SortKey } from './api-types.generated';
 
 export interface Filters {
   tag: string | null;
   kind: string | null;
   q: string;
   author: string | null;
+  platform?: PlatformKey | null;
+  aspect?: AspectKey | null;
   color?: string | null;
   colorThreshold?: number | null;
   sort: SortKey;

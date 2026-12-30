@@ -20,6 +20,8 @@ const EMPTY_FILTERS: Filters = {
   kind: null,
   q: '',
   author: null,
+  platform: null,
+  aspect: null,
   color: null,
   colorThreshold: null,
   sort: DEFAULT_SORT,

@@ -7,6 +7,9 @@
 
 export type MediaKind = 'video' | 'image' | 'text' | 'gif' | string
 export type SortKey = 'new' | 'old' | 'added' | 'size' | 'duration' | 'color'
+export type PlatformKey = 'x' | 'threads' | 'xiaohongshu'
+export type AspectKey = 'landscape' | 'portrait' | 'square' | 'tall'
+export type VlmTagMode = 'existing_only' | 'allow_new' | 'off'
 export type TunnelProvider = 'cloudflared' | 'frpc'
 export type TunnelRunStatus = 'stopped' | 'starting' | 'running' | 'error'
 
@@ -44,6 +47,8 @@ export interface Post {
   poster_path?: string | null
   poster_url?: string | null
   note?: string | null
+  visual_caption?: string | null
+  vlm_analyzed_at?: string | null
   status: 'ready' | 'failed' | 'pending' | string
   error?: string | null
   source?: string | null
@@ -113,12 +118,61 @@ export interface Job {
 export interface Settings {
   [key: string]: unknown
   cookies_present?: boolean
+  llm_base_url?: string
   llm_api_key?: string
+  llm_model?: string
+  vlm_auto_analyze?: boolean
+  vlm_only_sparse_text?: boolean
+  vlm_tag_mode?: VlmTagMode
+  vlm_configured?: boolean
   max_height?: number
   concurrent_downloads?: number
   concurrency?: number
   auto_tag?: boolean
   public_require_auth?: boolean
+}
+
+export interface LlmTestResult {
+  ok: boolean
+  latency_ms: number
+  model: string
+  endpoint: string
+  message: string
+}
+
+export interface VisualAnalyzeBatchStatus {
+  running: boolean
+  started?: boolean | null
+  total: number
+  processed: number
+  updated: number
+  skipped: number
+  failed: number
+  remaining: number
+  error?: string | null
+}
+
+export interface PaletteStats {
+  total_media: number
+  with_swatches: number
+  empty_swatches: number
+  missing_swatches: number
+  running: boolean
+  total: number
+  processed: number
+  updated: number
+  failed: number
+  force: boolean
+}
+
+export interface PaletteRecomputeResult {
+  started?: boolean | null
+  running?: boolean | null
+  total?: number | null
+  processed: number
+  updated: number
+  failed: number
+  force?: boolean | null
 }
 
 export interface TunnelBinaryInfo {
@@ -200,4 +254,16 @@ export interface TagRenameRequest {
 export interface MediaSignRequest {
   paths?: string[]
   ttl?: number
+}
+
+export interface LlmTestRequest {
+  llm_base_url?: string | null
+  llm_api_key?: string | null
+  llm_model?: string | null
+}
+
+export interface VisualAnalyzeBatchRequest {
+  limit?: number
+  force?: boolean
+  only_sparse_text?: boolean | null
 }

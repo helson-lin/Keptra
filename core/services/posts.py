@@ -58,6 +58,8 @@ def query_posts(
     only_ready: bool = False,
     color: str | None = None,
     color_threshold: float = palette.DEFAULT_COLOR_THRESHOLD,
+    platform: str | None = None,
+    aspect: str | None = None,
 ) -> dict:
     norm_color = palette.normalize_hex_color(color)
     total, rows, tag_map, media_map = db.query_posts_rows(
@@ -65,6 +67,8 @@ def query_posts(
         q=q,
         kind=kind,
         author=author,
+        platform=platform,
+        aspect=aspect,
         color=norm_color,
         color_threshold=color_threshold,
         sort=sort,
@@ -77,6 +81,8 @@ def query_posts(
         payload = post_payload(r, media_map[r["id"]], tag_map[r["id"]])
         if only_ready:
             payload.pop("note", None)
+            payload.pop("visual_caption", None)
+            payload.pop("vlm_analyzed_at", None)
         items.append(payload)
     result: dict = {"items": items, "total": total, "limit": limit, "offset": offset}
     if norm_color is not None:
@@ -296,6 +302,7 @@ def backfill_swatches(
     stop_event: threading.Event | None = None,
     media_dir: Path | None = None,
     on_change: Callable[[], None] | None = None,
+    on_progress: Callable[[int, int, int], None] | None = None,
 ) -> dict[str, int]:
     """Extract & persist swatches for archived media rows missing them."""
     processed = 0
@@ -329,10 +336,110 @@ def backfill_swatches(
             )
             if extracted is None:
                 failed += 1
-                continue
-            db.update_media_swatches(mid, extracted)
-            updated += 1
+            else:
+                db.update_media_swatches(mid, extracted)
+                updated += 1
+            if on_progress is not None:
+                on_progress(processed, updated, failed)
 
     if updated and on_change:
         on_change()
     return {"processed": processed, "updated": updated, "failed": failed}
+
+
+class PaletteRecomputeManager:
+    """Single-flight background worker for full-library palette recomputation."""
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._running = False
+        self._total = 0
+        self._processed = 0
+        self._updated = 0
+        self._failed = 0
+        self._force = False
+        self._thread: threading.Thread | None = None
+
+    def _snapshot_locked(self) -> dict[str, int | bool]:
+        return {
+            "running": self._running,
+            "total": self._total,
+            "processed": self._processed,
+            "updated": self._updated,
+            "failed": self._failed,
+            "force": self._force,
+        }
+
+    def status(self) -> dict[str, int | bool]:
+        with self._lock:
+            return self._snapshot_locked()
+
+    def stats_with_status(self) -> dict[str, int | bool]:
+        counts = db.get_palette_stats()
+        return {**counts, **self.status()}
+
+    def start_background(
+        self,
+        *,
+        force: bool = False,
+        media_dir: Path | None = None,
+        on_change: Callable[[], None] | None = None,
+    ) -> dict[str, int | bool]:
+        with self._lock:
+            if self._running:
+                return {"started": False, **self._snapshot_locked()}
+            counts = db.get_palette_stats()
+            target_total = counts["total_media"] if force else counts["missing_swatches"]
+            self._running = True
+            self._total = target_total
+            self._processed = 0
+            self._updated = 0
+            self._failed = 0
+            self._force = bool(force)
+            snap = {"started": True, **self._snapshot_locked()}
+            worker = threading.Thread(
+                target=self._run,
+                kwargs={
+                    "force": bool(force),
+                    "media_dir": media_dir,
+                    "on_change": on_change,
+                },
+                daemon=True,
+                name="keptra-palette-recompute",
+            )
+            self._thread = worker
+            worker.start()
+            return snap
+
+    def _run(
+        self,
+        *,
+        force: bool,
+        media_dir: Path | None,
+        on_change: Callable[[], None] | None,
+    ) -> None:
+        def _progress(processed: int, updated: int, failed: int) -> None:
+            with self._lock:
+                self._processed = processed
+                self._updated = updated
+                self._failed = failed
+
+        try:
+            summary = backfill_swatches(
+                force=force,
+                media_dir=media_dir,
+                on_change=on_change,
+                on_progress=_progress,
+            )
+            with self._lock:
+                self._processed = summary["processed"]
+                self._updated = summary["updated"]
+                self._failed = summary["failed"]
+                if self._processed > self._total:
+                    self._total = self._processed
+        finally:
+            with self._lock:
+                self._running = False
+
+
+palette_manager = PaletteRecomputeManager()

@@ -343,7 +343,9 @@ export function DetailModal({
                       styles.swatchDot,
                       {
                         backgroundColor: hex,
-                        borderColor: palette.hairline,
+                        borderColor: palette.isDark
+                          ? 'rgba(255, 255, 255, 0.20)'
+                          : 'rgba(0, 0, 0, 0.14)',
                       },
                     ]}
                   />
@@ -378,7 +380,9 @@ export function DetailModal({
                     styles.swatchMiniDot,
                     {
                       backgroundColor: activeSwatchHex,
-                      borderColor: palette.hairline,
+                      borderColor: palette.isDark
+                        ? 'rgba(255, 255, 255, 0.22)'
+                        : 'rgba(0, 0, 0, 0.14)',
                     },
                   ]}
                 />
@@ -585,8 +589,8 @@ const styles = StyleSheet.create({
     flexDirection: 'column',
     gap: 10,
     paddingHorizontal: SPACE.md,
-    paddingVertical: 11,
-    borderRadius: RADIUS.lg + 2,
+    paddingVertical: SPACE.md,
+    borderRadius: RADIUS.xl,
   },
   swatchList: {
     flexDirection: 'row',

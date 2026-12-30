@@ -29,7 +29,7 @@ import {
 import { Skeleton } from '@/components/ui/skeleton'
 import { getSortOptions } from '@/lib/format'
 import { useI18n, type TranslationKey } from '@/lib/i18n'
-import type { Filters, MediaKind, SortKey, Tag } from '@/lib/types'
+import type { AspectKey, Filters, MediaKind, PlatformKey, SortKey, Tag } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
 const KINDS: { value: MediaKind | 'all'; labelKey: TranslationKey }[] = [
@@ -37,6 +37,19 @@ const KINDS: { value: MediaKind | 'all'; labelKey: TranslationKey }[] = [
   { value: 'video', labelKey: 'kind.videoOnly' },
   { value: 'image', labelKey: 'kind.imageOnly' },
   { value: 'text', labelKey: 'kind.textOnly' },
+]
+
+const PLATFORMS: { value: PlatformKey; labelKey: TranslationKey }[] = [
+  { value: 'x', labelKey: 'platform.x' },
+  { value: 'threads', labelKey: 'platform.threads' },
+  { value: 'xiaohongshu', labelKey: 'platform.xiaohongshu' },
+]
+
+const ASPECTS: { value: AspectKey; labelKey: TranslationKey }[] = [
+  { value: 'landscape', labelKey: 'aspect.landscape' },
+  { value: 'portrait', labelKey: 'aspect.portrait' },
+  { value: 'square', labelKey: 'aspect.square' },
+  { value: 'tall', labelKey: 'aspect.tall' },
 ]
 
 export function TagFilterBar({
@@ -49,6 +62,8 @@ export function TagFilterBar({
   onQ,
   onToggleTag,
   onKind,
+  onPlatform,
+  onAspect,
   onColor,
   onClearColor,
   onSort,
@@ -67,6 +82,8 @@ export function TagFilterBar({
   onQ: (q: string) => void
   onToggleTag: (name: string) => void
   onKind: (kind: MediaKind | null) => void
+  onPlatform?: (platform: PlatformKey | null) => void
+  onAspect?: (aspect: AspectKey | null) => void
   onColor?: (hex: string, threshold: number | null) => void
   onClearColor?: () => void
   onSort: (s: SortKey) => void
@@ -81,11 +98,15 @@ export function TagFilterBar({
   const dirty =
     filters.tag !== null ||
     filters.kind !== null ||
+    Boolean(filters.platform) ||
+    Boolean(filters.aspect) ||
     Boolean(filters.color) ||
     filters.q.trim() !== ''
   const activeFilterCount =
     (filters.kind !== null ? 1 : 0) +
     (filters.tag !== null ? 1 : 0) +
+    (filters.platform ? 1 : 0) +
+    (filters.aspect ? 1 : 0) +
     (filters.color ? 1 : 0)
 
   return (
@@ -140,7 +161,10 @@ export function TagFilterBar({
               type="button"
               className={cn(
                 'inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border px-3 text-[12.5px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/25 focus-visible:ring-offset-2 focus-visible:ring-offset-background',
-                filters.kind !== null || Boolean(filters.color)
+                filters.kind !== null ||
+                  Boolean(filters.color) ||
+                  Boolean(filters.platform) ||
+                  Boolean(filters.aspect)
                   ? 'border-foreground bg-foreground text-background'
                   : 'border-border bg-card text-foreground hover:border-border-strong',
               )}
@@ -154,7 +178,10 @@ export function TagFilterBar({
               ) : null}
             </button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="start" className="agndex-dashboard w-60">
+          <DropdownMenuContent
+            align="start"
+            className="agndex-dashboard max-h-[min(78vh,560px)] w-72 overflow-y-auto"
+          >
             <DropdownMenuLabel className="text-xs text-muted-foreground">
               {t('filter.mediaType')}
             </DropdownMenuLabel>
@@ -168,6 +195,66 @@ export function TagFilterBar({
                 </DropdownMenuRadioItem>
               ))}
             </DropdownMenuRadioGroup>
+
+            {onPlatform ? (
+              <>
+                <DropdownMenuSeparator />
+                <DropdownMenuLabel className="text-xs text-muted-foreground">
+                  {t('filter.platformHeading')}
+                </DropdownMenuLabel>
+                <div className="flex flex-wrap gap-1.5 px-2 pb-2 pt-1">
+                  {PLATFORMS.map((p) => {
+                    const active = filters.platform === p.value
+                    return (
+                      <button
+                        key={p.value}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => onPlatform(active ? null : p.value)}
+                        className={cn(
+                          'inline-flex h-7 items-center rounded-full px-2.5 text-xs font-medium transition-colors',
+                          active
+                            ? 'bg-primary text-primary-foreground'
+                            : 'bg-secondary text-muted-foreground hover:bg-border hover:text-foreground',
+                        )}
+                      >
+                        {t(p.labelKey)}
+                      </button>
+                    )
+                  })}
+                </div>
+              </>
+            ) : null}
+
+            {onAspect ? (
+              <>
+                <DropdownMenuSeparator />
+                <DropdownMenuLabel className="text-xs text-muted-foreground">
+                  {t('filter.aspectHeading')}
+                </DropdownMenuLabel>
+                <div className="flex flex-wrap gap-1.5 px-2 pb-2 pt-1">
+                  {ASPECTS.map((a) => {
+                    const active = filters.aspect === a.value
+                    return (
+                      <button
+                        key={a.value}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => onAspect(active ? null : a.value)}
+                        className={cn(
+                          'inline-flex h-7 items-center rounded-full px-2.5 text-xs font-medium transition-colors',
+                          active
+                            ? 'bg-primary text-primary-foreground'
+                            : 'bg-secondary text-muted-foreground hover:bg-border hover:text-foreground',
+                        )}
+                      >
+                        {t(a.labelKey)}
+                      </button>
+                    )
+                  })}
+                </div>
+              </>
+            ) : null}
 
             {onColor ? (
               <>
@@ -252,6 +339,30 @@ export function TagFilterBar({
                 style={{ backgroundColor: filters.color }}
               />
               <span>{filters.color}</span>
+              <X className="size-3" />
+            </button>
+          ) : null}
+
+          {filters.platform && onPlatform ? (
+            <button
+              type="button"
+              onClick={() => onPlatform(null)}
+              aria-label={t('filter.clearPlatform')}
+              className="inline-flex h-9 shrink-0 items-center gap-1 rounded-full bg-primary px-3 text-xs font-medium text-primary-foreground transition-opacity hover:opacity-90"
+            >
+              <span>{t(`platform.${filters.platform}` as TranslationKey)}</span>
+              <X className="size-3" />
+            </button>
+          ) : null}
+
+          {filters.aspect && onAspect ? (
+            <button
+              type="button"
+              onClick={() => onAspect(null)}
+              aria-label={t('filter.clearAspect')}
+              className="inline-flex h-9 shrink-0 items-center gap-1 rounded-full bg-primary px-3 text-xs font-medium text-primary-foreground transition-opacity hover:opacity-90"
+            >
+              <span>{t(`aspect.${filters.aspect}` as TranslationKey)}</span>
               <X className="size-3" />
             </button>
           ) : null}

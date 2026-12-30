@@ -75,9 +75,9 @@ export function AddPostsDialog({
               rows={6}
               autoFocus
               placeholder={'https://x.com/user/status/1234567890\nhttps://www.threads.com/@user/post/C8H5FiCtESk\nhttps://xhslink.com/o/97LvNxmEgAw'}
-              className="field-sizing-fixed min-w-0 max-w-full break-all font-mono text-xs"
+              className="field-sizing-fixed min-w-0 max-w-full resize-none break-all rounded-lg border-border bg-secondary/35 font-mono text-xs focus-visible:bg-card"
             />
-            <p className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+            <p className="flex flex-wrap items-center gap-1.5 text-xs tabular-nums text-muted-foreground">
               <Link2 className="size-3.5 shrink-0" />
               <span>{t('addPosts.validCount', { count: validUrls.length })}</span>
               {invalidCount > 0 ? (
@@ -88,7 +88,7 @@ export function AddPostsDialog({
             </p>
           </div>
 
-          <div className="flex min-w-0 items-center justify-between gap-3 rounded-lg border border-border p-3">
+          <div className="flex min-w-0 items-center justify-between gap-3 rounded-xl border border-border/80 bg-secondary/30 p-3.5">
             <div className="min-w-0 space-y-0.5">
               <Label htmlFor="keptra-autotag" className="text-sm">
                 {t('addPosts.autoTagLabel')}

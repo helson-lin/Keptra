@@ -32,7 +32,7 @@ import { useToast } from '@/components/ui/toast'
 import { DEFAULT_SORT, getSortOptions } from '@/lib/format'
 import { getStoredLocale, tFor, useI18n, type TranslationKey } from '@/lib/i18n'
 import { publicApi } from '@/lib/publicApi'
-import type { Post, SortKey, Tag } from '@/lib/types'
+import type { AspectKey, PlatformKey, Post, SortKey, Tag } from '@/lib/types'
 import { cn } from '@/lib/utils'
 import { PublicGalleryCard, SYSTEM_TAGS } from './PublicGalleryCard'
 import { PublicLightbox } from './PublicLightbox'
@@ -73,6 +73,8 @@ export default function PublicHome() {
   const [tag, setTag] = useState<string | null>(null)
   const [kind, setKind] = useState<string | null>(null)
   const [author, setAuthor] = useState<string | null>(null)
+  const [platform, setPlatform] = useState<PlatformKey | null>(null)
+  const [aspect, setAspect] = useState<AspectKey | null>(null)
   const [color, setColor] = useState<string | null>(null)
   const [colorThreshold, setColorThreshold] = useState<number | null>(null)
   const [q, setQ] = useState('')
@@ -160,7 +162,11 @@ export default function PublicHome() {
     setLoading(true)
     setError(null)
     publicApi
-      .listPosts({ tag, kind, author, color, colorThreshold, q: debouncedQ, sort }, PAGE, 0)
+      .listPosts(
+        { tag, kind, author, platform, aspect, color, colorThreshold, q: debouncedQ, sort },
+        PAGE,
+        0,
+      )
       .then((res) => {
         if (!alive) return
         setPosts(res.items)
@@ -186,14 +192,18 @@ export default function PublicHome() {
       alive = false
       busyRef.current = false
     }
-  }, [tag, kind, author, color, colorThreshold, debouncedQ, sort])
+  }, [tag, kind, author, platform, aspect, color, colorThreshold, debouncedQ, sort])
 
   const loadMore = useCallback(() => {
     if (busyRef.current || loading || !hasMore) return
     busyRef.current = true
     setLoadingMore(true)
     publicApi
-      .listPosts({ tag, kind, author, color, colorThreshold, q: debouncedQ, sort }, PAGE, offsetRef.current)
+      .listPosts(
+        { tag, kind, author, platform, aspect, color, colorThreshold, q: debouncedQ, sort },
+        PAGE,
+        offsetRef.current,
+      )
       .then((res) => {
         setPosts((prev) => {
           const seen = new Set(prev.map((p) => p.id))
@@ -209,7 +219,7 @@ export default function PublicHome() {
         setLoadingMore(false)
         busyRef.current = false
       })
-  }, [tag, kind, author, color, colorThreshold, debouncedQ, sort, loading, hasMore])
+  }, [tag, kind, author, platform, aspect, color, colorThreshold, debouncedQ, sort, loading, hasMore])
 
   useEffect(() => {
     const el = sentinelRef.current
@@ -276,6 +286,8 @@ export default function PublicHome() {
     setTag(null)
     setKind(null)
     setAuthor(null)
+    setPlatform(null)
+    setAspect(null)
     setColor(null)
     setColorThreshold(null)
     setSort((prev) => (prev === 'color' ? prevSortRef.current : prev))
@@ -288,8 +300,10 @@ export default function PublicHome() {
     [tags, tag],
   )
 
-  const hasFilters = Boolean(tag || kind || author || color || q.trim())
-  const hasSecondaryChips = Boolean(topicTags.length > 0 || author || color || q.trim())
+  const hasFilters = Boolean(tag || kind || author || platform || aspect || color || q.trim())
+  const hasSecondaryChips = Boolean(
+    topicTags.length > 0 || author || platform || aspect || color || q.trim(),
+  )
   const showFilterBar = mode === 'gallery' || hasFilters
 
   const gridColumns =
@@ -302,9 +316,9 @@ export default function PublicHome() {
       <h1 className="sr-only">{t('public.srHeading')}</h1>
       {/* 1. Clean 3-Column Glass Topbar */}
       <header className="sticky top-0 z-30 shrink-0 border-b border-border/80 bg-white/85 backdrop-blur-xl dark:bg-[#0d0d0f]/82">
-        <div className="mx-auto grid h-16 w-full max-w-[1680px] grid-cols-[auto_1fr_auto] items-center gap-3 px-4 sm:px-6 lg:grid-cols-[1fr_minmax(0,440px)_1fr] lg:px-10">
+        <div className="mx-auto flex h-14 w-full max-w-[1680px] items-center justify-between gap-2 px-4 sm:h-16 sm:px-6 lg:grid lg:grid-cols-[1fr_minmax(0,440px)_1fr] lg:gap-3 lg:px-10">
           {/* Left: Geometric Brand + Subtle Count Pill */}
-          <div className="flex min-w-0 items-center gap-2.5">
+          <div className="flex min-w-0 shrink-0 items-center gap-2.5">
             <a
               href="/"
               onClick={(e) => {
@@ -322,7 +336,7 @@ export default function PublicHome() {
               </span>
             </a>
             {total > 0 ? (
-              <span className="inline-flex h-5 shrink-0 items-center rounded-full bg-secondary px-2 text-[11px] font-medium tabular-nums text-muted-foreground">
+              <span className="hidden h-5 shrink-0 items-center rounded-full bg-secondary px-2 text-[11px] font-medium tabular-nums text-muted-foreground sm:inline-flex">
                 {total}
               </span>
             ) : null}
@@ -340,20 +354,20 @@ export default function PublicHome() {
               <span className={cn('min-w-0 flex-1 truncate', q.trim() && 'font-medium text-foreground')}>
                 {q.trim() || t('public.searchPlaceholder')}
               </span>
-              <kbd className="shrink-0 rounded-md bg-white px-1.5 py-0.5 font-mono text-[10px] text-subtle ring-1 ring-black/[0.06] dark:bg-white/[0.08] dark:ring-white/[0.08]">
+              <kbd className="shrink-0 rounded-full bg-white px-2 py-0.5 font-mono text-[10px] text-subtle ring-1 ring-black/[0.06] dark:bg-white/[0.08] dark:ring-white/[0.08]">
                 {shortcutLabel}
               </kbd>
             </button>
           </div>
 
           {/* Right: Mobile Search + Random + Gallery/Wall Toggle + Language + Theme + Admin */}
-          <div className="flex shrink-0 items-center justify-self-end gap-1 sm:gap-1.5">
+          <div className="flex shrink-0 items-center justify-self-end gap-0.5 sm:gap-1.5">
             <button
               type="button"
               onClick={() => setSearchOpen(true)}
               aria-label={t('public.searchAria')}
               title={t('public.searchTitle', { shortcut: shortcutLabel })}
-              className="flex size-9 items-center justify-center rounded-full bg-secondary/80 text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/20 lg:hidden"
+              className="flex size-8.5 items-center justify-center rounded-full bg-secondary/80 text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/20 sm:size-9 lg:hidden"
             >
               <Search className="size-4" />
             </button>
@@ -375,7 +389,7 @@ export default function PublicHome() {
               aria-label={mode === 'gallery' ? t('public.switchToWall') : t('public.switchToGallery')}
               title={mode === 'gallery' ? t('public.wallModeShortcut') : t('public.galleryModeShortcut')}
               className={cn(
-                'flex h-9 items-center gap-1.5 rounded-full px-2.5 text-[12.5px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/20 sm:px-3',
+                'flex h-8.5 items-center gap-1.5 rounded-full px-2.5 text-[12.5px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/20 sm:h-9 sm:px-3',
                 mode === 'wall'
                   ? 'bg-secondary text-foreground ring-1 ring-inset ring-black/[0.10] dark:bg-white/[0.12] dark:ring-white/[0.14]'
                   : 'bg-secondary/80 text-foreground hover:bg-secondary',
@@ -398,7 +412,7 @@ export default function PublicHome() {
               onClick={() => setTheme(isDark ? 'light' : 'dark')}
               aria-label={isDark ? t('common.switchToLight') : t('common.switchToDark')}
               title={isDark ? t('common.switchToLight') : t('common.switchToDark')}
-              className="flex size-9 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/20"
+              className="flex size-8.5 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/20 sm:size-9"
             >
               {isDark ? <Sun className="size-4" /> : <Moon className="size-4" />}
             </button>
@@ -407,7 +421,7 @@ export default function PublicHome() {
               href="/admin"
               aria-label={t('public.openAdmin')}
               title={t('public.admin')}
-              className="flex size-9 items-center justify-center rounded-full text-subtle transition-colors hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/20"
+              className="flex size-8.5 items-center justify-center rounded-full text-subtle transition-colors hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/20 sm:size-9"
             >
               <Lock className="size-3.5" />
             </a>
@@ -417,7 +431,7 @@ export default function PublicHome() {
 
       {/* 2. Sticky Minimal Filter & Lens Bar */}
       {showFilterBar ? (
-        <div className="sticky top-16 z-20 border-b border-border/70 bg-white/88 backdrop-blur-xl dark:bg-[#0d0d0f]/86">
+        <div className="sticky top-14 z-20 border-b border-border/70 bg-white/88 backdrop-blur-xl dark:bg-[#0d0d0f]/86 sm:top-16">
           <div className="mx-auto flex w-full max-w-[1680px] flex-col gap-2 px-4 py-2.5 sm:px-6 md:flex-row md:items-center md:gap-3 lg:px-10">
             {/* Row 1 (always visible): Media Lens Pills + Mobile Sort */}
             <div className="flex shrink-0 items-center justify-between gap-2 md:justify-start">
@@ -479,6 +493,72 @@ export default function PublicHome() {
                   className="no-scrollbar scroll-fade-x flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto pr-7"
                   aria-label={t('public.topicFilterAria')}
                 >
+                  {color ? (
+                    <button
+                      type="button"
+                      onClick={clearColorFilter}
+                      aria-label={t('palette.clearColor')}
+                      className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-primary px-3 font-mono text-xs font-medium text-primary-foreground transition-opacity hover:opacity-90"
+                    >
+                      <span
+                        className="size-3 rounded-full border border-white/40"
+                        style={{ backgroundColor: color }}
+                      />
+                      <span>{color}</span>
+                      <X className="size-3" />
+                    </button>
+                  ) : null}
+
+                  {platform ? (
+                    <button
+                      type="button"
+                      onClick={() => setPlatform(null)}
+                      aria-label={t('filter.clearPlatform')}
+                      className="inline-flex h-8 shrink-0 items-center gap-1 rounded-full bg-primary px-3 text-xs font-medium text-primary-foreground transition-opacity hover:opacity-90"
+                    >
+                      <span>{t(`platform.${platform}` as TranslationKey)}</span>
+                      <X className="size-3" />
+                    </button>
+                  ) : null}
+
+                  {aspect ? (
+                    <button
+                      type="button"
+                      onClick={() => setAspect(null)}
+                      aria-label={t('filter.clearAspect')}
+                      className="inline-flex h-8 shrink-0 items-center gap-1 rounded-full bg-primary px-3 text-xs font-medium text-primary-foreground transition-opacity hover:opacity-90"
+                    >
+                      <span>{t(`aspect.${aspect}` as TranslationKey)}</span>
+                      <X className="size-3" />
+                    </button>
+                  ) : null}
+
+                  {author ? (
+                    <button
+                      type="button"
+                      onClick={() => setAuthor(null)}
+                      className="inline-flex h-8 shrink-0 items-center gap-1 rounded-full bg-primary px-3 text-xs font-medium text-primary-foreground transition-opacity hover:opacity-90"
+                    >
+                      <span>@{author}</span>
+                      <X className="size-3" />
+                    </button>
+                  ) : null}
+
+                  {q.trim() ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setQ('')
+                        setDebouncedQ('')
+                      }}
+                      className="inline-flex h-8 shrink-0 items-center gap-1 rounded-full bg-secondary px-3 text-xs font-medium text-foreground ring-1 ring-inset ring-border-strong transition-colors hover:bg-border"
+                    >
+                      <Search className="size-3 text-subtle" />
+                      <span className="max-w-[120px] truncate">{q.trim()}</span>
+                      <X className="size-3 text-subtle" />
+                    </button>
+                  ) : null}
+
                   {topicTags.length > 0 ? (
                     <>
                       <button
@@ -529,48 +609,6 @@ export default function PublicHome() {
                         )
                       })}
                     </>
-                  ) : null}
-
-                  {color ? (
-                    <button
-                      type="button"
-                      onClick={clearColorFilter}
-                      aria-label={t('palette.clearColor')}
-                      className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-primary px-3 font-mono text-xs font-medium text-primary-foreground transition-opacity hover:opacity-90"
-                    >
-                      <span
-                        className="size-3 rounded-full border border-white/40"
-                        style={{ backgroundColor: color }}
-                      />
-                      <span>{color}</span>
-                      <X className="size-3" />
-                    </button>
-                  ) : null}
-
-                  {author ? (
-                    <button
-                      type="button"
-                      onClick={() => setAuthor(null)}
-                      className="inline-flex h-8 shrink-0 items-center gap-1 rounded-full bg-primary px-3 text-xs font-medium text-primary-foreground transition-opacity hover:opacity-90"
-                    >
-                      <span>@{author}</span>
-                      <X className="size-3" />
-                    </button>
-                  ) : null}
-
-                  {q.trim() ? (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setQ('')
-                        setDebouncedQ('')
-                      }}
-                      className="inline-flex h-8 shrink-0 items-center gap-1 rounded-full bg-secondary px-3 text-xs font-medium text-foreground ring-1 ring-inset ring-border-strong transition-colors hover:bg-border"
-                    >
-                      <Search className="size-3 text-subtle" />
-                      <span className="max-w-[120px] truncate">{q.trim()}</span>
-                      <X className="size-3 text-subtle" />
-                    </button>
                   ) : null}
                 </div>
               </>
@@ -727,6 +765,10 @@ export default function PublicHome() {
         onChange={setQ}
         kind={kind}
         onKind={setKind}
+        platform={platform}
+        onPlatform={setPlatform}
+        aspect={aspect}
+        onAspect={setAspect}
         color={color}
         onPickColor={applyColorFilter}
         onClearColor={clearColorFilter}

@@ -3,11 +3,14 @@ import type { RefObject } from 'react'
 import {
   AlertTriangle,
   BadgeCheck,
+  Check,
   ChevronLeft,
   ChevronRight,
   Download,
   ExternalLink,
+  Eye,
   Heart,
+  Loader2,
   MessageCircle,
   PanelRightClose,
   PanelRightOpen,
@@ -76,6 +79,7 @@ export function PostLightbox({
   onNavigate,
   onDelete,
   onRetag,
+  onAnalyzeVisual,
   onRetryPost,
   onSaveNote,
   onSaveTags,
@@ -83,6 +87,7 @@ export function PostLightbox({
   tags = [],
   tagColor,
   busy,
+  analyzingVisual = false,
   readOnly,
 }: {
   posts: Post[]
@@ -92,6 +97,7 @@ export function PostLightbox({
   onNavigate: (index: number) => void
   onDelete?: (post: Post) => void
   onRetag?: (post: Post) => void
+  onAnalyzeVisual?: (post: Post) => void
   onRetryPost?: (post: Post) => void
   onSaveNote?: (post: Post, note: string) => void
   onSaveTags?: (post: Post, tags: string[]) => Promise<void>
@@ -99,6 +105,7 @@ export function PostLightbox({
   tags?: Tag[]
   tagColor: (name: string) => string | undefined
   busy: boolean
+  analyzingVisual?: boolean
   readOnly?: boolean
 }) {
   const { locale, t, formatTagName } = useI18n()
@@ -378,11 +385,14 @@ export function PostLightbox({
                   return (
                     <Badge
                       key={tagName}
-                      variant="outline"
-                      className={c ? 'tag-ink' : undefined}
+                      variant="secondary"
+                      className={cn(
+                        'border-transparent',
+                        c && 'tag-ink',
+                      )}
                       style={
                         c
-                          ? { ...tagInk(c), borderColor: hexToRgba(c, 0.5) }
+                          ? { ...tagInk(c), backgroundColor: hexToRgba(c, 0.12) }
                           : undefined
                       }
                     >
@@ -439,6 +449,18 @@ export function PostLightbox({
                       : undefined
                   }
                 />
+              ) : null}
+
+              {!readOnly && post.visual_caption ? (
+                <details className="rounded-xl border border-border/80 bg-secondary/35 px-3 py-2 text-xs">
+                  <summary className="flex cursor-pointer select-none items-center gap-1.5 font-medium text-muted-foreground hover:text-foreground">
+                    <Eye className="size-3.5 shrink-0" />
+                    <span>{t('vlm.summaryLabel')}</span>
+                  </summary>
+                  <p className="mt-2 whitespace-pre-wrap break-words leading-relaxed text-foreground/90">
+                    {post.visual_caption}
+                  </p>
+                </details>
               ) : null}
 
               <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
@@ -518,6 +540,7 @@ export function PostLightbox({
                       onChange={(e) => setNote(e.target.value)}
                       placeholder={t('post.notePlaceholder')}
                       rows={3}
+                      className="resize-none rounded-lg border-border bg-secondary/35 focus-visible:bg-card"
                     />
                   </div>
                 </>
@@ -525,32 +548,62 @@ export function PostLightbox({
             </div>
 
             {!readOnly && (
-              <div className="sticky bottom-0 flex flex-wrap gap-2 border-t border-border/80 bg-card p-4">
+              <div className="sticky bottom-0 flex flex-wrap items-center gap-2 border-t border-border/80 bg-card px-4 py-3">
+                {dirty ? (
+                  <Button
+                    size="sm"
+                    variant="default"
+                    className="h-8.5 gap-1.5"
+                    onClick={() => onSaveNote?.(post, note)}
+                    disabled={busy}
+                  >
+                    <RefreshCw className="size-3.5" />
+                    {t('post.saveNote')}
+                  </Button>
+                ) : (
+                  <span className="inline-flex items-center gap-1.5 px-1 text-xs text-subtle">
+                    <Check className="size-3.5" />
+                    {t('post.noteSynced')}
+                  </span>
+                )}
                 <Button
-                  variant={dirty ? 'default' : 'secondary'}
-                  className="gap-1.5"
-                  onClick={() => onSaveNote?.(post, note)}
-                  disabled={!dirty || busy}
-                >
-                  <RefreshCw />
-                  {dirty ? t('post.saveNote') : t('post.noteSynced')}
-                </Button>
-                <Button
+                  size="sm"
                   variant="outline"
-                  className="gap-1.5"
+                  className="h-8.5 gap-1.5"
                   onClick={() => onRetag?.(post)}
-                  disabled={busy}
+                  disabled={busy || analyzingVisual}
                 >
-                  <Sparkles />
+                  <Sparkles className="size-3.5" />
                   {t('post.retag')}
                 </Button>
+                {onAnalyzeVisual && media.length > 0 ? (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="h-8.5 gap-1.5"
+                    onClick={() => onAnalyzeVisual(post)}
+                    disabled={busy || analyzingVisual}
+                  >
+                    {analyzingVisual ? (
+                      <Loader2 className="size-3.5 animate-spin" />
+                    ) : (
+                      <Eye className="size-3.5" />
+                    )}
+                    {analyzingVisual
+                      ? t('vlm.analyzing')
+                      : post.visual_caption
+                        ? t('vlm.reanalyzePost')
+                        : t('vlm.analyzePost')}
+                  </Button>
+                ) : null}
                 <Button
+                  size="sm"
                   variant="ghost"
-                  className="gap-1.5 text-destructive hover:bg-destructive/10 hover:text-destructive md:ml-auto"
+                  className="h-8.5 gap-1.5 text-destructive hover:bg-destructive/10 hover:text-destructive md:ml-auto"
                   onClick={() => onDelete?.(post)}
                   disabled={busy}
                 >
-                  <Trash2 />
+                  <Trash2 className="size-3.5" />
                   {t('common.delete')}
                 </Button>
               </div>

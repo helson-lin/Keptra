@@ -1,5 +1,5 @@
 import { getStoredLocale, tFor } from '@/lib/i18n'
-import type { Post, PostsPage, Tag } from '@/lib/types'
+import type { AspectKey, PlatformKey, Post, PostsPage, Tag } from '@/lib/types'
 import { PUBLIC_API_BASE, publicUrl } from './publicBase'
 
 function normalisePost(post: Post): Post {
@@ -40,6 +40,8 @@ export interface PublicFilters {
   q: string
   sort: string
   author?: string | null
+  platform?: PlatformKey | null
+  aspect?: AspectKey | null
   color?: string | null
   colorThreshold?: number | null
 }
@@ -53,6 +55,8 @@ export const publicApi = {
         q: filters.q,
         sort: filters.sort,
         author: filters.author,
+        platform: filters.platform,
+        aspect: filters.aspect,
         color: filters.color,
         color_threshold: filters.color ? filters.colorThreshold : null,
         limit,

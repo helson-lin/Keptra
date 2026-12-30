@@ -6,21 +6,26 @@ from pathlib import Path
 
 from fastapi import APIRouter, HTTPException
 
-from core import config as core_config, db, tagger
+from core import config as core_config, db, tagger, vlm
 from core.api.deps import invalidate_public_cache
-from core.schemas import RulesUpdateRequest, SettingsUpdateRequest
+from core.schemas import LlmTestRequest, RulesUpdateRequest, SettingsUpdateRequest
 
 router = APIRouter(tags=["settings"])
 
 
-@router.get("/api/settings")
-def get_settings():
-    s = core_config.load_settings()
-    s["llm_api_key"] = "***" if s.get("llm_api_key") else ""
-    s["cookies_present"] = (
+def _public_settings_view(raw: dict) -> dict:
+    view = dict(raw)
+    view["vlm_configured"] = vlm.is_vlm_configured(raw)
+    view["llm_api_key"] = "***" if raw.get("llm_api_key") else ""
+    view["cookies_present"] = (
         core_config.COOKIES_PATH.exists() and core_config.COOKIES_PATH.stat().st_size > 0
     )
-    return s
+    return view
+
+
+@router.get("/api/settings")
+def get_settings():
+    return _public_settings_view(core_config.load_settings())
 
 
 @router.post("/api/settings")
@@ -29,10 +34,21 @@ def post_settings(payload: SettingsUpdateRequest):
     if data.get("llm_api_key") == "***":
         data.pop("llm_api_key")
     saved = core_config.save_settings(data)
-    saved["cookies_present"] = (
-        core_config.COOKIES_PATH.exists() and core_config.COOKIES_PATH.stat().st_size > 0
-    )
-    return saved
+    return _public_settings_view(saved)
+
+
+@router.post("/api/settings/test-llm")
+def test_llm_settings(payload: LlmTestRequest | None = None):
+    saved = core_config.load_settings()
+    merged = dict(saved)
+    if payload is not None:
+        draft = payload.model_dump(exclude_unset=True)
+        if draft.get("llm_api_key") == "***":
+            draft.pop("llm_api_key")
+        for key in ("llm_base_url", "llm_api_key", "llm_model"):
+            if key in draft and draft[key] is not None:
+                merged[key] = draft[key]
+    return vlm.test_vlm_connection(merged)
 
 
 @router.get("/api/rules")

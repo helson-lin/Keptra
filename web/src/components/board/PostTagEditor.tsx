@@ -43,9 +43,9 @@ export function PostTagEditor({
         <button
           type="button"
           onClick={openEditor}
-          className="inline-flex h-6 items-center gap-1 rounded-full border border-dashed border-border-strong px-2.5 text-[11px] font-medium text-muted-foreground transition-colors hover:border-foreground/50 hover:text-foreground"
+          className="inline-flex h-[22px] items-center gap-1 rounded-full border border-dashed border-border-strong/90 px-2 text-[11px] font-medium text-muted-foreground transition-colors hover:border-foreground/50 hover:bg-secondary/60 hover:text-foreground"
         >
-          <Pencil className="size-3" />
+          <Pencil className="size-2.5" />
           {t('tagEditor.editTags')}
         </button>
       )

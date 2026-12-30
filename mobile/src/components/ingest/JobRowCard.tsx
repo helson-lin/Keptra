@@ -137,7 +137,11 @@ export const JobRowCard = memo(function JobRowCard({
           <View style={styles.jobStatusLine}>
             <Text
               numberOfLines={1}
-              style={[TYPE.caption, styles.jobStatusText, { color: st.color }]}
+              style={[
+                TYPE.caption,
+                styles.jobStatusText,
+                { color: isDone ? palette.muted : st.color },
+              ]}
             >
               {st.label}
               {stageLabel ? ` · ${stageLabel}` : ''}

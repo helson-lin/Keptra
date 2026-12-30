@@ -186,12 +186,19 @@ export function JobsPage({
                   const err = job.error ? humanizeError(job.error, locale) : null
                   const ts = job.finished_at ?? job.updated_at ?? job.created_at
                   return (
-                    <div key={job.id} className="space-y-2 p-4">
+                    <div key={job.id} className="space-y-2 p-3.5">
                       <div className="flex items-center justify-between gap-2">
-                        <Badge variant={statusVariant(job.status)} className="gap-1.5">
-                          <StatusDot status={job.status} />
-                          {statusText(job.status)}
-                        </Badge>
+                        {job.status === 'done' ? (
+                          <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+                            <StatusDot status={job.status} />
+                            {statusText(job.status)}
+                          </span>
+                        ) : (
+                          <Badge variant={statusVariant(job.status)} className="gap-1.5">
+                            <StatusDot status={job.status} />
+                            {statusText(job.status)}
+                          </Badge>
+                        )}
                         <span className="font-mono text-xs tabular-nums text-muted-foreground">
                           {ts ? timeAgo(ts, locale) : '—'}
                         </span>
@@ -246,7 +253,7 @@ export function JobsPage({
                           <Button
                             size="sm"
                             variant="outline"
-                            className="h-9 shrink-0 gap-1 text-xs"
+                            className="h-8 shrink-0 gap-1 px-2.5 text-xs"
                             onClick={() => onOpenPost(job.post_id!)}
                           >
                             <Eye className="size-3.5" />
@@ -275,12 +282,12 @@ export function JobsPage({
               <div className="hidden md:block">
                 <Table>
                   <TableHeader>
-                    <TableRow>
-                      <TableHead className="w-28">{t('jobs.colStatus')}</TableHead>
-                      <TableHead>{t('jobs.colUrl')}</TableHead>
-                      <TableHead className="w-64">{t('jobs.colStageError')}</TableHead>
-                      <TableHead className="w-24 text-right">{t('jobs.colTime')}</TableHead>
-                      <TableHead className="w-24 text-right">{t('jobs.colActions')}</TableHead>
+                    <TableRow className="hover:bg-transparent">
+                      <TableHead className="w-28 text-xs font-medium text-muted-foreground">{t('jobs.colStatus')}</TableHead>
+                      <TableHead className="text-xs font-medium text-muted-foreground">{t('jobs.colUrl')}</TableHead>
+                      <TableHead className="w-64 text-xs font-medium text-muted-foreground">{t('jobs.colStageError')}</TableHead>
+                      <TableHead className="w-24 text-right text-xs font-medium text-muted-foreground">{t('jobs.colTime')}</TableHead>
+                      <TableHead className="w-24 text-right text-xs font-medium text-muted-foreground">{t('jobs.colActions')}</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -291,10 +298,17 @@ export function JobsPage({
                       return (
                         <TableRow key={job.id}>
                           <TableCell className="py-2.5">
-                            <Badge variant={statusVariant(job.status)} className="gap-1.5">
-                              <StatusDot status={job.status} />
-                              {statusText(job.status)}
-                            </Badge>
+                            {job.status === 'done' ? (
+                              <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+                                <StatusDot status={job.status} />
+                                {statusText(job.status)}
+                              </span>
+                            ) : (
+                              <Badge variant={statusVariant(job.status)} className="gap-1.5">
+                                <StatusDot status={job.status} />
+                                {statusText(job.status)}
+                              </Badge>
+                            )}
                           </TableCell>
                           <TableCell className="max-w-0 py-2.5">
                             <a
@@ -341,7 +355,7 @@ export function JobsPage({
                               <Button
                                 size="sm"
                                 variant="ghost"
-                                className="h-8 gap-1 text-xs"
+                                className="-mr-2.5 h-8 gap-1 text-xs text-muted-foreground hover:text-foreground"
                                 onClick={() => onOpenPost(job.post_id!)}
                               >
                                 <Eye className="size-3.5" />

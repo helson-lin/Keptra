@@ -192,7 +192,7 @@ export function AppTopbar({
                 <X className="size-3.5" />
               </button>
             ) : (
-              <kbd className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 rounded-md border border-border bg-card px-1.5 py-0.5 font-mono text-[10.5px] text-subtle">
+              <kbd className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 rounded-full border border-border/75 bg-card/90 px-2 py-0.5 font-mono text-[10.5px] text-subtle">
                 {shortcutLabel}
               </kbd>
             )}

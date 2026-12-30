@@ -12,7 +12,7 @@ from .config import DB_PATH
 _local = threading.local()
 _write_lock = threading.Lock()
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS posts (
@@ -33,6 +33,8 @@ CREATE TABLE IF NOT EXISTS posts (
     height           INTEGER,
     poster_path      TEXT,
     note             TEXT DEFAULT '',
+    visual_caption   TEXT DEFAULT '',
+    vlm_analyzed_at  TEXT,
     status           TEXT DEFAULT 'ready',
     error            TEXT,
     source           TEXT,
@@ -102,51 +104,56 @@ CREATE VIRTUAL TABLE IF NOT EXISTS posts_fts USING fts5(
     text,
     author_handle,
     author_name,
+    visual_caption,
     content='posts',
     content_rowid='rowid',
     tokenize='trigram'
 );
 
 CREATE TRIGGER IF NOT EXISTS posts_fts_ai AFTER INSERT ON posts BEGIN
-    INSERT INTO posts_fts(rowid, id, text, author_handle, author_name)
+    INSERT INTO posts_fts(rowid, id, text, author_handle, author_name, visual_caption)
     VALUES (
         new.rowid,
         COALESCE(new.id, ''),
         COALESCE(new.text, ''),
         COALESCE(new.author_handle, ''),
-        COALESCE(new.author_name, '')
+        COALESCE(new.author_name, ''),
+        COALESCE(new.visual_caption, '')
     );
 END;
 
 CREATE TRIGGER IF NOT EXISTS posts_fts_ad AFTER DELETE ON posts BEGIN
-    INSERT INTO posts_fts(posts_fts, rowid, id, text, author_handle, author_name)
+    INSERT INTO posts_fts(posts_fts, rowid, id, text, author_handle, author_name, visual_caption)
     VALUES (
         'delete',
         old.rowid,
         COALESCE(old.id, ''),
         COALESCE(old.text, ''),
         COALESCE(old.author_handle, ''),
-        COALESCE(old.author_name, '')
+        COALESCE(old.author_name, ''),
+        COALESCE(old.visual_caption, '')
     );
 END;
 
-CREATE TRIGGER IF NOT EXISTS posts_fts_au AFTER UPDATE OF id, text, author_handle, author_name ON posts BEGIN
-    INSERT INTO posts_fts(posts_fts, rowid, id, text, author_handle, author_name)
+CREATE TRIGGER IF NOT EXISTS posts_fts_au AFTER UPDATE OF id, text, author_handle, author_name, visual_caption ON posts BEGIN
+    INSERT INTO posts_fts(posts_fts, rowid, id, text, author_handle, author_name, visual_caption)
     VALUES (
         'delete',
         old.rowid,
         COALESCE(old.id, ''),
         COALESCE(old.text, ''),
         COALESCE(old.author_handle, ''),
-        COALESCE(old.author_name, '')
+        COALESCE(old.author_name, ''),
+        COALESCE(old.visual_caption, '')
     );
-    INSERT INTO posts_fts(rowid, id, text, author_handle, author_name)
+    INSERT INTO posts_fts(rowid, id, text, author_handle, author_name, visual_caption)
     VALUES (
         new.rowid,
         COALESCE(new.id, ''),
         COALESCE(new.text, ''),
         COALESCE(new.author_handle, ''),
-        COALESCE(new.author_name, '')
+        COALESCE(new.author_name, ''),
+        COALESCE(new.visual_caption, '')
     );
 END;
 """
@@ -199,6 +206,13 @@ def _has_fts(conn: sqlite3.Connection) -> bool:
     return row is not None
 
 
+def _fts_has_visual_caption(conn: sqlite3.Connection) -> bool:
+    if not _has_fts(conn):
+        return False
+    cols = conn.execute("PRAGMA table_info(posts_fts)").fetchall()
+    return any(row["name"] == "visual_caption" for row in cols)
+
+
 def _run_migrations(conn: sqlite3.Connection) -> None:
     version = int(conn.execute("PRAGMA user_version").fetchone()[0])
 
@@ -206,18 +220,32 @@ def _run_migrations(conn: sqlite3.Connection) -> None:
     if not _has_column(conn, "jobs", "auto_tag"):
         conn.execute("ALTER TABLE jobs ADD COLUMN auto_tag INTEGER")
 
-    # Migration 2: SQLite FTS5 trigram index for fast Latin + CJK substring search.
-    if version < 2 or not _has_fts(conn):
+    # Migration 3: persist per-media dominant color swatches (JSON array of HEX codes).
+    if not _has_column(conn, "media", "swatches"):
+        conn.execute("ALTER TABLE media ADD COLUMN swatches TEXT")
+
+    # Migration 4: persist optional VLM visual captions and upgrade FTS5 index.
+    if not _has_column(conn, "posts", "visual_caption"):
+        conn.execute("ALTER TABLE posts ADD COLUMN visual_caption TEXT DEFAULT ''")
+    if not _has_column(conn, "posts", "vlm_analyzed_at"):
+        conn.execute("ALTER TABLE posts ADD COLUMN vlm_analyzed_at TEXT")
+
+    # Migration 2 + 4: SQLite FTS5 trigram index covering text, author, and visual_caption.
+    if version < 4 or not _fts_has_visual_caption(conn):
         try:
+            conn.executescript(
+                """
+                DROP TRIGGER IF EXISTS posts_fts_ai;
+                DROP TRIGGER IF EXISTS posts_fts_ad;
+                DROP TRIGGER IF EXISTS posts_fts_au;
+                DROP TABLE IF EXISTS posts_fts;
+                """
+            )
             conn.executescript(FTS_SCHEMA)
             conn.execute("INSERT INTO posts_fts(posts_fts) VALUES('rebuild')")
         except sqlite3.OperationalError:
             # Older SQLite builds without FTS5/trigram cleanly fall back to LIKE.
             pass
-
-    # Migration 3: persist per-media dominant color swatches (JSON array of HEX codes).
-    if not _has_column(conn, "media", "swatches"):
-        conn.execute("ALTER TABLE media ADD COLUMN swatches TEXT")
 
     if version < SCHEMA_VERSION:
         conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
@@ -263,18 +291,77 @@ def upsert_post(post: dict) -> None:
         "id", "url", "author_name", "author_handle", "author_avatar",
         "author_verified", "text", "lang", "created_at", "favorite_count",
         "reply_count", "media_kind", "duration", "width", "height",
-        "poster_path", "note", "status", "error", "source", "tagged_at",
-        "added_at",
+        "poster_path", "note", "visual_caption", "vlm_analyzed_at",
+        "status", "error", "source", "tagged_at", "added_at",
     ]
     values = {c: post.get(c) for c in cols}
     values["added_at"] = values["added_at"] or now()
     placeholders = ", ".join(f":{c}" for c in cols)
-    updates = ", ".join(f"{c}=excluded.{c}" for c in cols if c != "id")
+    preserve_cols = {"visual_caption", "vlm_analyzed_at"}
+    update_parts = []
+    for c in cols:
+        if c == "id":
+            continue
+        if c in preserve_cols:
+            update_parts.append(
+                f"{c}=CASE WHEN excluded.{c} IS NOT NULL THEN excluded.{c} ELSE posts.{c} END"
+            )
+        else:
+            update_parts.append(f"{c}=excluded.{c}")
+    updates = ", ".join(update_parts)
     execute_named(
         f"INSERT INTO posts ({', '.join(cols)}) VALUES ({placeholders}) "
         f"ON CONFLICT(id) DO UPDATE SET {updates}",
         values,
     )
+
+
+def update_post_visual_analysis(
+    post_id: str,
+    visual_caption: str,
+    analyzed_at: str | None = None,
+) -> None:
+    execute(
+        "UPDATE posts SET visual_caption=?, vlm_analyzed_at=? WHERE id=?",
+        (visual_caption, analyzed_at or now(), post_id),
+    )
+
+
+def list_posts_for_visual_analysis(
+    *,
+    limit: int = 20,
+    force: bool = False,
+) -> list[sqlite3.Row]:
+    where = [
+        "p.status = 'ready'",
+        "EXISTS (SELECT 1 FROM media m WHERE m.post_id = p.id AND (m.kind = 'image' OR p.poster_path IS NOT NULL OR m.kind = 'video'))",
+    ]
+    if not force:
+        where.append("(p.vlm_analyzed_at IS NULL OR TRIM(p.vlm_analyzed_at) = '')")
+    return query(
+        f"""
+        SELECT p.* FROM posts p
+        WHERE {' AND '.join(where)}
+        ORDER BY COALESCE(p.added_at, p.created_at) DESC
+        LIMIT ?
+        """,
+        (limit,),
+    )
+
+
+def count_posts_missing_visual() -> int:
+    row = query_one(
+        """
+        SELECT COUNT(*) AS c FROM posts p
+        WHERE p.status = 'ready'
+          AND (p.vlm_analyzed_at IS NULL OR TRIM(p.vlm_analyzed_at) = '')
+          AND EXISTS (
+              SELECT 1 FROM media m
+              WHERE m.post_id = p.id AND (m.kind = 'image' OR p.poster_path IS NOT NULL OR m.kind = 'video')
+          )
+        """
+    )
+    return int(row["c"]) if row else 0
 
 
 def replace_media(post_id: str, items: list[dict]) -> None:
@@ -328,7 +415,7 @@ def list_media_for_palette_backfill(
     where = ["p.status = 'ready'"]
     params: list[Any] = []
     if not force:
-        where.append("m.swatches IS NULL")
+        where.append("(m.swatches IS NULL OR TRIM(m.swatches) = '')")
     if before_id is not None:
         where.append("m.id < ?")
         params.append(before_id)
@@ -346,6 +433,73 @@ def list_media_for_palette_backfill(
     )
 
 
+def get_palette_stats() -> dict[str, int]:
+    """Return swatch coverage counts across media belonging to ready posts."""
+    row = query_one(
+        """
+        SELECT
+            COUNT(*) AS total_media,
+            COALESCE(SUM(CASE
+                WHEN m.swatches IS NOT NULL
+                 AND TRIM(m.swatches) != ''
+                 AND TRIM(m.swatches) != '[]'
+                THEN 1 ELSE 0 END), 0) AS with_swatches,
+            COALESCE(SUM(CASE
+                WHEN TRIM(COALESCE(m.swatches, '')) = '[]'
+                THEN 1 ELSE 0 END), 0) AS empty_swatches,
+            COALESCE(SUM(CASE
+                WHEN m.swatches IS NULL OR TRIM(m.swatches) = ''
+                THEN 1 ELSE 0 END), 0) AS missing_swatches
+        FROM media m
+        JOIN posts p ON p.id = m.post_id
+        WHERE p.status = 'ready'
+        """
+    )
+    if not row:
+        return {
+            "total_media": 0,
+            "with_swatches": 0,
+            "empty_swatches": 0,
+            "missing_swatches": 0,
+        }
+    return {
+        "total_media": int(row["total_media"]),
+        "with_swatches": int(row["with_swatches"]),
+        "empty_swatches": int(row["empty_swatches"]),
+        "missing_swatches": int(row["missing_swatches"]),
+    }
+
+
+def _platform_filter_sql(platform: str) -> str | None:
+    if platform == "threads":
+        return "(LOWER(COALESCE(p.source, '')) = 'threads' OR p.id LIKE 'threads_%')"
+    if platform == "xiaohongshu":
+        return "(LOWER(COALESCE(p.source, '')) = 'xiaohongshu' OR p.id LIKE 'xhs_%')"
+    if platform == "x":
+        return (
+            "(p.id NOT LIKE 'threads_%' AND p.id NOT LIKE 'xhs_%' AND ("
+            "LOWER(COALESCE(p.source, '')) IN ('syndication', 'ytdlp', 'x')"
+            " OR (TRIM(COALESCE(p.source, '')) = '' AND ("
+            "(p.id != '' AND p.id NOT GLOB '*[^0-9]*')"
+            " OR LOWER(COALESCE(p.url, '')) LIKE '%x.com/%'"
+            " OR LOWER(COALESCE(p.url, '')) LIKE '%twitter.com/%'"
+            "))))"
+        )
+    return None
+
+
+def _aspect_ratio_sql(alias: str, aspect: str) -> str | None:
+    if aspect == "landscape":
+        return f"({alias}.width * 100 > {alias}.height * 118)"
+    if aspect == "square":
+        return f"({alias}.width * 100 >= {alias}.height * 85 AND {alias}.width * 100 <= {alias}.height * 118)"
+    if aspect == "portrait":
+        return f"({alias}.width * 100 >= {alias}.height * 45 AND {alias}.width * 100 < {alias}.height * 85)"
+    if aspect == "tall":
+        return f"({alias}.width * 100 < {alias}.height * 45)"
+    return None
+
+
 def delete_post_records(post_id: str) -> None:
     """Atomically remove post_tags, media and post rows in one transaction."""
     with transaction() as conn:
@@ -360,6 +514,8 @@ def query_posts_rows(
     q: str | None = None,
     kind: str | None = None,
     author: str | None = None,
+    platform: str | None = None,
+    aspect: str | None = None,
     color: str | None = None,
     color_threshold: float = 95.0,
     sort: str = "new",
@@ -394,16 +550,33 @@ def query_posts_rows(
             else:
                 where.append(
                     "(LOWER(p.text) LIKE ? OR LOWER(p.author_handle) LIKE ?"
-                    " OR LOWER(p.author_name) LIKE ? OR p.id LIKE ?)"
+                    " OR LOWER(p.author_name) LIKE ? OR LOWER(COALESCE(p.visual_caption, '')) LIKE ?"
+                    " OR p.id LIKE ?)"
                 )
                 needle = f"%{q_stripped.lower()}%"
-                params += [needle, needle, needle, f"%{q_stripped}%"]
+                params += [needle, needle, needle, needle, f"%{q_stripped}%"]
     if kind:
         where.append("p.media_kind = ?")
         params.append(kind)
     if author:
         where.append("p.author_handle = ?")
         params.append(author)
+    if platform:
+        plat_sql = _platform_filter_sql(platform)
+        if plat_sql:
+            where.append(plat_sql)
+    if aspect:
+        m_cond = _aspect_ratio_sql("m", aspect)
+        p_cond = _aspect_ratio_sql("p", aspect)
+        if m_cond and p_cond:
+            where.append(
+                f"(EXISTS (SELECT 1 FROM media m WHERE m.post_id = p.id"
+                f" AND m.width > 0 AND m.height > 0 AND {m_cond})"
+                f" OR (COALESCE(p.media_kind, '') != 'text'"
+                f" AND NOT EXISTS (SELECT 1 FROM media m WHERE m.post_id = p.id"
+                f" AND m.width > 0 AND m.height > 0)"
+                f" AND p.width > 0 AND p.height > 0 AND {p_cond}))"
+            )
 
     norm_color = normalize_hex_color(color)
     clause = f" WHERE {' AND '.join(where)}" if where else ""
@@ -590,27 +763,46 @@ def set_post_tags(post_id: str, tags: list[tuple[str, float]],
             conn.execute(
                 "DELETE FROM post_tags WHERE post_id=? AND source=?", (post_id, source)
             )
+        protected_ids: set[int] = set()
+        if not replace_all and source != "manual":
+            protected_sources = ("manual", "vlm") if source == "auto" else ("manual",)
+            ph = ",".join("?" * len(protected_sources))
+            protected_ids = {
+                int(r["tag_id"])
+                for r in conn.execute(
+                    f"SELECT tag_id FROM post_tags WHERE post_id=? AND source IN ({ph})",
+                    (post_id, *protected_sources),
+                ).fetchall()
+            }
         for name, score in tags:
             name = name.strip()
             if not name:
                 continue
             row = conn.execute("SELECT id FROM tags WHERE name=?", (name,)).fetchone()
             if row:
-                tag_id = row["id"]
+                tag_id = int(row["id"])
             else:
                 count = conn.execute("SELECT COUNT(*) AS c FROM tags").fetchone()["c"]
                 conn.execute(
                     "INSERT INTO tags (name, color, kind, created_at) VALUES (?,?,?,?)",
                     (name, TAG_COLORS[count % len(TAG_COLORS)], source, now()),
                 )
-                tag_id = conn.execute(
-                    "SELECT id FROM tags WHERE name=?", (name,)
-                ).fetchone()["id"]
+                tag_id = int(
+                    conn.execute("SELECT id FROM tags WHERE name=?", (name,)).fetchone()["id"]
+                )
+            if tag_id in protected_ids:
+                continue
             conn.execute(
                 "INSERT INTO post_tags (post_id, tag_id, source, score) VALUES (?,?,?,?) "
                 "ON CONFLICT(post_id, tag_id) DO UPDATE SET source=excluded.source,"
                 " score=excluded.score",
                 (post_id, tag_id, source, score),
+            )
+        # Clean up orphaned VLM-created tags with zero remaining posts.
+        if source == "vlm" or replace_all:
+            conn.execute(
+                "DELETE FROM tags WHERE kind='vlm' "
+                "AND id NOT IN (SELECT DISTINCT tag_id FROM post_tags)"
             )
 
 

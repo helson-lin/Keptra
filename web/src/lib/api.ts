@@ -5,6 +5,10 @@ import type {
   Author,
   Filters,
   Job,
+  LlmTestRequest,
+  LlmTestResult,
+  PaletteRecomputeResult,
+  PaletteStats,
   Post,
   PostsPage,
   Settings,
@@ -13,6 +17,8 @@ import type {
   TunnelConfig,
   TunnelProvider,
   TunnelStatus,
+  VisualAnalyzeBatchRequest,
+  VisualAnalyzeBatchStatus,
 } from './types'
 
 const BASE = ''
@@ -94,6 +100,8 @@ export const api = {
         kind: filters.kind,
         q: filters.q,
         author: filters.author,
+        platform: filters.platform,
+        aspect: filters.aspect,
         color: filters.color,
         color_threshold: filters.color ? filters.colorThreshold : null,
         sort: filters.sort,
@@ -125,8 +133,52 @@ export const api = {
     })
   },
 
+  analyzeVisualPost(id: string) {
+    return request<Post>(`/api/posts/${encodeURIComponent(id)}/analyze-visual`, {
+      method: 'POST',
+    })
+  },
+
+  analyzeVisualBatch(payload?: VisualAnalyzeBatchRequest) {
+    return request<VisualAnalyzeBatchStatus>('/api/posts/analyze-visual-batch', {
+      method: 'POST',
+      body: JSON.stringify(payload ?? {}),
+    })
+  },
+
+  analyzeVisualBatchStatus() {
+    return request<VisualAnalyzeBatchStatus>('/api/posts/analyze-visual-batch/status')
+  },
+
+  analyzeVisualBatchStop() {
+    return request<VisualAnalyzeBatchStatus>('/api/posts/analyze-visual-batch/stop', {
+      method: 'POST',
+    })
+  },
+
+  testLlm(payload?: LlmTestRequest) {
+    return request<LlmTestResult>('/api/settings/test-llm', {
+      method: 'POST',
+      body: JSON.stringify(payload ?? {}),
+    })
+  },
+
   retagAll() {
     return request<{ retagged: number }>('/api/posts/retag-all', { method: 'POST' })
+  },
+
+  paletteStats() {
+    return request<PaletteStats>('/api/posts/palette-stats')
+  },
+
+  recomputePalettes(force = false, background = true) {
+    return request<PaletteRecomputeResult>(
+      `/api/posts/recompute-palettes${query({
+        force: String(force),
+        background: String(background),
+      })}`,
+      { method: 'POST' },
+    )
   },
 
   deletePost(id: string, deleteFiles = true) {

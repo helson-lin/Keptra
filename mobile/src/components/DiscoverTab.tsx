@@ -37,7 +37,7 @@ import {
   sortMedia,
   SYSTEM_TAGS,
 } from '../format';
-import { useI18n } from '../i18n';
+import { type TranslationKey, useI18n } from '../i18n';
 import type { Palette } from '../theme';
 import type { Filters, Post, Tag } from '../types';
 import {
@@ -354,9 +354,17 @@ export const DiscoverTab = memo(function DiscoverTab({
     filters.tag ||
       filters.kind ||
       filters.author ||
+      filters.platform ||
+      filters.aspect ||
       filters.color ||
       filters.q.trim(),
   );
+
+  const secondaryChipCount =
+    (filters.color ? 1 : 0) +
+    (filters.platform ? 1 : 0) +
+    (filters.aspect ? 1 : 0) +
+    (filters.author ? 1 : 0);
 
   // Distribute into balanced 2-column clamped masonry (0.68 ~ 1.35) (Idea 5)
   const columns = useMemo(() => {
@@ -385,6 +393,8 @@ export const DiscoverTab = memo(function DiscoverTab({
       kind: null,
       q: '',
       author: null,
+      platform: null,
+      aspect: null,
       color: null,
       colorThreshold: null,
       sort: DEFAULT_SORT,
@@ -495,43 +505,13 @@ export const DiscoverTab = memo(function DiscoverTab({
           />
         </View>
 
-        {/* Unified 32px SegmentedControl + optional @author Chip + Faded Topic Rail */}
+        {/* Unified 32px SegmentedControl + Faded Topic Rail */}
         <View style={styles.railWrap}>
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
             contentContainerStyle={styles.rail}
           >
-            {filters.color ? (
-              <Chip
-                label={filters.color}
-                dotColor={filters.color}
-                palette={palette}
-                selected
-                selectedTone="solid"
-                trailingIcon="close"
-                onPress={() =>
-                  onChangeFilters({
-                    ...filters,
-                    color: null,
-                    colorThreshold: null,
-                    sort: filters.sort === 'color' ? DEFAULT_SORT : filters.sort,
-                  })
-                }
-              />
-            ) : null}
-
-            {filters.author ? (
-              <Chip
-                label={`@${filters.author.replace(/^@/, '')}`}
-                palette={palette}
-                selected
-                selectedTone="solid"
-                trailingIcon="close"
-                onPress={() => onChangeFilters({ ...filters, author: null })}
-              />
-            ) : null}
-
             <SegmentedControl
               options={mediaKinds}
               value={filters.kind}
@@ -573,6 +553,83 @@ export const DiscoverTab = memo(function DiscoverTab({
             style={styles.railFade}
           />
         </View>
+
+        {/* Conditional 32px Active Secondary Filters Row (zero height when empty) */}
+        {secondaryChipCount > 0 ? (
+          <View style={styles.railWrap}>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.rail}
+            >
+              {filters.color ? (
+                <Chip
+                  label={filters.color}
+                  dotColor={filters.color}
+                  palette={palette}
+                  selected
+                  selectedTone="solid"
+                  size="sm"
+                  trailingIcon="close"
+                  onPress={() =>
+                    onChangeFilters({
+                      ...filters,
+                      color: null,
+                      colorThreshold: null,
+                      sort:
+                        filters.sort === 'color' ? DEFAULT_SORT : filters.sort,
+                    })
+                  }
+                />
+              ) : null}
+
+              {filters.platform ? (
+                <Chip
+                  label={t(`platform.${filters.platform}` as TranslationKey)}
+                  palette={palette}
+                  selected
+                  selectedTone="solid"
+                  size="sm"
+                  trailingIcon="close"
+                  onPress={() => onChangeFilters({ ...filters, platform: null })}
+                />
+              ) : null}
+
+              {filters.aspect ? (
+                <Chip
+                  label={t(`aspect.${filters.aspect}` as TranslationKey)}
+                  palette={palette}
+                  selected
+                  selectedTone="solid"
+                  size="sm"
+                  trailingIcon="close"
+                  onPress={() => onChangeFilters({ ...filters, aspect: null })}
+                />
+              ) : null}
+
+              {filters.author ? (
+                <Chip
+                  label={`@${filters.author.replace(/^@/, '')}`}
+                  palette={palette}
+                  selected
+                  selectedTone="solid"
+                  size="sm"
+                  trailingIcon="close"
+                  onPress={() => onChangeFilters({ ...filters, author: null })}
+                />
+              ) : null}
+
+              {secondaryChipCount >= 2 ? (
+                <Chip
+                  label={t('common.resetShort')}
+                  palette={palette}
+                  size="sm"
+                  onPress={resetFilters}
+                />
+              ) : null}
+            </ScrollView>
+          </View>
+        ) : null}
       </View>
 
       {/* Clamped 2-Column Masonry Gallery */}

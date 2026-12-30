@@ -284,7 +284,7 @@ export function TunnelSettingsCard({
       ) : (
         <>
           {publicUrl ? (
-            <div className="flex flex-col gap-2 rounded-lg border border-border bg-secondary/40 p-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex flex-col gap-2 rounded-xl border border-border/80 bg-secondary/35 p-3.5 sm:flex-row sm:items-center sm:justify-between">
               <div className="min-w-0 space-y-0.5">
                 <div className="flex items-center gap-2">
                   <p className="text-[11px] font-medium text-muted-foreground">
@@ -341,7 +341,7 @@ export function TunnelSettingsCard({
           ) : null}
 
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="inline-flex rounded-lg border border-border bg-secondary/40 p-0.5">
+            <div className="inline-flex h-9 items-center rounded-full border border-border bg-secondary p-0.5">
               {(
                 [
                   { key: 'cloudflared', label: 'Cloudflare Tunnel' },
@@ -355,9 +355,9 @@ export function TunnelSettingsCard({
                     type="button"
                     onClick={() => patchDraft('provider', item.key)}
                     className={cn(
-                      'rounded-md px-3 py-1.5 text-xs font-medium transition-colors',
+                      'inline-flex h-8 items-center rounded-full px-3.5 text-xs font-medium transition-colors',
                       active
-                        ? 'bg-background text-foreground shadow-xs'
+                        ? 'bg-card text-foreground shadow-2xs'
                         : 'text-muted-foreground hover:text-foreground',
                     )}
                   >
@@ -368,14 +368,19 @@ export function TunnelSettingsCard({
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              <Badge
-                variant={binaryInfo?.installed ? 'secondary' : 'outline'}
-                className="font-mono text-[11px] font-normal"
-              >
-                {binaryInfo?.installed
-                  ? t('tunnel.binaryReady', { provider: activeProvider })
-                  : t('tunnel.binaryMissing', { provider: activeProvider })}
-              </Badge>
+              {binaryInfo?.installed ? (
+                <span className="inline-flex items-center gap-1.5 font-mono text-[11.5px] text-subtle">
+                  <span className="size-1.5 rounded-full bg-emerald-500" aria-hidden="true" />
+                  {t('tunnel.binaryReady', { provider: activeProvider })}
+                </span>
+              ) : (
+                <Badge
+                  variant="outline"
+                  className="font-mono text-[11px] font-normal"
+                >
+                  {t('tunnel.binaryMissing', { provider: activeProvider })}
+                </Badge>
+              )}
               {!binaryInfo?.installed ? (
                 <Button
                   type="button"

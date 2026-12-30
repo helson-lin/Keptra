@@ -46,10 +46,13 @@ DEFAULT_SETTINGS = {
     # tagging
     "auto_tag": True,
     "max_auto_tags": 6,
-    # optional LLM re-tagging (OpenAI-compatible). Empty base_url disables it.
+    # optional LLM / VLM visual analysis (OpenAI-compatible). Empty base_url disables it.
     "llm_base_url": "",
     "llm_api_key": "",
     "llm_model": "",
+    "vlm_auto_analyze": False,
+    "vlm_only_sparse_text": False,
+    "vlm_tag_mode": "existing_only",
     # privacy guard when exposing Keptra over public tunnel
     "public_require_auth": False,
 }
@@ -116,6 +119,15 @@ def save_settings(settings: dict) -> dict:
         merged["max_height"] = DEFAULT_SETTINGS["max_height"]
     merged["auto_tag"] = bool(merged.get("auto_tag"))
     merged["public_require_auth"] = bool(merged.get("public_require_auth"))
+    merged["vlm_auto_analyze"] = bool(merged.get("vlm_auto_analyze"))
+    merged["vlm_only_sparse_text"] = bool(merged.get("vlm_only_sparse_text"))
+    tag_mode = str(merged.get("vlm_tag_mode") or "existing_only").strip()
+    if tag_mode not in ("existing_only", "allow_new", "off"):
+        tag_mode = "existing_only"
+    merged["vlm_tag_mode"] = tag_mode
+    merged["llm_base_url"] = str(merged.get("llm_base_url") or "").strip()
+    merged["llm_model"] = str(merged.get("llm_model") or "").strip()
+    merged["llm_api_key"] = str(merged.get("llm_api_key") or "").strip()
     SETTINGS_PATH.write_text(json.dumps(merged, indent=2, ensure_ascii=False), "utf-8")
     # settings.json may hold the LLM API key in plaintext — keep it private.
     try:

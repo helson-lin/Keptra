@@ -5,7 +5,7 @@ import { AnimatePresence, motion } from 'motion/react'
 import { ColorFilterPicker } from '@/components/board/ColorFilterPicker'
 import { isVideoMedia } from '@/lib/format'
 import { useI18n, type TranslationKey } from '@/lib/i18n'
-import type { Post, Tag } from '@/lib/types'
+import type { AspectKey, PlatformKey, Post, Tag } from '@/lib/types'
 import { useScrollLock } from '@/lib/useScrollLock'
 import { cn } from '@/lib/utils'
 
@@ -15,6 +15,19 @@ const KINDS: { value: string | null; labelKey: TranslationKey; icon: typeof Laye
   { value: 'video', labelKey: 'kind.videoOnly', icon: Film },
 ]
 
+const PLATFORMS: { value: PlatformKey; labelKey: TranslationKey }[] = [
+  { value: 'x', labelKey: 'platform.x' },
+  { value: 'threads', labelKey: 'platform.threads' },
+  { value: 'xiaohongshu', labelKey: 'platform.xiaohongshu' },
+]
+
+const ASPECTS: { value: AspectKey; labelKey: TranslationKey }[] = [
+  { value: 'landscape', labelKey: 'aspect.landscape' },
+  { value: 'portrait', labelKey: 'aspect.portrait' },
+  { value: 'square', labelKey: 'aspect.square' },
+  { value: 'tall', labelKey: 'aspect.tall' },
+]
+
 export function PublicSearchModal({
   open,
   onClose,
@@ -22,6 +35,10 @@ export function PublicSearchModal({
   onChange,
   kind,
   onKind,
+  platform,
+  onPlatform,
+  aspect,
+  onAspect,
   color,
   onPickColor,
   onClearColor,
@@ -37,6 +54,10 @@ export function PublicSearchModal({
   onChange: (q: string) => void
   kind: string | null
   onKind: (kind: string | null) => void
+  platform?: PlatformKey | null
+  onPlatform?: (platform: PlatformKey | null) => void
+  aspect?: AspectKey | null
+  onAspect?: (aspect: AspectKey | null) => void
   color?: string | null
   onPickColor?: (hex: string, threshold: number | null) => void
   onClearColor?: () => void
@@ -118,7 +139,7 @@ export function PublicSearchModal({
             </div>
 
             {/* Body */}
-            <div className="space-y-5 p-4 sm:p-5">
+            <div className="max-h-[calc(85svh-120px)] space-y-5 overflow-y-auto p-4 sm:p-5">
               {/* Media Type */}
               <div>
                 <p className="mb-2.5 text-[11.5px] font-medium text-subtle">
@@ -150,6 +171,69 @@ export function PublicSearchModal({
                   })}
                 </div>
               </div>
+
+              {/* Platform & Aspect Filters (toggle in-place without closing modal) */}
+              {onPlatform || onAspect ? (
+                <div className="grid gap-4 sm:grid-cols-2">
+                  {onPlatform ? (
+                    <div>
+                      <p className="mb-2.5 text-[11.5px] font-medium text-subtle">
+                        {t('filter.platformHeading')}
+                      </p>
+                      <div className="flex flex-wrap gap-1.5">
+                        {PLATFORMS.map((p) => {
+                          const active = platform === p.value
+                          return (
+                            <button
+                              key={p.value}
+                              type="button"
+                              aria-pressed={active}
+                              onClick={() => onPlatform(active ? null : p.value)}
+                              className={cn(
+                                'inline-flex h-8 items-center rounded-full px-3 text-[12.5px] font-medium transition-colors',
+                                active
+                                  ? 'bg-primary text-primary-foreground'
+                                  : 'bg-secondary text-muted-foreground hover:bg-border hover:text-foreground',
+                              )}
+                            >
+                              {t(p.labelKey)}
+                            </button>
+                          )
+                        })}
+                      </div>
+                    </div>
+                  ) : null}
+
+                  {onAspect ? (
+                    <div>
+                      <p className="mb-2.5 text-[11.5px] font-medium text-subtle">
+                        {t('filter.aspectHeading')}
+                      </p>
+                      <div className="flex flex-wrap gap-1.5">
+                        {ASPECTS.map((a) => {
+                          const active = aspect === a.value
+                          return (
+                            <button
+                              key={a.value}
+                              type="button"
+                              aria-pressed={active}
+                              onClick={() => onAspect(active ? null : a.value)}
+                              className={cn(
+                                'inline-flex h-8 items-center rounded-full px-3 text-[12.5px] font-medium transition-colors',
+                                active
+                                  ? 'bg-primary text-primary-foreground'
+                                  : 'bg-secondary text-muted-foreground hover:bg-border hover:text-foreground',
+                              )}
+                            >
+                              {t(a.labelKey)}
+                            </button>
+                          )
+                        })}
+                      </div>
+                    </div>
+                  ) : null}
+                </div>
+              ) : null}
 
               {/* Color Palette Filter */}
               {onPickColor ? (

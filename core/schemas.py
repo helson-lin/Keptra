@@ -63,7 +63,22 @@ class SettingsUpdateRequest(BaseModel):
     llm_base_url: str | None = None
     llm_api_key: str | None = None
     llm_model: str | None = None
+    vlm_auto_analyze: bool | None = None
+    vlm_only_sparse_text: bool | None = None
+    vlm_tag_mode: VlmTagMode | None = None
     public_require_auth: bool | None = None
+
+
+class LlmTestRequest(BaseModel):
+    llm_base_url: str | None = None
+    llm_api_key: str | None = None
+    llm_model: str | None = None
+
+
+class VisualAnalyzeBatchRequest(BaseModel):
+    limit: int = Field(default=20, ge=1, le=200)
+    force: bool = False
+    only_sparse_text: bool | None = None
 
 
 class TunnelInstallRequest(BaseModel):
@@ -80,6 +95,9 @@ class MediaSignRequest(BaseModel):
 TunnelProvider = Literal["cloudflared", "frpc"]
 TunnelRunStatus = Literal["stopped", "starting", "running", "error"]
 SortKey = Literal["new", "old", "added", "size", "duration", "color"]
+PlatformKey = Literal["x", "threads", "xiaohongshu"]
+AspectKey = Literal["landscape", "portrait", "square", "tall"]
+VlmTagMode = Literal["existing_only", "allow_new", "off"]
 
 
 class MediaItem(BaseModel):
@@ -116,6 +134,8 @@ class Post(BaseModel):
     poster_path: str | None = None
     poster_url: str | None = None
     note: str | None = None
+    visual_caption: str | None = None
+    vlm_analyzed_at: str | None = None
     status: str
     error: str | None = None
     source: str | None = None
@@ -185,12 +205,61 @@ class Job(BaseModel):
 class Settings(BaseModel):
     model_config = ConfigDict(extra="allow")
     cookies_present: bool | None = None
+    llm_base_url: str | None = None
     llm_api_key: str | None = None
+    llm_model: str | None = None
+    vlm_auto_analyze: bool | None = None
+    vlm_only_sparse_text: bool | None = None
+    vlm_tag_mode: VlmTagMode | None = None
+    vlm_configured: bool | None = None
     max_height: int | None = None
     concurrent_downloads: int | None = None
     concurrency: int | None = None
     auto_tag: bool | None = None
     public_require_auth: bool | None = None
+
+
+class LlmTestResult(BaseModel):
+    ok: bool
+    latency_ms: int
+    model: str
+    endpoint: str
+    message: str
+
+
+class VisualAnalyzeBatchStatus(BaseModel):
+    running: bool
+    started: bool | None = None
+    total: int
+    processed: int
+    updated: int
+    skipped: int
+    failed: int
+    remaining: int
+    error: str | None = None
+
+
+class PaletteStats(BaseModel):
+    total_media: int
+    with_swatches: int
+    empty_swatches: int
+    missing_swatches: int
+    running: bool
+    total: int
+    processed: int
+    updated: int
+    failed: int
+    force: bool
+
+
+class PaletteRecomputeResult(BaseModel):
+    started: bool | None = None
+    running: bool | None = None
+    total: int | None = None
+    processed: int
+    updated: int
+    failed: int
+    force: bool | None = None
 
 
 class TunnelBinaryInfo(BaseModel):
@@ -251,6 +320,10 @@ PUBLIC_DTO_MODELS: tuple[type[BaseModel], ...] = (
     Stats,
     Job,
     Settings,
+    LlmTestResult,
+    VisualAnalyzeBatchStatus,
+    PaletteStats,
+    PaletteRecomputeResult,
     TunnelBinaryInfo,
     TunnelBinaries,
     TunnelConfig,
@@ -261,4 +334,6 @@ PUBLIC_DTO_MODELS: tuple[type[BaseModel], ...] = (
     TagCreateRequest,
     TagRenameRequest,
     MediaSignRequest,
+    LlmTestRequest,
+    VisualAnalyzeBatchRequest,
 )

@@ -10,7 +10,6 @@ import {
 } from 'lucide-react'
 
 import { CollapsibleSettingsCard } from '@/components/settings/CollapsibleSettingsCard'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { Input } from '@/components/ui/input'
@@ -79,13 +78,23 @@ export function PluginSettingsCard({
         open={open}
         onToggle={onToggle}
         summary={
-          <Badge variant={pluginToken ? 'secondary' : 'outline'} className="font-normal">
-            {tokenLoading
-              ? t('common.loading')
-              : pluginToken
-                ? t('settings.tokenReady')
-                : t('settings.tokenNotLoaded')}
-          </Badge>
+          <span className="inline-flex items-center gap-1.5 text-xs text-subtle">
+            <span
+              className={
+                pluginToken
+                  ? 'size-1.5 rounded-full bg-emerald-500'
+                  : 'size-1.5 rounded-full bg-muted-foreground/45'
+              }
+              aria-hidden="true"
+            />
+            <span>
+              {tokenLoading
+                ? t('common.loading')
+                : pluginToken
+                  ? t('settings.tokenReady')
+                  : t('settings.tokenNotLoaded')}
+            </span>
+          </span>
         }
       >
         <div className="flex flex-col gap-3 rounded-lg border border-border p-3 sm:flex-row sm:items-center sm:justify-between">

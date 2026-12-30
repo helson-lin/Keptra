@@ -35,6 +35,9 @@ HEADER = """\
 
 export type MediaKind = 'video' | 'image' | 'text' | 'gif' | string
 export type SortKey = 'new' | 'old' | 'added' | 'size' | 'duration' | 'color'
+export type PlatformKey = 'x' | 'threads' | 'xiaohongshu'
+export type AspectKey = 'landscape' | 'portrait' | 'square' | 'tall'
+export type VlmTagMode = 'existing_only' | 'allow_new' | 'off'
 export type TunnelProvider = 'cloudflared' | 'frpc'
 export type TunnelRunStatus = 'stopped' | 'starting' | 'running' | 'error'
 """
@@ -48,6 +51,7 @@ FIELD_TYPE_OVERRIDES: dict[tuple[str, str], str] = {
     ("TunnelConfig", "provider"): "TunnelProvider",
     ("TunnelStatus", "status"): "TunnelRunStatus",
     ("TunnelStatus", "active_provider"): "TunnelProvider | null",
+    ("Settings", "vlm_tag_mode"): "VlmTagMode",
 }
 
 
@@ -112,7 +116,9 @@ def _render_interface(name: str, definition: dict[str, Any]) -> str:
         # Optional fields with no explicit null needed on wire stay clean when non-nullable in TS
         if not is_req and ts_type.endswith(" | null") and prop_name in (
             "id", "post_id", "path", "mime", "videos", "images",
-            "cookies_present", "llm_api_key", "max_height", "concurrent_downloads",
+            "cookies_present", "llm_base_url", "llm_api_key", "llm_model",
+            "vlm_auto_analyze", "vlm_only_sparse_text", "vlm_tag_mode", "vlm_configured",
+            "max_height", "concurrent_downloads",
             "concurrency", "auto_tag", "public_require_auth",
             "has_cf_token", "has_frp_token", "color", "note", "urls", "url",
         ) and name in ("MediaItem", "Post", "Settings", "TunnelConfig", "DownloadRequest", "PostPatchRequest", "TagCreateRequest", "TagRenameRequest"):

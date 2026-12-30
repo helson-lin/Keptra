@@ -154,7 +154,6 @@ export function ServerForm({
           palette={palette}
           variant="secondary"
           size="md"
-          flex
           onPress={() => setScannerOpen(true)}
         />
         <Button

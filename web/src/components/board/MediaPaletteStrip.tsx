@@ -120,7 +120,7 @@ export function MediaPaletteStrip({
       <DropdownMenuTrigger asChild>
         <button
           type="button"
-          className="inline-flex h-7 items-center gap-1 rounded-full bg-secondary px-2.5 text-[11.5px] font-medium text-muted-foreground transition-colors hover:bg-border hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/25"
+          className="inline-flex h-7 items-center gap-1 rounded-full border border-border/80 bg-card px-2.5 text-[11.5px] font-medium text-muted-foreground shadow-2xs transition-colors hover:border-border-strong hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/25"
           aria-label={t('palette.exportAria')}
         >
           <Download className="size-3" />
@@ -224,7 +224,7 @@ export function MediaPaletteStrip({
   return (
     <div
       className={cn(
-        'flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border/75 bg-secondary/45 px-2.5 py-1.5',
+        'flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border/75 bg-secondary/35 p-2.5',
         className,
       )}
       aria-label={t('palette.stripAria')}
@@ -270,7 +270,7 @@ export function MediaPaletteStrip({
           <button
             type="button"
             onClick={() => onFilterColor(activeHex)}
-            className="inline-flex h-7 items-center gap-1.5 rounded-full bg-secondary px-2.5 text-[11.5px] font-medium text-foreground transition-colors hover:bg-border"
+            className="inline-flex h-7 items-center gap-1.5 rounded-full border border-border/80 bg-card px-2.5 text-[11.5px] font-medium text-foreground shadow-2xs transition-colors hover:border-border-strong"
             title={t('palette.findSimilarTitle', { hex: activeHex })}
           >
             <span

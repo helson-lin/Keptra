@@ -6,7 +6,7 @@ import { DEFAULT_SORT, getSortOptions, SYSTEM_TAGS } from '../format';
 import { useI18n } from '../i18n';
 import { PRESET_COLORS, type PresetColor } from '../paletteExtract';
 import type { Palette } from '../theme';
-import type { Filters, SortKey, Tag } from '../types';
+import type { AspectKey, Filters, PlatformKey, SortKey, Tag } from '../types';
 import {
   BottomSheet,
   Button,
@@ -46,6 +46,25 @@ export function FilterSheet({
       { value: null, label: t('kind.all') },
       { value: 'image', label: t('kind.image') },
       { value: 'video', label: t('kind.video') },
+    ],
+    [t],
+  );
+
+  const platformOptions = useMemo<{ value: PlatformKey; label: string }[]>(
+    () => [
+      { value: 'x', label: t('platform.x') },
+      { value: 'threads', label: t('platform.threads') },
+      { value: 'xiaohongshu', label: t('platform.xiaohongshu') },
+    ],
+    [t],
+  );
+
+  const aspectOptions = useMemo<{ value: AspectKey; label: string }[]>(
+    () => [
+      { value: 'landscape', label: t('aspect.landscape') },
+      { value: 'portrait', label: t('aspect.portrait') },
+      { value: 'square', label: t('aspect.square') },
+      { value: 'tall', label: t('aspect.tall') },
     ],
     [t],
   );
@@ -96,6 +115,8 @@ export function FilterSheet({
       kind: null,
       q: '',
       author: null,
+      platform: null,
+      aspect: null,
       color: null,
       colorThreshold: null,
       sort: DEFAULT_SORT,
@@ -203,6 +224,56 @@ export function FilterSheet({
         />
       </View>
 
+      {/* Platform source */}
+      <View style={styles.section}>
+        <SectionHeader title={t('filter.platform')} palette={palette} />
+        <View style={styles.chipGrid}>
+          {platformOptions.map((opt) => {
+            const active = draft.platform === opt.value;
+            return (
+              <Chip
+                key={opt.value}
+                label={opt.label}
+                palette={palette}
+                selected={active}
+                selectedTone="solid"
+                onPress={() =>
+                  setDraft((d) => ({
+                    ...d,
+                    platform: active ? null : opt.value,
+                  }))
+                }
+              />
+            );
+          })}
+        </View>
+      </View>
+
+      {/* Aspect ratio */}
+      <View style={styles.section}>
+        <SectionHeader title={t('filter.aspect')} palette={palette} />
+        <View style={styles.chipGrid}>
+          {aspectOptions.map((opt) => {
+            const active = draft.aspect === opt.value;
+            return (
+              <Chip
+                key={opt.value}
+                label={opt.label}
+                palette={palette}
+                selected={active}
+                selectedTone="solid"
+                onPress={() =>
+                  setDraft((d) => ({
+                    ...d,
+                    aspect: active ? null : opt.value,
+                  }))
+                }
+              />
+            );
+          })}
+        </View>
+      </View>
+
       {/* Color palette presets */}
       <View style={styles.section}>
         <SectionHeader
@@ -242,7 +313,9 @@ export function FilterSheet({
                     styles.colorDot,
                     {
                       backgroundColor: preset.hex,
-                      borderColor: palette.hairline,
+                      borderColor: palette.isDark
+                        ? 'rgba(255, 255, 255, 0.20)'
+                        : 'rgba(0, 0, 0, 0.14)',
                     },
                   ]}
                 />

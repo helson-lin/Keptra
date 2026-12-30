@@ -215,12 +215,12 @@ export const IngestComposerCard = memo(function IngestComposerCard({
 const styles = StyleSheet.create({
   composerCard: {
     marginHorizontal: SPACE.lg,
-    borderRadius: RADIUS.xl,
+    borderRadius: RADIUS.xl + 4,
     padding: SPACE.md,
     gap: SPACE.md,
   },
   urlInputBox: {
-    borderRadius: RADIUS.lg,
+    borderRadius: RADIUS.md,
     borderWidth: 1,
     overflow: 'hidden',
   },

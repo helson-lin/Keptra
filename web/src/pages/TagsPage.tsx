@@ -83,7 +83,9 @@ export function TagsPage({
             {presetTags.length > 0
               ? t('tags.summaryPresets', { count: presetTags.length })
               : ''}
-            {t('tags.summaryUntagged', { count: untagged })}
+            <span className="whitespace-nowrap">
+              {t('tags.summaryUntagged', { count: untagged })}
+            </span>
           </p>
         </div>
         <Button size="sm" className="h-9 shrink-0 gap-1.5" onClick={openCreate}>
@@ -139,10 +141,10 @@ export function TagsPage({
         <CardContent className="p-0">
           <Table>
             <TableHeader>
-              <TableRow>
-                <TableHead>{t('tags.colTag')}</TableHead>
-                <TableHead className="w-24 text-right">{t('tags.colPosts')}</TableHead>
-                <TableHead className="w-24 text-right">{t('tags.colActions')}</TableHead>
+              <TableRow className="hover:bg-transparent">
+                <TableHead className="text-xs font-medium text-muted-foreground">{t('tags.colTag')}</TableHead>
+                <TableHead className="w-20 text-right text-xs font-medium text-muted-foreground">{t('tags.colPosts')}</TableHead>
+                <TableHead className="w-24 text-right text-xs font-medium text-muted-foreground">{t('tags.colActions')}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -186,29 +188,29 @@ export function TagsPage({
                     <TableCell className="py-2.5 text-right font-mono text-sm tabular-nums text-muted-foreground">
                       {tag.count}
                     </TableCell>
-                    <TableCell className="py-2.5 text-right">
+                    <TableCell className="py-2 text-right">
                       {tag.id !== null ? (
-                        <div className="flex justify-end gap-1.5">
+                        <div className="-mr-2 flex justify-end gap-0.5">
                           <Button
                             size="icon"
                             variant="ghost"
-                            className="size-9 text-muted-foreground hover:text-foreground"
+                            className="size-8 text-muted-foreground hover:text-foreground"
                             onClick={() => openRename(tag)}
                             aria-label={t('tags.editTagAria', { name: displayName })}
                             title={t('tags.editTagTitle', { name: displayName })}
                           >
-                            <Pencil className="size-4" />
+                            <Pencil className="size-3.5" />
                           </Button>
                           <Button
                             size="icon"
                             variant="ghost"
-                            className="size-9 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                            className="size-8 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
                             onClick={() => onDelete(tag)}
                             disabled={busy}
                             aria-label={t('tags.deleteTagAria', { name: displayName })}
                             title={t('tags.deleteTagTitle', { name: displayName })}
                           >
-                            <Trash2 className="size-4" />
+                            <Trash2 className="size-3.5" />
                           </Button>
                         </div>
                       ) : onOpenSettings ? (

@@ -277,15 +277,48 @@ describe('web/src/lib/api & publicApi', () => {
     assert.equal(api.downloadPostUrl('1'), '/api/posts/1/download')
 
     const page = await api.listPosts(
-      { tag: 'AI', kind: 'image', q: 'hello', author: 'alice', sort: 'new' },
+      {
+        tag: 'AI',
+        kind: 'image',
+        q: 'hello',
+        author: 'alice',
+        platform: 'xiaohongshu',
+        aspect: 'portrait',
+        sort: 'new',
+      },
       60,
       0,
     )
     assert.equal(page.total, 0)
+    assert.ok(
+      calls.some(
+        (c) =>
+          c.url.includes('/api/posts?') &&
+          c.url.includes('platform=xiaohongshu') &&
+          c.url.includes('aspect=portrait'),
+      ),
+    )
     await api.getPost('1')
     await api.updatePost('1', { note: 'hi', tags: ['AI'] })
     await api.retagPost('1')
+    await api.analyzeVisualPost('1')
+    await api.analyzeVisualBatch({ limit: 10 })
+    await api.analyzeVisualBatchStatus()
+    await api.analyzeVisualBatchStop()
+    await api.testLlm({ llm_base_url: 'http://127.0.0.1:11434', llm_model: 'qwen2.5vl' })
     await api.retagAll()
+    await api.paletteStats()
+    await api.recomputePalettes(false, true)
+    await api.recomputePalettes(true, true)
+    assert.ok(calls.some((c) => c.url.endsWith('/api/posts/palette-stats')))
+    assert.ok(
+      calls.some(
+        (c) =>
+          c.url.includes('/api/posts/recompute-palettes?') &&
+          c.url.includes('force=true') &&
+          c.url.includes('background=true'),
+      ),
+    )
     await api.deletePost('1', true)
     await api.bulk(['1'], 'add_tags', ['AI'])
     await api.download(['https://x.com/u/status/1'], false)
@@ -314,7 +347,16 @@ describe('web/src/lib/api & publicApi', () => {
     assert.equal(unauthTriggered, true)
 
     const pub = await publicApi.listPosts(
-      { tag: 'AI', kind: null, q: '', color: '#2563EB', colorThreshold: 125, sort: 'color' },
+      {
+        tag: 'AI',
+        kind: null,
+        q: '',
+        platform: 'x',
+        aspect: 'landscape',
+        color: '#2563EB',
+        colorThreshold: 125,
+        sort: 'color',
+      },
       20,
       0,
     )
@@ -323,6 +365,8 @@ describe('web/src/lib/api & publicApi', () => {
       calls.some(
         (c) =>
           c.url.includes('/public/posts?') &&
+          c.url.includes('platform=x') &&
+          c.url.includes('aspect=landscape') &&
           c.url.includes('color=%232563EB') &&
           c.url.includes('color_threshold=125'),
       ),

@@ -132,6 +132,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
   const [confirmDeletePost, setConfirmDeletePost] = useState<Post | null>(null)
   const [confirmDeleteTag, setConfirmDeleteTag] = useState<Tag | null>(null)
   const [deleting, setDeleting] = useState(false)
+  const [analyzingVisual, setAnalyzingVisual] = useState(false)
 
   // Hydrate initial settings (so AddPostsDialog reflects persisted auto_tag default).
   useEffect(() => {
@@ -289,6 +290,8 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
               patchFilters({ tag: filters.tag === name ? null : name })
             }
             onKind={(kind) => patchFilters({ kind })}
+            onPlatform={(platform) => patchFilters({ platform })}
+            onAspect={(aspect) => patchFilters({ aspect })}
             onColor={setColorFilter}
             onClearColor={clearColorFilter}
             onSort={setSort}
@@ -441,6 +444,22 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
               toast.error(err instanceof Error ? err.message : t('app.retagPostFailed'))
             }
           }}
+          onAnalyzeVisual={async (post) => {
+            setAnalyzingVisual(true)
+            try {
+              const updated = await api.analyzeVisualPost(post.id)
+              setSelected((prev) =>
+                prev && prev.id === post.id ? { ...prev, ...updated } : prev,
+              )
+              await refresh()
+              toast.success(t('vlm.analyzedToast'))
+            } catch (err) {
+              toast.error(err instanceof Error ? err.message : t('vlm.analyzeFailed'))
+            } finally {
+              setAnalyzingVisual(false)
+            }
+          }}
+          analyzingVisual={analyzingVisual}
           tags={tags}
           onSaveTags={async (post, nextTags) => {
             const updated = await updatePost(post.id, { tags: nextTags })

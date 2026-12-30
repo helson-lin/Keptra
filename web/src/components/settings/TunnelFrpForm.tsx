@@ -15,9 +15,9 @@ export function TunnelFrpForm({
   const { t } = useI18n()
 
   return (
-    <div className="space-y-3 rounded-lg border border-border p-3.5">
+    <div className="space-y-3.5 rounded-xl border border-border/80 bg-secondary/20 p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="inline-flex rounded-md border border-border bg-secondary/30 p-0.5">
+        <div className="inline-flex h-8 items-center rounded-full border border-border bg-secondary p-0.5">
           {(
             [
               { key: 'form', label: t('tunnel.frpForm') },
@@ -29,9 +29,9 @@ export function TunnelFrpForm({
               type="button"
               onClick={() => onPatch('frp_mode', m.key)}
               className={cn(
-                'rounded px-2.5 py-1 text-xs font-medium transition-colors',
+                'inline-flex h-7 items-center rounded-full px-3 text-xs font-medium transition-colors',
                 draft.frp_mode === m.key
-                  ? 'bg-background text-foreground shadow-xs'
+                  ? 'bg-card text-foreground shadow-2xs'
                   : 'text-muted-foreground hover:text-foreground',
               )}
             >
@@ -93,14 +93,14 @@ export function TunnelFrpForm({
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs">{t('tunnel.frpProxyType')}</Label>
-            <div className="flex h-9 items-center gap-1 rounded-md border border-input bg-background p-1">
+            <div className="flex h-9 items-center gap-1 rounded-lg border border-input bg-card p-1">
               {(['http', 'https', 'tcp'] as const).map((pt) => (
                 <button
                   key={pt}
                   type="button"
                   onClick={() => onPatch('frp_proxy_type', pt)}
                   className={cn(
-                    'flex-1 rounded py-1 font-mono text-xs font-medium uppercase transition-colors',
+                    'flex-1 rounded-sm py-1 font-mono text-xs font-medium uppercase transition-colors',
                     draft.frp_proxy_type === pt
                       ? 'bg-primary text-primary-foreground'
                       : 'text-muted-foreground hover:text-foreground',

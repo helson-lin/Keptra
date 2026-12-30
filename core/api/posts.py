@@ -3,9 +3,13 @@ from __future__ import annotations
 
 from fastapi import APIRouter, HTTPException, Query
 
-from core import db, events, jobs
+from core import db, events, jobs, vlm
 from core.api.deps import invalidate_public_cache
-from core.schemas import BulkPostsRequest, PostPatchRequest
+from core.schemas import (
+    BulkPostsRequest,
+    PostPatchRequest,
+    VisualAnalyzeBatchRequest,
+)
 from core.services import posts as posts_service
 
 router = APIRouter(tags=["posts"])
@@ -17,12 +21,16 @@ def list_posts(
     q: str | None = None,
     kind: str | None = None,
     author: str | None = None,
+    platform: str | None = Query(None, pattern="^(x|threads|xiaohongshu)$"),
+    aspect: str | None = Query(None, pattern="^(landscape|portrait|square|tall)$"),
     color: str | None = Query(None, pattern="^#?[0-9A-Fa-f]{6}$"),
     color_threshold: float = Query(95.0, ge=20.0, le=260.0),
     sort: str | None = Query(None, pattern="^(new|old|added|size|duration|color)$"),
     limit: int = Query(60, ge=1, le=300),
     offset: int = Query(0, ge=0),
 ):
+    platform_val = platform if isinstance(platform, str) else None
+    aspect_val = aspect if isinstance(aspect, str) else None
     color_val = color if isinstance(color, str) else None
     threshold_val = (
         float(color_threshold) if isinstance(color_threshold, (int, float)) else 95.0
@@ -39,6 +47,8 @@ def list_posts(
         offset,
         color=color_val,
         color_threshold=threshold_val,
+        platform=platform_val,
+        aspect=aspect_val,
     )
 
 
@@ -52,13 +62,49 @@ def retag_all():
     return {"retagged": len(ids)}
 
 
+@router.get("/api/posts/palette-stats")
+def palette_stats():
+    return posts_service.palette_manager.stats_with_status()
+
+
 @router.post("/api/posts/recompute-palettes")
-def recompute_palettes(force: bool = False):
+def recompute_palettes(force: bool = False, background: bool = False):
+    force_val = force if isinstance(force, bool) else False
+    background_val = background if isinstance(background, bool) else False
+    if background_val:
+        return posts_service.palette_manager.start_background(
+            force=force_val,
+            on_change=invalidate_public_cache,
+        )
     summary = posts_service.backfill_swatches(
-        force=force,
+        force=force_val,
         on_change=invalidate_public_cache,
     )
     return summary
+
+
+@router.post("/api/posts/analyze-visual-batch")
+def analyze_visual_batch(payload: VisualAnalyzeBatchRequest | None = None):
+    req = payload if payload is not None else VisualAnalyzeBatchRequest()
+    try:
+        return vlm.manager.start_batch(
+            limit=req.limit,
+            force=req.force,
+            only_sparse_text=req.only_sparse_text,
+            on_change=invalidate_public_cache,
+        )
+    except vlm.VlmConfigError as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
+@router.get("/api/posts/analyze-visual-batch/status")
+def analyze_visual_batch_status():
+    return vlm.manager.status()
+
+
+@router.post("/api/posts/analyze-visual-batch/stop")
+def analyze_visual_batch_stop():
+    return vlm.manager.stop_batch()
 
 
 @router.post("/api/posts/bulk")
@@ -120,6 +166,19 @@ def retag_post(post_id: str):
     invalidate_public_cache()
     events.bus.publish("post", {"action": "updated", "post_id": post_id})
     return {"tags": tags}
+
+
+@router.post("/api/posts/{post_id}/analyze-visual")
+def analyze_visual_post(post_id: str):
+    try:
+        vlm.analyze_post_visual(post_id, on_change=invalidate_public_cache)
+    except LookupError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    except vlm.VlmConfigError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    except vlm.VlmError as exc:
+        raise HTTPException(502, f"VLM 视觉分析失败: {exc}") from exc
+    return posts_service.post_payload(db.get_post(post_id))
 
 
 @router.delete("/api/posts/{post_id}")

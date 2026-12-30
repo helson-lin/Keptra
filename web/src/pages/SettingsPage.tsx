@@ -9,8 +9,10 @@ import {
 } from 'lucide-react'
 
 import { CollapsibleSettingsCard } from '@/components/settings/CollapsibleSettingsCard'
+import { PaletteMaintenanceSection } from '@/components/settings/PaletteMaintenanceSection'
 import { PluginSettingsCard } from '@/components/settings/PluginSettingsCard'
 import { TunnelSettingsCard } from '@/components/settings/TunnelSettingsCard'
+import { VlmSettingsCard } from '@/components/settings/VlmSettingsCard'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -21,15 +23,16 @@ import { Textarea } from '@/components/ui/textarea'
 import { useToast } from '@/components/ui/toast'
 import { api } from '@/lib/api'
 import { useI18n } from '@/lib/i18n'
-import type { Settings } from '@/lib/types'
+import type { Settings, VlmTagMode } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
-type SectionKey = 'download' | 'autoTag' | 'tunnel' | 'plugin'
+type SectionKey = 'download' | 'autoTag' | 'vlm' | 'tunnel' | 'plugin'
 
 const OPEN_SECTIONS_STORAGE_KEY = 'keptra_settings_open_sections_v1'
 const DEFAULT_OPEN_SECTIONS: Record<SectionKey, boolean> = {
   download: true,
   autoTag: false,
+  vlm: false,
   tunnel: true,
   plugin: false,
 }
@@ -48,6 +51,10 @@ function loadOpenSections(): Record<SectionKey, boolean> {
         typeof parsed.autoTag === 'boolean'
           ? parsed.autoTag
           : DEFAULT_OPEN_SECTIONS.autoTag,
+      vlm:
+        typeof parsed.vlm === 'boolean'
+          ? parsed.vlm
+          : DEFAULT_OPEN_SECTIONS.vlm,
       tunnel:
         typeof parsed.tunnel === 'boolean'
           ? parsed.tunnel
@@ -77,7 +84,24 @@ export function SettingsPage({
   const origHeight = String(settings?.max_height ?? 0)
   const origAutoTag = Boolean(settings?.auto_tag)
   const origPublicAuth = Boolean(settings?.public_require_auth)
-  const settingsSig = `${origConc}:${origHeight}:${origAutoTag}:${origPublicAuth}`
+  const origLlmBaseUrl = String(settings?.llm_base_url ?? '')
+  const origLlmApiKey = String(settings?.llm_api_key ?? '')
+  const origLlmModel = String(settings?.llm_model ?? '')
+  const origVlmAuto = Boolean(settings?.vlm_auto_analyze)
+  const origVlmSparse = Boolean(settings?.vlm_only_sparse_text)
+  const origVlmTagMode = (settings?.vlm_tag_mode ?? 'existing_only') as VlmTagMode
+  const settingsSig = [
+    origConc,
+    origHeight,
+    origAutoTag,
+    origPublicAuth,
+    origLlmBaseUrl,
+    origLlmApiKey,
+    origLlmModel,
+    origVlmAuto,
+    origVlmSparse,
+    origVlmTagMode,
+  ].join(':')
 
   const [draft, setDraft] = useState<{
     sig: string
@@ -85,6 +109,12 @@ export function SettingsPage({
     maxHeight?: string
     autoTag?: boolean
     publicRequireAuth?: boolean
+    llmBaseUrl?: string
+    llmApiKey?: string
+    llmModel?: string
+    vlmAutoAnalyze?: boolean
+    vlmOnlySparseText?: boolean
+    vlmTagMode?: VlmTagMode
   }>({ sig: '' })
 
   const activeDraft = draft.sig === settingsSig ? draft : null
@@ -92,6 +122,12 @@ export function SettingsPage({
   const maxHeight = activeDraft?.maxHeight ?? origHeight
   const autoTag = activeDraft?.autoTag ?? origAutoTag
   const publicRequireAuth = activeDraft?.publicRequireAuth ?? origPublicAuth
+  const llmBaseUrl = activeDraft?.llmBaseUrl ?? origLlmBaseUrl
+  const llmApiKey = activeDraft?.llmApiKey ?? origLlmApiKey
+  const llmModel = activeDraft?.llmModel ?? origLlmModel
+  const vlmAutoAnalyze = activeDraft?.vlmAutoAnalyze ?? origVlmAuto
+  const vlmOnlySparseText = activeDraft?.vlmOnlySparseText ?? origVlmSparse
+  const vlmTagMode = activeDraft?.vlmTagMode ?? origVlmTagMode
 
   const setConcurrency = (value: string) =>
     setDraft((prev) => ({ ...(prev.sig === settingsSig ? prev : { sig: settingsSig }), concurrency: value }))
@@ -101,6 +137,18 @@ export function SettingsPage({
     setDraft((prev) => ({ ...(prev.sig === settingsSig ? prev : { sig: settingsSig }), autoTag: value }))
   const setPublicRequireAuth = (value: boolean) =>
     setDraft((prev) => ({ ...(prev.sig === settingsSig ? prev : { sig: settingsSig }), publicRequireAuth: value }))
+  const setLlmBaseUrl = (value: string) =>
+    setDraft((prev) => ({ ...(prev.sig === settingsSig ? prev : { sig: settingsSig }), llmBaseUrl: value }))
+  const setLlmApiKey = (value: string) =>
+    setDraft((prev) => ({ ...(prev.sig === settingsSig ? prev : { sig: settingsSig }), llmApiKey: value }))
+  const setLlmModel = (value: string) =>
+    setDraft((prev) => ({ ...(prev.sig === settingsSig ? prev : { sig: settingsSig }), llmModel: value }))
+  const setVlmAutoAnalyze = (value: boolean) =>
+    setDraft((prev) => ({ ...(prev.sig === settingsSig ? prev : { sig: settingsSig }), vlmAutoAnalyze: value }))
+  const setVlmOnlySparseText = (value: boolean) =>
+    setDraft((prev) => ({ ...(prev.sig === settingsSig ? prev : { sig: settingsSig }), vlmOnlySparseText: value }))
+  const setVlmTagMode = (value: VlmTagMode) =>
+    setDraft((prev) => ({ ...(prev.sig === settingsSig ? prev : { sig: settingsSig }), vlmTagMode: value }))
 
   const [rules, setRules] = useState('')
   const [savedRules, setSavedRules] = useState('')
@@ -134,6 +182,7 @@ export function SettingsPage({
     const next: Record<SectionKey, boolean> = {
       download: target,
       autoTag: target,
+      vlm: target,
       tunnel: target,
       plugin: target,
     }
@@ -182,15 +231,53 @@ export function SettingsPage({
     }
   }, [])
 
+  const vlmDirty = useMemo(() => {
+    if (!settings) return false
+    return (
+      llmBaseUrl !== origLlmBaseUrl ||
+      llmApiKey !== origLlmApiKey ||
+      llmModel !== origLlmModel ||
+      vlmAutoAnalyze !== origVlmAuto ||
+      vlmOnlySparseText !== origVlmSparse ||
+      vlmTagMode !== origVlmTagMode
+    )
+  }, [
+    settings,
+    llmBaseUrl,
+    origLlmBaseUrl,
+    llmApiKey,
+    origLlmApiKey,
+    llmModel,
+    origLlmModel,
+    vlmAutoAnalyze,
+    origVlmAuto,
+    vlmOnlySparseText,
+    origVlmSparse,
+    vlmTagMode,
+    origVlmTagMode,
+  ])
+
   const settingsDirty = useMemo(() => {
     if (!settings) return false
     return (
       concurrency !== origConc ||
       maxHeight !== origHeight ||
       autoTag !== origAutoTag ||
-      publicRequireAuth !== origPublicAuth
+      publicRequireAuth !== origPublicAuth ||
+      vlmDirty
     )
-  }, [settings, concurrency, origConc, maxHeight, origHeight, autoTag, origAutoTag, publicRequireAuth, origPublicAuth])
+  }, [
+    settings,
+    concurrency,
+    origConc,
+    maxHeight,
+    origHeight,
+    autoTag,
+    origAutoTag,
+    publicRequireAuth,
+    origPublicAuth,
+    vlmDirty,
+  ])
 
   const isDirty = settingsDirty || rulesDirty
 
@@ -259,6 +346,12 @@ export function SettingsPage({
           : 0,
         auto_tag: autoTag,
         public_require_auth: publicRequireAuth,
+        llm_base_url: llmBaseUrl.trim(),
+        llm_api_key: llmApiKey.trim(),
+        llm_model: llmModel.trim(),
+        vlm_auto_analyze: vlmAutoAnalyze,
+        vlm_only_sparse_text: vlmOnlySparseText,
+        vlm_tag_mode: vlmTagMode,
       })
       toast.success(t('settings.saved'))
     } catch (err) {
@@ -287,12 +380,12 @@ export function SettingsPage({
             {t('settings.subtitle')}
           </p>
         </div>
-        <div className="flex shrink-0 items-center gap-2">
+        <div className="flex w-full shrink-0 items-center gap-2 sm:w-auto sm:justify-end">
           <Button
             type="button"
             variant="ghost"
             size="sm"
-            className="h-9 gap-1.5 text-muted-foreground hover:text-foreground"
+            className="-ml-2.5 mr-auto h-9 gap-1.5 text-muted-foreground hover:text-foreground sm:ml-0 sm:mr-0"
             onClick={toggleAllSections}
           >
             {allExpanded ? (
@@ -339,19 +432,17 @@ export function SettingsPage({
         open={openSections.download}
         onToggle={() => toggleSection('download')}
         summary={
-          <>
-            <Badge variant="secondary" className="font-mono text-[11px] font-normal">
-              {t('settings.concurrencyBadge', { n: concurrency })}
-            </Badge>
-            <Badge variant="outline" className="font-mono text-[11px] font-normal">
-              {Number(maxHeight) > 0 ? `${maxHeight}p` : t('settings.originalQuality')}
-            </Badge>
-            <Badge variant={cookiesPresent ? 'secondary' : 'outline'} className="font-normal">
+          <span className="inline-flex flex-wrap items-center gap-1.5 font-mono text-[11.5px] tabular-nums text-subtle">
+            <span>{t('settings.concurrencyBadge', { n: concurrency })}</span>
+            <span aria-hidden="true">·</span>
+            <span>{Number(maxHeight) > 0 ? `${maxHeight}p` : t('settings.originalQuality')}</span>
+            <span aria-hidden="true">·</span>
+            <span>
               {cookiesPresent
                 ? t('settings.cookieBadgeConfigured')
                 : t('settings.cookieBadgeMissing')}
-            </Badge>
-          </>
+            </span>
+          </span>
         }
       >
         <div className="grid gap-4 sm:grid-cols-2">
@@ -397,6 +488,10 @@ export function SettingsPage({
             {t('settings.xCookiesHelpAfter')}
           </p>
         </div>
+
+        <Separator />
+
+        <PaletteMaintenanceSection active={openSections.download} />
       </CollapsibleSettingsCard>
 
       <CollapsibleSettingsCard
@@ -407,16 +502,24 @@ export function SettingsPage({
         open={openSections.autoTag}
         onToggle={() => toggleSection('autoTag')}
         summary={
-          <>
-            <Badge variant={autoTag ? 'secondary' : 'outline'} className="font-normal">
-              {autoTag ? t('settings.enabled') : t('settings.disabled')}
-            </Badge>
+          <span className="inline-flex items-center gap-1.5 text-xs text-subtle">
+            <span
+              className={cn(
+                'size-1.5 rounded-full',
+                autoTag ? 'bg-emerald-500' : 'bg-muted-foreground/45',
+              )}
+              aria-hidden="true"
+            />
+            <span>{autoTag ? t('settings.enabled') : t('settings.disabled')}</span>
             {categoryCount > 0 ? (
-              <Badge variant="outline" className="font-mono text-[11px] font-normal">
-                {t('settings.categoriesCount', { count: categoryCount })}
-              </Badge>
+              <>
+                <span aria-hidden="true">·</span>
+                <span className="font-mono text-[11.5px] tabular-nums">
+                  {t('settings.categoriesCount', { count: categoryCount })}
+                </span>
+              </>
             ) : null}
-          </>
+          </span>
         }
       >
         <div className="flex items-center justify-between gap-3 rounded-lg border border-border p-3">
@@ -473,6 +576,25 @@ export function SettingsPage({
           )}
         </div>
       </CollapsibleSettingsCard>
+
+      <VlmSettingsCard
+        baseUrl={llmBaseUrl}
+        apiKey={llmApiKey}
+        model={llmModel}
+        autoAnalyze={vlmAutoAnalyze}
+        onlySparseText={vlmOnlySparseText}
+        tagMode={vlmTagMode}
+        vlmConfigured={Boolean(settings?.vlm_configured)}
+        hasUnsavedVlmChanges={vlmDirty}
+        onBaseUrl={setLlmBaseUrl}
+        onApiKey={setLlmApiKey}
+        onModel={setLlmModel}
+        onAutoAnalyze={setVlmAutoAnalyze}
+        onOnlySparseText={setVlmOnlySparseText}
+        onTagMode={setVlmTagMode}
+        open={openSections.vlm}
+        onToggle={() => toggleSection('vlm')}
+      />
 
       <TunnelSettingsCard
         pluginToken={pluginToken}

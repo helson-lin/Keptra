@@ -45,7 +45,7 @@ import { CONTROL_HEIGHT, MOTION, RADIUS, SPACE, TYPE } from '../design/tokens';
 import { DEFAULT_SORT, sortMedia } from '../format';
 import { useClipboardAndJobs } from '../hooks/useClipboardAndJobs';
 import { useFeedPosts } from '../hooks/useFeedPosts';
-import { useI18n } from '../i18n';
+import { type TranslationKey, useI18n } from '../i18n';
 import { downloadPostBundle, saveMediaItem } from '../saveMedia';
 import type { Palette } from '../theme';
 import type {
@@ -576,26 +576,63 @@ export function FeedScreen({
     (filters.tag ? 1 : 0) +
     (filters.kind ? 1 : 0) +
     (filters.author ? 1 : 0) +
+    (filters.platform ? 1 : 0) +
+    (filters.aspect ? 1 : 0) +
     (filters.color ? 1 : 0) +
     (filters.q.trim() ? 1 : 0);
 
   const hasSecondaryFilters = Boolean(
     filters.tag ||
       filters.author ||
+      filters.platform ||
+      filters.aspect ||
       filters.color ||
       filters.q.trim() ||
       filters.sort !== DEFAULT_SORT,
   );
   const hasDiscoverFilters = Boolean(
-    filters.tag || filters.author || filters.color || filters.q.trim(),
+    filters.tag ||
+      filters.author ||
+      filters.platform ||
+      filters.aspect ||
+      filters.color ||
+      filters.q.trim(),
   );
 
+  const secondaryActiveItems: { label: string; colorDot?: string }[] = [];
+  if (filters.color) {
+    secondaryActiveItems.push({ label: filters.color, colorDot: filters.color });
+  }
+  if (filters.platform) {
+    secondaryActiveItems.push({
+      label: t(`platform.${filters.platform}` as TranslationKey),
+    });
+  }
+  if (filters.aspect) {
+    secondaryActiveItems.push({
+      label: t(`aspect.${filters.aspect}` as TranslationKey),
+    });
+  }
+  if (filters.tag) {
+    secondaryActiveItems.push({ label: formatTagName(filters.tag) });
+  }
+  if (filters.author) {
+    secondaryActiveItems.push({
+      label: `@${filters.author.replace(/^@/, '')}`,
+    });
+  }
+  if (filters.q.trim()) {
+    secondaryActiveItems.push({ label: filters.q.trim() });
+  }
+
   const secondaryFilterChip =
-    filters.color ||
-    (filters.tag ? formatTagName(filters.tag) : null) ||
-    (filters.author ? `@${filters.author.replace(/^@/, '')}` : null) ||
-    (filters.q.trim() ? filters.q.trim() : null);
-  const secondaryFilterColor = filters.color ?? null;
+    secondaryActiveItems.length >= 2
+      ? t('feed.activeFiltersCount', { count: secondaryActiveItems.length })
+      : (secondaryActiveItems[0]?.label ?? null);
+  const secondaryFilterColor =
+    secondaryActiveItems.length === 1
+      ? (secondaryActiveItems[0]?.colorDot ?? null)
+      : null;
 
   const headerOpacity = focusAnim.interpolate({
     inputRange: [0, 1],

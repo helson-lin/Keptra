@@ -25,7 +25,9 @@
 
 ## 看现状再改设计
 
-不要凭记忆画 UI。改任何界面前，先拿到当前实现的真实截图：
+不要凭记忆画 UI。改动前端界面或做视觉精修前，先阅读
+[UI 精修规范文档](docs/ui-refinement-guide.md)（四阶段精修法、同心圆角、对齐与降噪
+自检），并拿到当前实现的真实截图：
 
 ```bash
 npm --prefix web run design:shots            # 需本机有 Chrome，且服务在 8765

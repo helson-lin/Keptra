@@ -18,6 +18,25 @@ export interface SegmentOption<T extends string | null> {
   label: string;
 }
 
+function estimateCompactSlotWidth<T extends string | null>(
+  options: SegmentOption<T>[],
+  size: 'sm' | 'md',
+): number {
+  const maxVisualUnits = options.reduce((max, opt) => {
+    let units = 0;
+    for (const ch of opt.label) {
+      units += /[\u3000-\u9fff\uf900-\ufaff]/.test(ch) ? 1.7 : 1;
+    }
+    return Math.max(max, units);
+  }, 4);
+  const charPx = size === 'sm' ? 7.4 : 8.2;
+  const hPad = size === 'sm' ? 20 : 24;
+  return Math.max(
+    size === 'sm' ? 62 : 72,
+    Math.ceil(maxVisualUnits * charPx + hPad),
+  );
+}
+
 /**
  * Spring-animated sliding segmented control shared across Discover, Profile,
  * and FilterSheet.
@@ -50,8 +69,14 @@ export function SegmentedControl<T extends string | null>({
   );
 
   const [trackWidth, setTrackWidth] = useState(0);
-  const slotWidth =
-    trackWidth > 0 ? Math.max(0, (trackWidth - padding * 2) / count) : 0;
+  const compactSlotWidth = compactWidth
+    ? estimateCompactSlotWidth(options, size)
+    : 0;
+  const slotWidth = compactWidth
+    ? compactSlotWidth
+    : trackWidth > 0
+      ? Math.max(0, (trackWidth - padding * 2) / count)
+      : 0;
 
   const translateX = useRef(new Animated.Value(0)).current;
   const initializedRef = useRef(false);
@@ -98,7 +123,10 @@ export function SegmentedControl<T extends string | null>({
           borderRadius: trackRadius,
           backgroundColor: palette.segmentTrack,
         },
-        compactWidth && styles.compact,
+        compactWidth && {
+          alignSelf: 'flex-start',
+          width: compactSlotWidth * count + padding * 2,
+        },
       ]}
     >
       {slotWidth > 0 ? (
@@ -134,7 +162,11 @@ export function SegmentedControl<T extends string | null>({
                 : opt.label
             }
             onPress={() => handlePress(opt.value)}
-            style={styles.item}
+            style={
+              compactWidth
+                ? [styles.compactItem, { width: compactSlotWidth }]
+                : styles.item
+            }
           >
             <Text
               numberOfLines={1}
@@ -161,19 +193,22 @@ const styles = StyleSheet.create({
     alignItems: 'stretch',
     position: 'relative',
   },
-  compact: {
-    alignSelf: 'flex-start',
-    minWidth: 176,
-  },
   thumb: {
     position: 'absolute',
     borderWidth: StyleSheet.hairlineWidth,
   },
   item: {
     flex: 1,
+    flexBasis: 0,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 8,
+    zIndex: 1,
+  },
+  compactItem: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 6,
     zIndex: 1,
   },
 });

@@ -16,12 +16,16 @@ def public_list_posts(
     q: str | None = None,
     kind: str | None = None,
     author: str | None = None,
+    platform: str | None = Query(None, pattern="^(x|threads|xiaohongshu)$"),
+    aspect: str | None = Query(None, pattern="^(landscape|portrait|square|tall)$"),
     color: str | None = Query(None, pattern="^#?[0-9A-Fa-f]{6}$"),
     color_threshold: float = Query(95.0, ge=20.0, le=260.0),
     sort: str | None = Query(None, pattern="^(new|old|added|size|duration|color)$"),
     limit: int = Query(60, ge=1, le=300),
     offset: int = Query(0, ge=0),
 ):
+    platform_val = platform if isinstance(platform, str) else None
+    aspect_val = aspect if isinstance(aspect, str) else None
     color_val = color if isinstance(color, str) else None
     threshold_val = (
         float(color_threshold) if isinstance(color_threshold, (int, float)) else 95.0
@@ -31,6 +35,10 @@ def public_list_posts(
     key = f"list:{tag}:{q}:{kind}:{author}:{effective_sort}:{limit}:{offset}"
     if color_val is not None:
         key += f":c={color_val}:{threshold_val}"
+    if platform_val is not None:
+        key += f":p={platform_val}"
+    if aspect_val is not None:
+        key += f":a={aspect_val}"
     cached = PUBLIC_CACHE.get(key)
     if cached is not None:
         return cached
@@ -45,6 +53,8 @@ def public_list_posts(
         only_ready=True,
         color=color_val,
         color_threshold=threshold_val,
+        platform=platform_val,
+        aspect=aspect_val,
     )
     PUBLIC_CACHE.set(key, result, 15.0)
     return result
@@ -61,6 +71,8 @@ def public_get_post(post_id: str):
         raise HTTPException(404, "推文不存在")
     payload = posts_service.post_payload(row)
     payload.pop("note", None)
+    payload.pop("visual_caption", None)
+    payload.pop("vlm_analyzed_at", None)
     PUBLIC_CACHE.set(key, payload, 60.0)
     return payload
 

@@ -10,7 +10,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Callable
 
-from . import db, downloader, events, palette, tagger, storage
+from . import db, downloader, events, palette, tagger, storage, vlm
 from .config import DATA_DIR, MEDIA_DIR, load_settings
 
 logger = logging.getLogger("keptra.jobs")
@@ -295,6 +295,10 @@ class JobRunner:
             if self.on_post_ready:
                 self.on_post_ready()
             events.bus.publish("post", {"action": "ready", "post_id": tweet_id})
+            try:
+                vlm.manager.enqueue_auto(tweet_id, settings)
+            except Exception:  # noqa: BLE001 - auto VLM is strictly non-fatal
+                pass
             if staging_dir is not None and settings.get("keep_ytdlp_json"):
                 sidecars = list(staging_dir.glob("*.info.json"))
                 if sidecars:

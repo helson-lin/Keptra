@@ -771,6 +771,8 @@ export async function fetchPosts(
     kind: filters.kind,
     q: filters.q,
     author: filters.author,
+    platform: filters.platform,
+    aspect: filters.aspect,
     color: filters.color,
     color_threshold: filters.color ? filters.colorThreshold : null,
     sort: filters.sort,

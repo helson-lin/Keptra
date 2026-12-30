@@ -243,6 +243,7 @@ describe('mobile/src/api', () => {
     assert.equal(resolveMediaUrl('http://nas:8765', null), null)
 
     let probeCalls = 0
+    let lastPostsUrl = ''
     globalThis.fetch = async (url, init) => {
       probeCalls += 1
       const s = String(url)
@@ -260,6 +261,7 @@ describe('mobile/src/api', () => {
         return new Response(JSON.stringify({ authenticated: false }), { status: 401 })
       }
       if (s.includes('/public/posts')) {
+        lastPostsUrl = s
         return new Response(
           JSON.stringify({
             items: [
@@ -327,12 +329,22 @@ describe('mobile/src/api', () => {
 
     const page = await fetchPosts(
       ep1.url,
-      { tag: 'AI', kind: null, q: '', author: null, sort: 'new' },
+      {
+        tag: 'AI',
+        kind: null,
+        q: '',
+        author: null,
+        platform: 'threads',
+        aspect: 'tall',
+        sort: 'new',
+      },
       24,
       0,
       'xb_secret',
     )
     assert.equal(page.items[0].media[0].url, 'https://remote.dev/media/1/a.jpg?token=xb_secret')
+    assert.ok(lastPostsUrl.includes('platform=threads'))
+    assert.ok(lastPostsUrl.includes('aspect=tall'))
 
     const tags = await fetchTags(ep1.url, 'xb_secret')
     assert.equal(tags[0].name, 'AI')

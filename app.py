@@ -10,7 +10,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from core import config as core_config, db, jobs, tunnel
+from core import config as core_config, db, jobs, tunnel, vlm
 from core.api import (
     auth as auth_router,
     events as events_router,
@@ -92,6 +92,7 @@ async def _lifespan(_app: FastAPI):
         yield
     finally:
         backfill_stop.set()
+        vlm.manager.stop_batch()
         tunnel.manager.stop()
 
 
@@ -112,6 +113,7 @@ def create_app(*, init_runtime: bool = True, mount_static: bool = True) -> FastA
     )
 
     jobs.runner.on_post_ready = invalidate_public_cache
+    vlm.manager.on_change = invalidate_public_cache
 
     # The web app is same-origin (cookie auth). The Chrome extension calls from
     # x.com and uses a Bearer token (no credentials), so a wildcard origin is safe.

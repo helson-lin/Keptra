@@ -123,17 +123,17 @@ export const MOTION = {
 export const SHADOW = {
   glassLight: {
     shadowColor: '#000000',
-    shadowOpacity: 0.11,
-    shadowRadius: 20,
-    shadowOffset: { width: 0, height: 8 },
-    elevation: 8,
+    shadowOpacity: 0.07,
+    shadowRadius: 16,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 6,
   } satisfies ViewStyle,
   glassDark: {
     shadowColor: '#000000',
-    shadowOpacity: 0.48,
-    shadowRadius: 24,
-    shadowOffset: { width: 0, height: 10 },
-    elevation: 12,
+    shadowOpacity: 0.36,
+    shadowRadius: 18,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 10,
   } satisfies ViewStyle,
   thumb: {
     shadowColor: '#000000',

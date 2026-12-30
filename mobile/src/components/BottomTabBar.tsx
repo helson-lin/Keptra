@@ -154,20 +154,25 @@ export const BottomTabBar = memo(function BottomTabBar({
   slotWidthRef.current = slotWidth;
   const activeMainIdxRef = useRef(activeMainIdx);
   activeMainIdxRef.current = activeMainIdx;
+  const prevIngestRef = useRef(ingestActive);
   const ingestActiveRef = useRef(ingestActive);
   ingestActiveRef.current = ingestActive;
   const onSelectRef = useRef(onSelect);
   onSelectRef.current = onSelect;
 
   useEffect(() => {
+    const cameFromIngest = prevIngestRef.current && !ingestActive;
+    prevIngestRef.current = ingestActive;
     if (slotWidth <= 0 || activeMainIdx < 0 || draggingRef.current) return;
     const targetX = activeMainIdx * slotWidth;
-    if (!initXRef.current) {
+    if (!initXRef.current || cameFromIngest) {
       initXRef.current = true;
       pillX.setValue(targetX);
       pillStretchX.setValue(1);
       pillStretchY.setValue(1);
-      pillPresence.setValue(ingestActiveRef.current ? 0 : 1);
+      if (!cameFromIngest) {
+        pillPresence.setValue(ingestActiveRef.current ? 0 : 1);
+      }
       return;
     }
     // Threads-style tactile icon spring bounce + liquid glass elastic stretch during travel
@@ -181,39 +186,43 @@ export const BottomTabBar = memo(function BottomTabBar({
         useNativeDriver: MOTION.nativeDriver,
       }).start();
     }
-    Animated.parallel([
-      Animated.spring(pillX, {
-        toValue: targetX,
-        ...MOTION.spring.tab,
-        useNativeDriver: MOTION.nativeDriver,
-      }),
-      Animated.sequence([
-        Animated.timing(pillStretchX, {
-          toValue: 1.06,
-          duration: 90,
-          useNativeDriver: MOTION.nativeDriver,
-        }),
-        Animated.spring(pillStretchX, {
-          toValue: 1,
+    Animated.parallel(
+      [
+        Animated.spring(pillX, {
+          toValue: targetX,
           ...MOTION.spring.tab,
           useNativeDriver: MOTION.nativeDriver,
         }),
-      ]),
-      Animated.sequence([
-        Animated.timing(pillStretchY, {
-          toValue: 0.95,
-          duration: 90,
-          useNativeDriver: MOTION.nativeDriver,
-        }),
-        Animated.spring(pillStretchY, {
-          toValue: 1,
-          ...MOTION.spring.tab,
-          useNativeDriver: MOTION.nativeDriver,
-        }),
-      ]),
-    ]).start();
+        Animated.sequence([
+          Animated.timing(pillStretchX, {
+            toValue: 1.06,
+            duration: 90,
+            useNativeDriver: MOTION.nativeDriver,
+          }),
+          Animated.spring(pillStretchX, {
+            toValue: 1,
+            ...MOTION.spring.tab,
+            useNativeDriver: MOTION.nativeDriver,
+          }),
+        ]),
+        Animated.sequence([
+          Animated.timing(pillStretchY, {
+            toValue: 0.95,
+            duration: 90,
+            useNativeDriver: MOTION.nativeDriver,
+          }),
+          Animated.spring(pillStretchY, {
+            toValue: 1,
+            ...MOTION.spring.tab,
+            useNativeDriver: MOTION.nativeDriver,
+          }),
+        ]),
+      ],
+      { stopTogether: false },
+    ).start();
   }, [
     activeMainIdx,
+    ingestActive,
     slotWidth,
     pillX,
     pillStretchX,
@@ -227,34 +236,22 @@ export const BottomTabBar = memo(function BottomTabBar({
       initIngestRef.current = true;
       return;
     }
-    const animations = [
-      Animated.spring(pillPresence, {
-        toValue: ingestActive ? 0 : 1,
-        ...MOTION.spring.tab,
-        useNativeDriver: MOTION.nativeDriver,
-      }),
-      Animated.spring(orbPresence, {
-        toValue: ingestActive ? 1 : 0,
-        ...MOTION.spring.tab,
-        useNativeDriver: MOTION.nativeDriver,
-      }),
-    ];
-    if (!ingestActive) {
-      animations.push(
-        Animated.spring(pillStretchX, {
-          toValue: 1,
+    Animated.parallel(
+      [
+        Animated.spring(pillPresence, {
+          toValue: ingestActive ? 0 : 1,
           ...MOTION.spring.tab,
           useNativeDriver: MOTION.nativeDriver,
         }),
-        Animated.spring(pillStretchY, {
-          toValue: 1,
+        Animated.spring(orbPresence, {
+          toValue: ingestActive ? 1 : 0,
           ...MOTION.spring.tab,
           useNativeDriver: MOTION.nativeDriver,
         }),
-      );
-    }
-    Animated.parallel(animations).start();
-  }, [ingestActive, orbPresence, pillPresence, pillStretchX, pillStretchY]);
+      ],
+      { stopTogether: false },
+    ).start();
+  }, [ingestActive, orbPresence, pillPresence]);
 
   useEffect(() => {
     if (!initHiddenRef.current) {
@@ -401,65 +398,79 @@ export const BottomTabBar = memo(function BottomTabBar({
     }
   };
 
-  const rimWidth = palette.isDark ? StyleSheet.hairlineWidth : 1;
+  const rimWidth = isWeb ? 1 : StyleSheet.hairlineWidth;
   const rimColor = palette.isDark
-    ? 'rgba(255, 255, 255, 0.14)'
-    : 'rgba(13, 13, 15, 0.18)';
-  const innerRimColor = palette.isDark
-    ? 'rgba(255, 255, 255, 0.20)'
-    : 'rgba(255, 255, 255, 0.78)';
-  const orbActiveRimColor = palette.isDark
-    ? 'rgba(255, 255, 255, 0.30)'
-    : 'rgba(17, 17, 19, 0.36)';
+    ? 'rgba(255, 255, 255, 0.12)'
+    : 'rgba(17, 17, 19, 0.08)';
 
   const glassFill = palette.isDark
     ? isWeb
-      ? 'rgba(24, 24, 28, 0.76)'
+      ? 'rgba(24, 24, 28, 0.80)'
       : isAndroid
-        ? 'rgba(24, 24, 28, 0.92)'
-        : 'rgba(22, 22, 26, 0.56)'
+        ? 'rgba(24, 24, 28, 0.94)'
+        : 'rgba(22, 22, 26, 0.62)'
     : isAndroid
-      ? 'rgba(241, 241, 245, 0.96)'
-      : 'rgba(236, 236, 242, 0.92)';
+      ? 'rgba(248, 248, 251, 0.96)'
+      : 'rgba(250, 250, 252, 0.88)';
 
   const sheenColors = palette.isDark
-    ? (['rgba(255, 255, 255, 0.14)', 'rgba(255, 255, 255, 0.02)'] as const)
-    : (['rgba(255, 255, 255, 0.42)', 'rgba(222, 222, 232, 0.18)'] as const);
+    ? (['rgba(255, 255, 255, 0.07)', 'rgba(255, 255, 255, 0.00)'] as const)
+    : (['rgba(255, 255, 255, 0.62)', 'rgba(244, 244, 248, 0.10)'] as const);
 
   const activePillBg = palette.isDark
-    ? 'rgba(255, 255, 255, 0.16)'
+    ? 'rgba(255, 255, 255, 0.14)'
     : '#111113';
   const activePillBorder = palette.isDark
-    ? 'rgba(255, 255, 255, 0.16)'
-    : 'rgba(17, 17, 19, 0.92)';
+    ? 'rgba(255, 255, 255, 0.09)'
+    : 'transparent';
 
   // High-contrast achromatic studio duotone: crisp white on solid ink pill in light mode,
   // dark graphite inactive icons/labels on tinted studio glass so every tab passes WCAG AA/AAA.
   const activeIconColor = '#FFFFFF';
   const activeSecondaryOpacity = palette.isDark ? 0.44 : 0.65;
   const inactiveIconPrimary = palette.isDark
-    ? 'rgba(255, 255, 255, 0.54)'
-    : '#242429';
+    ? 'rgba(255, 255, 255, 0.56)'
+    : '#3A3A42';
   const inactiveIconSecondary = palette.isDark
     ? 'rgba(255, 255, 255, 0.28)'
-    : 'rgba(36, 36, 41, 0.50)';
+    : 'rgba(58, 58, 66, 0.42)';
   const inactiveFg = palette.isDark
-    ? 'rgba(255, 255, 255, 0.62)'
-    : '#2E2E35';
+    ? 'rgba(255, 255, 255, 0.64)'
+    : '#484850';
   const orbIconColor = ingestActive
     ? '#FFFFFF'
     : palette.isDark
-      ? 'rgba(255, 255, 255, 0.72)'
+      ? 'rgba(255, 255, 255, 0.78)'
       : '#111113';
 
   const blurIntensity = Platform.OS === 'ios' ? 58 : 75;
 
-  // Avoid Android elevation shadow muddiness on translucent BlurView (P0-2)
+  // Crisp multi-layer contact + ambient studio shadow on Web; restrained native shadow on iOS;
+  // avoid Android elevation shadow muddiness on translucent surfaces (P0-2).
   const elevationStyle: ViewStyle | undefined = isAndroid
     ? undefined
-    : palette.isDark
-      ? SHADOW.glassDark
-      : SHADOW.glassLight;
+    : isWeb
+      ? ({
+          boxShadow: palette.isDark
+            ? '0 2px 4px rgba(0, 0, 0, 0.28), 0 10px 24px -4px rgba(0, 0, 0, 0.46), inset 0 1px 0 rgba(255, 255, 255, 0.09)'
+            : '0 1px 2px rgba(0, 0, 0, 0.04), 0 8px 22px -4px rgba(0, 0, 0, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.85)',
+        } as unknown as ViewStyle)
+      : palette.isDark
+        ? SHADOW.glassDark
+        : SHADOW.glassLight;
+
+  const activePillShadow: ViewStyle | undefined = palette.isDark
+    ? undefined
+    : isWeb
+      ? ({
+          boxShadow: '0 2px 6px rgba(17, 17, 19, 0.16)',
+        } as unknown as ViewStyle)
+      : {
+          shadowColor: '#000000',
+          shadowOpacity: 0.14,
+          shadowRadius: 6,
+          shadowOffset: { width: 0, height: 2 },
+        };
 
   const {
     orbInnerScale,
@@ -614,11 +625,6 @@ export const BottomTabBar = memo(function BottomTabBar({
               end={{ x: 0.5, y: 1 }}
               style={styles.fillAbs}
             />
-            {/* Continuous perimeter specular inner hairline (replaces hard-clipped bar) */}
-            <View
-              pointerEvents="none"
-              style={[styles.continuousRim, { borderColor: innerRimColor }]}
-            />
 
             <View
               onLayout={handleRowLayout}
@@ -632,11 +638,13 @@ export const BottomTabBar = memo(function BottomTabBar({
                   pointerEvents="none"
                   style={[
                     styles.slidingLens,
+                    activePillShadow,
                     {
                       left: CAPSULE_PAD,
                       width: slotWidth,
                       backgroundColor: activePillBg,
                       borderColor: activePillBorder,
+                      borderWidth: palette.isDark ? StyleSheet.hairlineWidth : 0,
                       opacity: pillPresence,
                       transform: [
                         { translateX: pillX },
@@ -669,7 +677,7 @@ export const BottomTabBar = memo(function BottomTabBar({
                             backgroundColor: activePillBg,
                             borderColor: activePillBorder,
                             borderWidth: StyleSheet.hairlineWidth,
-                            borderRadius: 24,
+                            borderRadius: BOTTOM_CAPSULE_HEIGHT / 2 - CAPSULE_PAD,
                           }
                         : null,
                     ]}
@@ -727,11 +735,7 @@ export const BottomTabBar = memo(function BottomTabBar({
             elevationStyle,
             {
               borderWidth: rimWidth,
-              borderColor: clipboardPrompt
-                ? palette.info
-                : ingestActive
-                  ? orbActiveRimColor
-                  : rimColor,
+              borderColor: clipboardPrompt ? palette.info : rimColor,
             },
           ]}
         >
@@ -751,17 +755,16 @@ export const BottomTabBar = memo(function BottomTabBar({
               end={{ x: 0.5, y: 1 }}
               style={styles.fillAbs}
             />
-            <View
-              pointerEvents="none"
-              style={[styles.continuousRim, { borderColor: innerRimColor }]}
-            />
-            {/* Borderless soft inner tint (no double concentric ring!) */}
+            {/* Clean concentric inner fill (zero double ring!) */}
             <Animated.View
               pointerEvents="none"
               style={[
                 styles.orbInnerPill,
+                activePillShadow,
                 {
                   backgroundColor: activePillBg,
+                  borderColor: activePillBorder,
+                  borderWidth: palette.isDark ? StyleSheet.hairlineWidth : 0,
                   opacity: orbPresence,
                   transform: [{ scale: orbInnerScale }],
                 },
@@ -808,25 +811,14 @@ const styles = StyleSheet.create({
     right: 0,
     bottom: 0,
   },
-  continuousRim: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    borderRadius: BOTTOM_CAPSULE_HEIGHT / 2 - 1,
-    borderWidth: StyleSheet.hairlineWidth,
-    zIndex: 3,
-  },
   capsuleShadow: {
     flex: 1,
     height: BOTTOM_CAPSULE_HEIGHT,
     borderRadius: BOTTOM_CAPSULE_HEIGHT / 2,
-    borderWidth: StyleSheet.hairlineWidth,
   },
   capsuleClip: {
     flex: 1,
-    borderRadius: BOTTOM_CAPSULE_HEIGHT / 2 - 0.5,
+    borderRadius: BOTTOM_CAPSULE_HEIGHT / 2,
     overflow: 'hidden',
   },
   capsuleRow: {
@@ -841,13 +833,12 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: CAPSULE_PAD,
     bottom: CAPSULE_PAD,
-    borderRadius: 24,
-    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: BOTTOM_CAPSULE_HEIGHT / 2 - CAPSULE_PAD,
     zIndex: 0,
   },
   tabTouch: {
     flex: 1,
-    height: 48,
+    height: '100%',
     zIndex: 2,
   },
   tabBtn: {
@@ -873,11 +864,10 @@ const styles = StyleSheet.create({
     width: BOTTOM_CAPSULE_HEIGHT,
     height: BOTTOM_CAPSULE_HEIGHT,
     borderRadius: BOTTOM_CAPSULE_HEIGHT / 2,
-    borderWidth: StyleSheet.hairlineWidth,
   },
   orbFill: {
     flex: 1,
-    borderRadius: BOTTOM_CAPSULE_HEIGHT / 2 - 0.5,
+    borderRadius: BOTTOM_CAPSULE_HEIGHT / 2,
     overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',
@@ -885,9 +875,9 @@ const styles = StyleSheet.create({
   },
   orbInnerPill: {
     position: 'absolute',
-    width: 46,
-    height: 46,
-    borderRadius: 23,
+    width: BOTTOM_CAPSULE_HEIGHT - CAPSULE_PAD * 2,
+    height: BOTTOM_CAPSULE_HEIGHT - CAPSULE_PAD * 2,
+    borderRadius: BOTTOM_CAPSULE_HEIGHT / 2 - CAPSULE_PAD,
   },
   clipWrap: {
     alignSelf: 'flex-end',
