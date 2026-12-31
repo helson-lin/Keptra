@@ -1,0 +1,16 @@
+{
+  "name": "keptra-desktop",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Keptra Tauri v2 desktop wrapper reusing web/dist",
+  "scripts": {
+    "dev": "tauri dev",
+    "build": "tauri build",
+    "check": "cargo check --manifest-path src-tauri/Cargo.toml",
+    "build:web": "npm --prefix ../web run build",
+    "build:all": "npm run build:web && tauri build"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.5.0"
+  }
+}

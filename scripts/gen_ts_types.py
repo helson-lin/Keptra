@@ -40,6 +40,9 @@ export type AspectKey = 'landscape' | 'portrait' | 'square' | 'tall'
 export type VlmTagMode = 'existing_only' | 'allow_new' | 'off'
 export type TunnelProvider = 'cloudflared' | 'frpc'
 export type TunnelRunStatus = 'stopped' | 'starting' | 'running' | 'error'
+export type AnnotationShape = 'pin' | 'rect' | 'wave'
+export type DeletedFilter = 'exclude' | 'only'
+export type SinceFilter = 'today' | '7d'
 """
 
 # Optional semantic refinements for stringly-typed union fields so TS editors keep autocomplete.
@@ -52,6 +55,9 @@ FIELD_TYPE_OVERRIDES: dict[tuple[str, str], str] = {
     ("TunnelStatus", "status"): "TunnelRunStatus",
     ("TunnelStatus", "active_provider"): "TunnelProvider | null",
     ("Settings", "vlm_tag_mode"): "VlmTagMode",
+    ("MediaAnnotation", "shape"): "AnnotationShape",
+    ("MediaAnnotationCreateRequest", "shape"): "AnnotationShape",
+    ("MediaAnnotationPatchRequest", "shape"): "AnnotationShape | null",
 }
 
 

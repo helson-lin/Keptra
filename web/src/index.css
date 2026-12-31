@@ -80,6 +80,15 @@ body:has(.agndex-dashboard) [data-slot='tooltip-content'] {
   --sidebar-muted: #57575c;
   --sidebar-muted-foreground: #57575c;
   --sidebar-badge: #f5f5f7;
+  /* Spatial desktop shell surfaces (Light) */
+  --surface-stage: #f6f6f4;
+  --surface-glass: rgba(255, 255, 255, 0.84);
+  --surface-glass-strong: rgba(255, 255, 255, 0.94);
+  --surface-glass-border: rgba(20, 20, 18, 0.08);
+  --surface-glass-ring: rgba(255, 255, 255, 0.9);
+  --shadow-float: 0 12px 32px -12px rgba(0, 0, 0, 0.13), 0 1px 3px rgba(0, 0, 0, 0.05);
+  --shadow-card: 0 4px 16px -6px rgba(0, 0, 0, 0.07), 0 1px 2px rgba(0, 0, 0, 0.04);
+  --shadow-card-hover: 0 14px 30px -12px rgba(0, 0, 0, 0.16), 0 2px 6px rgba(0, 0, 0, 0.05);
 }
 
 .agndex-dashboard.dark,
@@ -133,6 +142,15 @@ body:has(.agndex-dashboard) [data-slot='tooltip-content'] {
   --sidebar-muted: #a5a5ae;
   --sidebar-muted-foreground: #a5a5ae;
   --sidebar-badge: #242428;
+  /* Spatial desktop shell surfaces (Dark) */
+  --surface-stage: #0d0d0f;
+  --surface-glass: rgba(22, 22, 26, 0.82);
+  --surface-glass-strong: rgba(26, 26, 31, 0.94);
+  --surface-glass-border: rgba(255, 255, 255, 0.1);
+  --surface-glass-ring: rgba(255, 255, 255, 0.06);
+  --shadow-float: 0 16px 40px -14px rgba(0, 0, 0, 0.62), 0 1px 3px rgba(0, 0, 0, 0.35);
+  --shadow-card: 0 4px 18px -6px rgba(0, 0, 0, 0.38), 0 1px 2px rgba(0, 0, 0, 0.22);
+  --shadow-card-hover: 0 16px 34px -12px rgba(0, 0, 0, 0.62), 0 2px 8px rgba(0, 0, 0, 0.3);
 }
 
 /* Map the raw tokens onto Tailwind's theme so utilities like `bg-card`,
@@ -440,4 +458,70 @@ body:has(.agndex-dashboard) [data-slot='dropdown-menu-content'] [data-slot='drop
   padding-block: 0.625rem;
   padding-left: 0.625rem;
   padding-right: 2rem;
+}
+
+/* ---------------------------------------------------------------------------
+ * Spatial desktop shell utilities (Phase 1)
+ * ------------------------------------------------------------------------- */
+.spatial-stage {
+  background-color: var(--surface-stage, var(--background));
+}
+
+.spatial-glass {
+  background-color: var(--surface-glass);
+  backdrop-filter: blur(20px) saturate(160%);
+  -webkit-backdrop-filter: blur(20px) saturate(160%);
+  border: 1px solid var(--surface-glass-border);
+  box-shadow: var(--shadow-float), inset 0 1px 0 0 var(--surface-glass-ring);
+}
+
+.spatial-glass-strong {
+  background-color: var(--surface-glass-strong);
+  backdrop-filter: blur(22px) saturate(160%);
+  -webkit-backdrop-filter: blur(22px) saturate(160%);
+  border: 1px solid var(--surface-glass-border);
+  box-shadow: var(--shadow-float), inset 0 1px 0 0 var(--surface-glass-ring);
+}
+
+.spatial-card {
+  box-shadow: var(--shadow-card);
+  transition:
+    transform 200ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 200ms ease;
+}
+
+.spatial-card:hover {
+  box-shadow: var(--shadow-card-hover);
+}
+
+.spatial-dot-grid {
+  background-image: radial-gradient(
+    color-mix(in oklab, var(--foreground) 12%, transparent) 1px,
+    transparent 1px
+  );
+  background-size: 18px 18px;
+}
+
+.spatial-top-scrim {
+  background: linear-gradient(
+    to bottom,
+    var(--surface-stage, var(--background)) 0%,
+    color-mix(in oklab, var(--surface-stage, var(--background)) 90%, transparent) 62%,
+    transparent 100%
+  );
+}
+
+.spatial-bottom-scrim {
+  background: linear-gradient(
+    to top,
+    color-mix(in oklab, var(--surface-stage, var(--background)) 92%, transparent) 0%,
+    color-mix(in oklab, var(--surface-stage, var(--background)) 48%, transparent) 55%,
+    transparent 100%
+  );
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spatial-card {
+    transition: none;
+  }
 }

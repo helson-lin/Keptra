@@ -158,7 +158,7 @@ class StorageTests(unittest.TestCase):
         with patch.object(migrate_r2.downloader, "download_avatar", return_value=self.root / "avatar.jpg"):
             migrate_r2.migrate_post(self.conn, self.post())
         rows = list(self.conn.execute("SELECT * FROM media"))
-        with patch.object(db, "get_post", return_value=self.post()), patch.object(db, "get_media", return_value=rows), patch.object(db, "post_tag_names", return_value=[]):
+        with patch.object(db, "get_conn", return_value=self.conn), patch.object(db, "get_post", return_value=self.post()), patch.object(db, "get_media", return_value=rows), patch.object(db, "post_tag_names", return_value=[]):
             payload = self.app.post_payload(self.post())
             self.assertTrue(payload["author_avatar"].startswith("https://r2.example/"))
             response = self.app._download_post("1")

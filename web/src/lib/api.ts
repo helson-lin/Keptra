@@ -1,8 +1,17 @@
 /** Thin typed wrapper over the Keptra backend REST API. */
 import { publicUrl } from './publicBase'
+import {
+  getApiBaseUrl,
+  getAuthHeaders,
+  getFetchCredentials,
+  isDesktopRuntime,
+  resolvePostMediaUrls,
+  resolvePostsPageUrls,
+} from './runtime'
 
 import type {
   Author,
+  DeletePostResult,
   Filters,
   Job,
   LlmTestRequest,
@@ -14,14 +23,13 @@ import type {
   Settings,
   Stats,
   Tag,
+  TrashEmptyResult,
   TunnelConfig,
   TunnelProvider,
   TunnelStatus,
   VisualAnalyzeBatchRequest,
   VisualAnalyzeBatchStatus,
 } from './types'
-
-const BASE = ''
 
 let onUnauthorized: (() => void) | null = null
 
@@ -31,10 +39,21 @@ export function setUnauthorizedHandler(fn: (() => void) | null) {
   onUnauthorized = fn
 }
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(`${BASE}${path}`, {
-    headers: { 'Content-Type': 'application/json' },
+export async function apiRequest<T>(path: string, init?: RequestInit): Promise<T> {
+  const base = getApiBaseUrl()
+  const authHeaders = getAuthHeaders()
+  const initHeaders =
+    init?.headers && !(init.headers instanceof Headers) && !Array.isArray(init.headers)
+      ? (init.headers as Record<string, string>)
+      : {}
+  const res = await fetch(`${base}${path}`, {
     ...init,
+    credentials: init?.credentials ?? getFetchCredentials(),
+    headers: {
+      'Content-Type': 'application/json',
+      ...authHeaders,
+      ...initHeaders,
+    },
   })
   if (res.status === 401) {
     onUnauthorized?.()
@@ -52,6 +71,8 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   if (res.status === 204) return undefined as T
   return (await res.json()) as T
 }
+
+const request = apiRequest
 
 function query(params: Record<string, string | number | null | undefined>): string {
   const sp = new URLSearchParams()
@@ -100,11 +121,11 @@ export const api = {
   },
 
   pluginDownloadUrl() {
-    return `${BASE}/api/plugin/download`
+    return `${getApiBaseUrl()}/api/plugin/download`
   },
 
-  listPosts(filters: Filters, limit = 60, offset = 0) {
-    return request<PostsPage>(
+  async listPosts(filters: Filters, limit = 60, offset = 0) {
+    const page = await request<PostsPage>(
       `/api/posts${query({
         tag: filters.tag,
         kind: filters.kind,
@@ -114,27 +135,32 @@ export const api = {
         aspect: filters.aspect,
         color: filters.color,
         color_threshold: filters.color ? filters.colorThreshold : null,
+        deleted: filters.deleted ?? 'exclude',
+        since: filters.since ?? null,
         sort: filters.sort,
         limit,
         offset,
       })}`,
     )
+    return resolvePostsPageUrls(page)
   },
 
-  getPost(id: string) {
-    return request<Post>(`/api/posts/${encodeURIComponent(id)}`)
+  async getPost(id: string) {
+    const post = await request<Post>(`/api/posts/${encodeURIComponent(id)}`)
+    return resolvePostMediaUrls(post)
   },
 
   /** Direct browser-download URL for all of a post's media (single file or zip). */
   downloadPostUrl(id: string) {
-    return `${BASE}/api/posts/${encodeURIComponent(id)}/download`
+    return `${getApiBaseUrl()}/api/posts/${encodeURIComponent(id)}/download`
   },
 
-  updatePost(id: string, patch: { note?: string; tags?: string[] }) {
-    return request<Post>(`/api/posts/${encodeURIComponent(id)}`, {
+  async updatePost(id: string, patch: { note?: string; tags?: string[] }) {
+    const post = await request<Post>(`/api/posts/${encodeURIComponent(id)}`, {
       method: 'PATCH',
       body: JSON.stringify(patch),
     })
+    return resolvePostMediaUrls(post)
   },
 
   retagPost(id: string) {
@@ -143,10 +169,11 @@ export const api = {
     })
   },
 
-  analyzeVisualPost(id: string) {
-    return request<Post>(`/api/posts/${encodeURIComponent(id)}/analyze-visual`, {
+  async analyzeVisualPost(id: string) {
+    const post = await request<Post>(`/api/posts/${encodeURIComponent(id)}/analyze-visual`, {
       method: 'POST',
     })
+    return resolvePostMediaUrls(post)
   },
 
   analyzeVisualBatch(payload?: VisualAnalyzeBatchRequest) {
@@ -191,11 +218,38 @@ export const api = {
     )
   },
 
-  deletePost(id: string, deleteFiles = true) {
-    return request<{ deleted: string }>(
-      `/api/posts/${encodeURIComponent(id)}${query({ delete_files: String(deleteFiles) })}`,
+  deletePost(
+    id: string,
+    options?: { permanent?: boolean; deleteFiles?: boolean } | boolean,
+  ) {
+    let permanent = false
+    let deleteFiles = true
+    if (typeof options === 'boolean') {
+      deleteFiles = options
+    } else if (options) {
+      permanent = Boolean(options.permanent)
+      deleteFiles = options.deleteFiles ?? true
+    }
+    return request<DeletePostResult>(
+      `/api/posts/${encodeURIComponent(id)}${query({
+        permanent: permanent ? 'true' : undefined,
+        delete_files: permanent ? String(deleteFiles) : undefined,
+      })}`,
       { method: 'DELETE' },
     )
+  },
+
+  async restorePost(id: string) {
+    const post = await request<Post>(`/api/posts/${encodeURIComponent(id)}/restore`, {
+      method: 'POST',
+    })
+    return resolvePostMediaUrls(post)
+  },
+
+  emptyTrash() {
+    return request<TrashEmptyResult>('/api/posts/trash/empty', {
+      method: 'POST',
+    })
   },
 
   bulk(ids: string[], action: 'delete' | 'retag' | 'add_tags', tags?: string[]) {
@@ -318,8 +372,29 @@ export const api = {
 
 /** Trigger a browser download of all of a post's media via a hidden anchor. */
 export function triggerDownload(postId: string) {
+  const url = `${getApiBaseUrl()}/api/posts/${encodeURIComponent(postId)}/download`
+  if (isDesktopRuntime()) {
+    const headers = getAuthHeaders()
+    if (headers.Authorization) {
+      void fetch(url, { credentials: 'omit', headers })
+        .then((res) => (res.ok ? res.blob() : null))
+        .then((blob) => {
+          if (!blob) return
+          const blobUrl = URL.createObjectURL(blob)
+          const a = document.createElement('a')
+          a.href = blobUrl
+          a.download = `keptra-${postId}`
+          document.body.appendChild(a)
+          a.click()
+          a.remove()
+          setTimeout(() => URL.revokeObjectURL(blobUrl), 5000)
+        })
+        .catch(() => undefined)
+      return
+    }
+  }
   const a = document.createElement('a')
-  a.href = `${BASE}/api/posts/${encodeURIComponent(postId)}/download`
+  a.href = url
   document.body.appendChild(a)
   a.click()
   a.remove()

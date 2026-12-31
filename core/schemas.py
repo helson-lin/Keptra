@@ -5,9 +5,10 @@ and multi-client TypeScript type generation (``scripts/gen_ts_types.py``).
 """
 from __future__ import annotations
 
+import math
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 
 # ---------------------------------------------------------------- requests
@@ -32,6 +33,7 @@ class BulkPostsRequest(BaseModel):
     ids: list[str] = Field(default_factory=list)
     action: str | None = None
     tags: list[str] = Field(default_factory=list)
+    permanent: bool = False
 
 
 class TagCreateRequest(BaseModel):
@@ -99,6 +101,48 @@ SortKey = Literal["new", "old", "added", "size", "duration", "color"]
 PlatformKey = Literal["x", "threads", "xiaohongshu"]
 AspectKey = Literal["landscape", "portrait", "square", "tall"]
 VlmTagMode = Literal["existing_only", "allow_new", "off"]
+AnnotationShape = Literal["pin", "rect", "wave"]
+DeletedFilter = Literal["exclude", "only"]
+SinceFilter = Literal["today", "7d"]
+
+
+_COORD_EPS = 0.001
+
+
+def _validate_finite_float(value: float, field_name: str) -> float:
+    if not math.isfinite(value):
+        raise ValueError(f"{field_name} must be a finite number")
+    return float(value)
+
+
+def normalize_annotation_box(
+    x: float,
+    y: float,
+    w: float = 0.0,
+    h: float = 0.0,
+) -> tuple[float, float, float, float]:
+    """Validate and clamp normalized [0, 1] annotation geometry."""
+    x = _validate_finite_float(x, "x")
+    y = _validate_finite_float(y, "y")
+    w = _validate_finite_float(w, "w")
+    h = _validate_finite_float(h, "h")
+    if x < -_COORD_EPS or x > 1.0 + _COORD_EPS:
+        raise ValueError("x must be within [0, 1]")
+    if y < -_COORD_EPS or y > 1.0 + _COORD_EPS:
+        raise ValueError("y must be within [0, 1]")
+    if w < -_COORD_EPS or w > 1.0 + _COORD_EPS:
+        raise ValueError("w must be within [0, 1]")
+    if h < -_COORD_EPS or h > 1.0 + _COORD_EPS:
+        raise ValueError("h must be within [0, 1]")
+    if x + w > 1.0 + _COORD_EPS:
+        raise ValueError("x + w must be <= 1.0")
+    if y + h > 1.0 + _COORD_EPS:
+        raise ValueError("y + h must be <= 1.0")
+    cx = max(0.0, min(1.0, x))
+    cy = max(0.0, min(1.0, y))
+    cw = max(0.0, min(1.0 - cx, w))
+    ch = max(0.0, min(1.0 - cy, h))
+    return cx, cy, cw, ch
 
 
 class MediaItem(BaseModel):
@@ -142,6 +186,8 @@ class Post(BaseModel):
     source: str | None = None
     tagged_at: str | None = None
     added_at: str | None = None
+    deleted_at: str | None = None
+    annotation_count: int = 0
     total_size: int | None = None
     size_bytes: int | None = None
     has_video: bool | int | None = None
@@ -313,11 +359,159 @@ class TunnelStatus(BaseModel):
     config: TunnelConfig
 
 
+class DeletePostResult(BaseModel):
+    deleted: bool
+    soft: bool
+    id: str
+
+
+class TrashEmptyResult(BaseModel):
+    purged: int
+
+
+class MediaAnnotation(BaseModel):
+    id: str
+    post_id: str
+    media_position: int
+    shape: AnnotationShape
+    x: float
+    y: float
+    w: float
+    h: float
+    text: str
+    color: str | None = None
+    created_at: str
+    updated_at: str
+
+
+class MediaAnnotationsResponse(BaseModel):
+    annotations: list[MediaAnnotation]
+
+
+class MediaAnnotationCreateRequest(BaseModel):
+    media_position: int = Field(default=0, ge=0)
+    shape: AnnotationShape = "pin"
+    x: float
+    y: float
+    w: float = 0.0
+    h: float = 0.0
+    text: str = Field(default="", max_length=1000)
+    color: str | None = Field(default="#ffffff", max_length=32)
+
+    @model_validator(mode="after")
+    def _validate_bounds(self) -> "MediaAnnotationCreateRequest":
+        self.x, self.y, self.w, self.h = normalize_annotation_box(
+            self.x, self.y, self.w, self.h
+        )
+        return self
+
+
+class MediaAnnotationPatchRequest(BaseModel):
+    media_position: int | None = Field(default=None, ge=0)
+    shape: AnnotationShape | None = None
+    x: float | None = None
+    y: float | None = None
+    w: float | None = None
+    h: float | None = None
+    text: str | None = Field(default=None, max_length=1000)
+    color: str | None = Field(default=None, max_length=32)
+
+    @field_validator("x", "y", "w", "h")
+    @classmethod
+    def _finite_coord(cls, value: float | None, info) -> float | None:
+        if value is None:
+            return None
+        return _validate_finite_float(value, info.field_name)
+
+
+class CanvasNode(BaseModel):
+    board_key: str
+    post_id: str
+    x: float
+    y: float
+    z_index: int
+    updated_at: str
+
+
+class CanvasNodeInput(BaseModel):
+    post_id: str = Field(min_length=1)
+    x: float
+    y: float
+    z_index: int = 0
+
+    @field_validator("x", "y")
+    @classmethod
+    def _finite_xy(cls, value: float, info) -> float:
+        return _validate_finite_float(value, info.field_name)
+
+
+class CanvasNodesUpsertRequest(BaseModel):
+    board_key: str = Field(default="all", min_length=1, max_length=128)
+    nodes: list[CanvasNodeInput] = Field(default_factory=list, max_length=500)
+
+
+class CanvasNote(BaseModel):
+    id: str
+    board_key: str
+    x: float
+    y: float
+    text: str
+    color: str | None = None
+    created_at: str
+    updated_at: str
+
+
+class CanvasNoteCreateRequest(BaseModel):
+    board_key: str = Field(default="all", min_length=1, max_length=128)
+    x: float
+    y: float
+    text: str = Field(default="", max_length=2000)
+    color: str | None = Field(default="#ffffff", max_length=32)
+
+    @field_validator("x", "y")
+    @classmethod
+    def _finite_xy(cls, value: float, info) -> float:
+        return _validate_finite_float(value, info.field_name)
+
+
+class CanvasNotePatchRequest(BaseModel):
+    x: float | None = None
+    y: float | None = None
+    text: str | None = Field(default=None, max_length=2000)
+    color: str | None = Field(default=None, max_length=32)
+
+    @field_validator("x", "y")
+    @classmethod
+    def _finite_xy(cls, value: float | None, info) -> float | None:
+        if value is None:
+            return None
+        return _validate_finite_float(value, info.field_name)
+
+
+class CanvasStateResponse(BaseModel):
+    board_key: str
+    nodes: list[CanvasNode]
+    notes: list[CanvasNote]
+
+
 # Explicit export list consumed by scripts/gen_ts_types.py
 PUBLIC_DTO_MODELS: tuple[type[BaseModel], ...] = (
     MediaItem,
     Post,
     PostsPage,
+    DeletePostResult,
+    TrashEmptyResult,
+    MediaAnnotation,
+    MediaAnnotationsResponse,
+    MediaAnnotationCreateRequest,
+    MediaAnnotationPatchRequest,
+    CanvasNode,
+    CanvasNodeInput,
+    CanvasNodesUpsertRequest,
+    CanvasNote,
+    CanvasNoteCreateRequest,
+    CanvasNotePatchRequest,
+    CanvasStateResponse,
     Tag,
     Author,
     Stats,

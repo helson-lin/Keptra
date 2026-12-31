@@ -6,9 +6,11 @@ import {
   ChevronRight,
   Download,
   ExternalLink,
+  MapPin,
   Maximize2,
   MoreHorizontal,
   Play,
+  RotateCcw,
   StickyNote,
   Trash2,
 } from 'lucide-react'
@@ -21,6 +23,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { triggerDownload, triggerPublicDownload } from '@/lib/api'
+import { KEPTRA_POST_DRAG_MIME } from '@/lib/runtime'
 import {
   formatDateTime,
   formatDuration,
@@ -35,8 +38,10 @@ import { cn } from '@/lib/utils'
 
 interface PostCardProps {
   post: Post
-  onOpen: (post: Post) => void
+  onOpen: (post: Post, originRect?: DOMRect | null) => void
   onDelete?: (post: Post) => void
+  onRestore?: (post: Post) => void
+  isTrash?: boolean
   tagColor: (name: string) => string | undefined
   className?: string
   readOnly?: boolean
@@ -59,56 +64,38 @@ function getKindKey(kind?: string | null): TranslationKey {
   return 'kind.text'
 }
 
-function AuthorAvatarBadge({
-  src,
-  initial,
-  className,
-}: {
-  src?: string | null
-  initial: string
-  className?: string
-}) {
-  const [failed, setFailed] = useState(false)
-  if (src && !failed) {
-    return (
-      <img
-        src={src}
-        alt=""
-        loading="lazy"
-        onError={() => setFailed(true)}
-        className={cn(
-          'size-[22px] shrink-0 rounded-full object-cover ring-1 ring-black/[0.08] dark:ring-white/[0.16]',
-          className,
-        )}
-      />
-    )
-  }
-  return (
-    <span
-      className={cn(
-        'flex size-[22px] shrink-0 items-center justify-center rounded-full bg-secondary text-[10.5px] font-semibold text-muted-foreground ring-1 ring-black/[0.06] dark:bg-white/[0.06] dark:ring-white/[0.16]',
-        className,
-      )}
-      aria-hidden="true"
-    >
-      {initial}
-    </span>
-  )
-}
-
-/** Minimal frosted play affordance for video posters. */
+/** Minimal frosted liquid-glass play affordance for video posters. */
 function PlayOverlay({ duration }: { duration?: number | null }) {
   return (
-    <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-      <span className="flex size-10 items-center justify-center rounded-full bg-white/92 text-[#111113] shadow-[0_4px_14px_rgba(0,0,0,0.14)] ring-1 ring-black/[0.09] backdrop-blur-md sm:size-11">
-        <Play className="ml-0.5 size-4 fill-current" />
+    <div
+      data-video-play-overlay="true"
+      className="pointer-events-none absolute inset-0 flex items-center justify-center"
+    >
+      <span className="flex size-9 items-center justify-center rounded-full bg-black/38 text-white shadow-[0_6px_18px_rgba(0,0,0,0.24)] ring-1 ring-white/28 backdrop-blur-md transition-[transform,opacity] duration-200 ease-out group-hover:scale-95">
+        <Play className="ml-0.5 size-3.5 fill-current" />
       </span>
       {duration ? (
-        <span className="absolute right-2.5 bottom-2.5 rounded-full bg-black/75 px-2 py-0.5 font-mono text-[10.5px] font-medium tabular-nums text-white backdrop-blur-sm">
+        <span className="absolute right-2.5 bottom-2.5 rounded-full bg-black/58 px-1.5 py-0.5 font-mono text-[9.5px] font-medium tabular-nums text-white/95 backdrop-blur-sm transition-opacity duration-150 sm:group-hover:opacity-0">
           {formatDuration(duration)}
         </span>
       ) : null}
     </div>
+  )
+}
+
+/** Subtle top-right annotation count pill (shown only when > 0). */
+function AnnotationBadge({ count }: { count: number }) {
+  const { t } = useI18n()
+  if (count <= 0) return null
+  return (
+    <span
+      title={t('post.annotationsCount', { count })}
+      aria-label={t('post.annotationsCount', { count })}
+      className="pointer-events-none absolute top-2.5 right-2.5 z-20 inline-flex items-center gap-1 rounded-full bg-white/90 px-2 py-0.5 text-[10.5px] font-semibold leading-none tabular-nums text-[#161618] shadow-[0_2px_10px_rgba(0,0,0,0.14)] ring-1 ring-black/[0.07] backdrop-blur-md dark:bg-[#141418]/88 dark:text-[#f5f5f7] dark:ring-white/[0.15]"
+    >
+      <MapPin className="size-2.5 shrink-0" strokeWidth={2.3} />
+      <span>{count}</span>
+    </span>
   )
 }
 
@@ -122,7 +109,7 @@ function CardVideo({
 }: {
   post: Post
   video: MediaItem
-  onOpen: (p: Post) => void
+  onOpen: (p: Post, originRect?: DOMRect | null) => void
   compact?: boolean
   altText: string
 }) {
@@ -168,7 +155,7 @@ function CardVideo({
   return (
     <button
       type="button"
-      onClick={() => onOpen(post)}
+      onClick={(e) => onOpen(post, e.currentTarget.getBoundingClientRect())}
       onMouseEnter={play}
       onMouseLeave={stop}
       onFocus={play}
@@ -182,7 +169,7 @@ function CardVideo({
           src={post.poster_url}
           alt={altText}
           loading="lazy"
-          className="size-full object-cover"
+          className="size-full object-cover dark:brightness-[0.96] dark:transition-[filter] dark:duration-200 dark:group-hover:brightness-100"
         />
       ) : null}
       {shouldMountVideo ? (
@@ -215,12 +202,16 @@ function CardActionsMenu({
   post,
   onOpen,
   onDelete,
+  onRestore,
+  isTrash,
   readOnly,
   triggerClassName,
 }: {
   post: Post
   onOpen: (p: Post) => void
   onDelete?: (p: Post) => void
+  onRestore?: (p: Post) => void
+  isTrash?: boolean
   readOnly?: boolean
   triggerClassName?: string
 }) {
@@ -234,32 +225,45 @@ function CardActionsMenu({
           aria-label={t('common.moreActions')}
           className={triggerClassName}
         >
-          <MoreHorizontal className="size-4" />
+          <MoreHorizontal className="size-3.5" />
         </button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="agndex-dashboard w-36">
+      <DropdownMenuContent align="end" className="agndex-dashboard w-40">
         <DropdownMenuItem onClick={() => onOpen(post)}>
           <StickyNote className="size-4" />
           {t('post.viewDetails')}
         </DropdownMenuItem>
-        <DropdownMenuItem
-          onClick={() =>
-            readOnly ? triggerPublicDownload(post.id) : triggerDownload(post.id)
-          }
-        >
-          <Download className="size-4" />
-          {t('post.downloadMedia')}
-        </DropdownMenuItem>
-        <DropdownMenuItem onClick={() => window.open(post.url, '_blank', 'noreferrer')}>
-          <ExternalLink className="size-4" />
-          {t('post.openOnX')}
-        </DropdownMenuItem>
-        {!readOnly && onDelete ? (
+        {!isTrash ? (
+          <>
+            <DropdownMenuItem
+              onClick={() =>
+                readOnly ? triggerPublicDownload(post.id) : triggerDownload(post.id)
+              }
+            >
+              <Download className="size-4" />
+              {t('post.downloadMedia')}
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={() => window.open(post.url, '_blank', 'noreferrer')}>
+              <ExternalLink className="size-4" />
+              {t('post.openOnX')}
+            </DropdownMenuItem>
+          </>
+        ) : null}
+        {!readOnly && isTrash && onRestore ? (
           <>
             <DropdownMenuSeparator />
+            <DropdownMenuItem onClick={() => onRestore(post)}>
+              <RotateCcw className="size-4" />
+              {t('trash.restore')}
+            </DropdownMenuItem>
+          </>
+        ) : null}
+        {!readOnly && onDelete ? (
+          <>
+            {!isTrash ? <DropdownMenuSeparator /> : null}
             <DropdownMenuItem variant="destructive" onClick={() => onDelete(post)}>
               <Trash2 className="size-4" />
-              {t('common.delete')}
+              {isTrash ? t('trash.deletePermanently') : t('common.delete')}
             </DropdownMenuItem>
           </>
         ) : null}
@@ -268,19 +272,29 @@ function CardActionsMenu({
   )
 }
 
-/** Frameless media surface: zero permanent arrows; hover reveals quiet controls. */
+/** Minimal borderless visual card surface for Grid mode. */
 function PostMedia({
   post,
   onOpen,
   readOnly,
   onDelete,
+  onRestore,
+  isTrash,
   altText,
+  authorLabel,
+  firstTagLabel,
+  annotationCount,
 }: {
   post: Post
-  onOpen: (p: Post) => void
+  onOpen: (p: Post, originRect?: DOMRect | null) => void
   readOnly?: boolean
   onDelete?: (p: Post) => void
+  onRestore?: (p: Post) => void
+  isTrash?: boolean
   altText: string
+  authorLabel: string
+  firstTagLabel?: string
+  annotationCount: number
 }) {
   const { t } = useI18n()
   const media = useMemo(
@@ -300,7 +314,12 @@ function PostMedia({
   const isVideo = isVideoMedia(item)
 
   return (
-    <div className="relative w-full overflow-hidden rounded-[13px] bg-secondary after:pointer-events-none after:absolute after:inset-0 after:z-10 after:rounded-[inherit] after:ring-1 after:ring-inset after:ring-black/[0.08] dark:after:bg-black/[0.03] dark:after:ring-white/[0.12] dark:group-hover:after:bg-transparent sm:rounded-[16px]">
+    <div
+      className={cn(
+        'relative w-full overflow-hidden bg-secondary after:pointer-events-none after:absolute after:inset-0 after:z-10 after:rounded-[inherit] after:ring-1 after:ring-inset after:ring-black/[0.06] dark:after:ring-white/[0.1]',
+        isTrash ? 'rounded-t-[14px]' : 'rounded-[14px]',
+      )}
+    >
       {isVideo ? (
         <CardVideo
           key={item.url}
@@ -313,7 +332,7 @@ function PostMedia({
       ) : (
         <button
           type="button"
-          onClick={() => onOpen(post)}
+          onClick={(e) => onOpen(post, e.currentTarget.getBoundingClientRect())}
           className={cn(
             'block w-full overflow-hidden bg-secondary',
             multiple ? 'aspect-square' : 'max-h-[420px]',
@@ -331,7 +350,7 @@ function PostMedia({
               }
             }}
             className={cn(
-              'block',
+              'block dark:brightness-[0.96] dark:transition-[filter] dark:duration-200 dark:group-hover:brightness-100',
               multiple
                 ? 'size-full object-cover object-top'
                 : isTall
@@ -342,24 +361,51 @@ function PostMedia({
         </button>
       )}
 
-      {/* Subtle hover scrim (desktop pointer hover only) */}
-      <div className="pointer-events-none absolute inset-0 hidden bg-gradient-to-t from-black/45 via-transparent to-black/20 opacity-0 transition-opacity duration-100 group-hover:opacity-100 sm:block" />
+      {/* Subtle hover bottom scrim */}
+      {!isTrash ? (
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 h-20 bg-gradient-to-t from-black/62 via-black/18 to-transparent opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100" />
+      ) : null}
 
-      {/* Quiet default counter badge for multi-media (hides on hover when top-right actions show) */}
+      {/* Minimal resting multi-image dots (quiet at rest; fades out when hover counter shows) */}
       {multiple ? (
-        <span className="pointer-events-none absolute top-2.5 right-2.5 rounded-full bg-black/75 px-2 py-0.5 font-mono text-[10px] tabular-nums text-white backdrop-blur-sm transition-opacity duration-100 sm:group-hover:opacity-0">
-          {index + 1}/{media.length}
+        <span
+          aria-hidden="true"
+          data-card-multi-dots="true"
+          className="pointer-events-none absolute bottom-2.5 left-1/2 z-20 flex -translate-x-1/2 items-center gap-1 rounded-full bg-black/32 px-1.5 py-1 backdrop-blur-sm transition-opacity duration-150 group-hover:opacity-0 group-focus-within:opacity-0"
+        >
+          {Array.from({ length: Math.min(media.length, 4) }, (_, dotIdx) => (
+            <span
+              key={dotIdx}
+              className={cn(
+                'size-1 rounded-full transition-colors',
+                dotIdx === Math.min(index, 3) ? 'bg-white' : 'bg-white/45',
+              )}
+            />
+          ))}
         </span>
       ) : null}
 
-      {/* Tall image indicator */}
-      {isTall && !multiple ? (
-        <span className="pointer-events-none absolute right-2.5 bottom-2.5 rounded-full bg-black/75 px-2 py-0.5 text-[10px] font-medium text-white backdrop-blur-sm">
+      {/* Top-left multi-media counter badge (revealed only on hover/focus) */}
+      {multiple ? (
+        <span
+          data-card-multi-counter="true"
+          className="pointer-events-none absolute top-2.5 left-2.5 z-20 rounded-full bg-black/62 px-2 py-0.5 font-mono text-[10px] font-medium tabular-nums text-white opacity-0 backdrop-blur-md transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100"
+        >
+          {index + 1} / {media.length}
+        </span>
+      ) : null}
+
+      {/* Top-right annotation count badge (when > 0) */}
+      <AnnotationBadge count={annotationCount} />
+
+      {/* Tall image indicator (hidden on hover when bottom-right actions show) */}
+      {isTall && !multiple && !isTrash ? (
+        <span className="pointer-events-none absolute right-2.5 bottom-2.5 z-10 rounded-full bg-black/68 px-2 py-0.5 text-[10px] font-medium text-white backdrop-blur-sm transition-opacity duration-150 sm:group-hover:opacity-0">
           {t('kind.tallImage')}
         </span>
       ) : null}
 
-      {/* Hover-only carousel arrows (never clutter default state) */}
+      {/* Hover-only carousel arrows */}
       {multiple ? (
         <>
           <button
@@ -369,9 +415,9 @@ function PostMedia({
               e.stopPropagation()
               setSelected((index - 1 + media.length) % media.length)
             }}
-            className="absolute left-2.5 top-1/2 z-20 hidden size-8 -translate-y-1/2 items-center justify-center rounded-full bg-white/92 text-[#111113] opacity-0 shadow-md ring-1 ring-black/[0.06] transition-opacity duration-100 hover:bg-white group-hover:opacity-100 dark:bg-[#1c1c20]/90 dark:text-[#f5f5f7] dark:ring-white/[0.12] sm:flex"
+            className="absolute top-1/2 left-2 z-20 hidden size-7 -translate-y-1/2 items-center justify-center rounded-full bg-white/90 text-[#111113] opacity-0 shadow-sm ring-1 ring-black/[0.06] transition-opacity duration-150 hover:bg-white group-hover:opacity-100 dark:bg-[#1c1c20]/90 dark:text-[#f5f5f7] dark:ring-white/[0.14] sm:flex"
           >
-            <ChevronLeft className="size-4" />
+            <ChevronLeft className="size-3.5" />
           </button>
           <button
             type="button"
@@ -380,61 +426,138 @@ function PostMedia({
               e.stopPropagation()
               setSelected((index + 1) % media.length)
             }}
-            className="absolute right-2.5 top-1/2 z-20 hidden size-8 -translate-y-1/2 items-center justify-center rounded-full bg-white/92 text-[#111113] opacity-0 shadow-md ring-1 ring-black/[0.06] transition-opacity duration-100 hover:bg-white group-hover:opacity-100 dark:bg-[#1c1c20]/90 dark:text-[#f5f5f7] dark:ring-white/[0.12] sm:flex"
+            className="absolute top-1/2 right-2 z-20 hidden size-7 -translate-y-1/2 items-center justify-center rounded-full bg-white/90 text-[#111113] opacity-0 shadow-sm ring-1 ring-black/[0.06] transition-opacity duration-150 hover:bg-white group-hover:opacity-100 dark:bg-[#1c1c20]/90 dark:text-[#f5f5f7] dark:ring-white/[0.14] sm:flex"
           >
-            <ChevronRight className="size-4" />
+            <ChevronRight className="size-3.5" />
           </button>
         </>
       ) : null}
 
-      {/* Hover Floating Actions (Desktop) */}
-      <div className="absolute top-2.5 right-2.5 z-20 hidden items-center gap-1.5 opacity-0 transition-opacity duration-100 group-hover:opacity-100 group-focus-within:opacity-100 sm:flex">
-        <button
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation()
-            if (readOnly) triggerPublicDownload(post.id)
-            else triggerDownload(post.id)
-          }}
-          aria-label={t('post.downloadMedia')}
-          title={t('post.downloadMedia')}
-          className="flex size-8 items-center justify-center rounded-full bg-white/92 text-[#111113] shadow-md ring-1 ring-black/[0.06] transition-colors duration-100 hover:bg-white dark:bg-[#1c1c20]/90 dark:text-[#f5f5f7] dark:ring-white/[0.12]"
-        >
-          <Download className="size-3.5" />
-        </button>
-        <button
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation()
-            window.open(post.url, '_blank', 'noreferrer')
-          }}
-          aria-label={t('post.openOnX')}
-          title={t('post.openOnX')}
-          className="flex size-8 items-center justify-center rounded-full bg-white/92 text-[#111113] shadow-md ring-1 ring-black/[0.06] transition-colors duration-100 hover:bg-white dark:bg-[#1c1c20]/90 dark:text-[#f5f5f7] dark:ring-white/[0.12]"
-        >
-          <ArrowUpRight className="size-3.5" />
-        </button>
-        {!readOnly && onDelete ? (
-          <CardActionsMenu
-            post={post}
-            onOpen={onOpen}
-            onDelete={onDelete}
-            readOnly={readOnly}
-            triggerClassName="flex size-8 items-center justify-center rounded-full bg-white/92 text-[#111113] shadow-md ring-1 ring-black/[0.06] transition-colors duration-100 hover:bg-white dark:bg-[#1c1c20]/90 dark:text-[#f5f5f7] dark:ring-white/[0.12]"
-          />
+      {/* Bottom hover overlay: author/source pill + quick actions (desktop hover) */}
+      {!isTrash ? (
+        <>
+          <div className="pointer-events-none absolute right-2.5 bottom-2.5 left-2.5 z-20 hidden items-center justify-between gap-2 opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100 sm:flex">
+            <button
+              type="button"
+              onClick={() => onOpen(post)}
+              className="pointer-events-auto inline-flex max-w-[65%] items-center gap-1 truncate rounded-full bg-black/62 px-2.5 py-1 text-[11px] font-medium text-white backdrop-blur-md transition-colors hover:bg-black/78"
+            >
+              <span className="truncate">{authorLabel}</span>
+              {firstTagLabel ? (
+                <>
+                  <span className="opacity-60">·</span>
+                  <span className="shrink-0 opacity-85">{firstTagLabel}</span>
+                </>
+              ) : null}
+            </button>
+
+            <div className="pointer-events-auto flex shrink-0 items-center gap-1">
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation()
+                  window.open(post.url, '_blank', 'noreferrer')
+                }}
+                aria-label={t('post.openOnX')}
+                title={t('post.openOnX')}
+                className="flex size-7 items-center justify-center rounded-full bg-white/90 text-[#111113] shadow-xs ring-1 ring-black/[0.06] transition-colors hover:bg-white dark:bg-[#1c1c20]/90 dark:text-[#f5f5f7] dark:ring-white/[0.14]"
+              >
+                <ArrowUpRight className="size-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation()
+                  if (readOnly) triggerPublicDownload(post.id)
+                  else triggerDownload(post.id)
+                }}
+                aria-label={t('post.downloadMedia')}
+                title={t('post.downloadMedia')}
+                className="flex size-7 items-center justify-center rounded-full bg-white/90 text-[#111113] shadow-xs ring-1 ring-black/[0.06] transition-colors hover:bg-white dark:bg-[#1c1c20]/90 dark:text-[#f5f5f7] dark:ring-white/[0.14]"
+              >
+                <Download className="size-3.5" />
+              </button>
+              {!readOnly && onDelete ? (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    onDelete(post)
+                  }}
+                  aria-label={t('common.delete')}
+                  title={t('common.delete')}
+                  className="flex size-7 items-center justify-center rounded-full bg-white/90 text-[#111113] shadow-xs ring-1 ring-black/[0.06] transition-colors hover:bg-destructive hover:text-destructive-foreground dark:bg-[#1c1c20]/90 dark:text-[#f5f5f7] dark:ring-white/[0.14] dark:hover:bg-destructive dark:hover:text-destructive-foreground"
+                >
+                  <Trash2 className="size-3.5" />
+                </button>
+              ) : null}
+            </div>
+          </div>
+
+          {/* Touch-friendly subtle action trigger on mobile (< sm) */}
+          <div className="absolute right-2 bottom-2 z-20 sm:hidden">
+            <CardActionsMenu
+              post={post}
+              onOpen={onOpen}
+              onDelete={onDelete}
+              onRestore={onRestore}
+              isTrash={isTrash}
+              readOnly={readOnly}
+              triggerClassName="flex size-7 items-center justify-center rounded-full bg-black/58 text-white backdrop-blur-md ring-1 ring-white/15"
+            />
+          </div>
+        </>
+      ) : null}
+    </div>
+  )
+}
+
+function TrashActionFooter({
+  post,
+  authorLabel,
+  onRestore,
+  onDelete,
+}: {
+  post: Post
+  authorLabel: string
+  onRestore?: (post: Post) => void
+  onDelete?: (post: Post) => void
+}) {
+  const { t } = useI18n()
+  return (
+    <div className="flex flex-col gap-1.5 rounded-b-[14px] border-x border-b border-border bg-card p-2">
+      <div className="truncate px-0.5 text-[11px] font-medium text-muted-foreground">
+        {authorLabel}
+      </div>
+      <div className="flex items-center gap-1.5">
+        {onRestore ? (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation()
+              onRestore(post)
+            }}
+            className="inline-flex h-7 flex-1 items-center justify-center gap-1 rounded-[7px] bg-secondary px-2 text-[11.5px] font-medium text-foreground transition-colors hover:bg-border/80"
+          >
+            <RotateCcw className="size-3 shrink-0" />
+            <span className="truncate">{t('trash.restore')}</span>
+          </button>
+        ) : null}
+        {onDelete ? (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation()
+              onDelete(post)
+            }}
+            aria-label={t('trash.deletePermanently')}
+            title={t('trash.deletePermanently')}
+            className="inline-flex h-7 shrink-0 items-center justify-center gap-1 rounded-[7px] bg-destructive/10 px-2 text-[11.5px] font-medium text-destructive transition-colors hover:bg-destructive hover:text-destructive-foreground"
+          >
+            <Trash2 className="size-3 shrink-0" />
+          </button>
         ) : null}
       </div>
-
-      {/* Bottom-left hover "View details" pill */}
-      {!isVideo ? (
-        <button
-          type="button"
-          onClick={() => onOpen(post)}
-          className="absolute bottom-2.5 left-2.5 z-20 hidden h-8 items-center rounded-full bg-white/94 px-3 text-[12px] font-semibold text-[#111113] opacity-0 shadow-md ring-1 ring-black/[0.06] transition-opacity duration-100 hover:bg-white group-hover:opacity-100 dark:bg-[#f5f5f7] dark:text-[#0d0d0f] sm:inline-flex"
-        >
-          {t('post.viewDetails')}
-        </button>
-      ) : null}
     </div>
   )
 }
@@ -443,6 +566,8 @@ export const PostCard = memo(function PostCard({
   post,
   onOpen,
   onDelete,
+  onRestore,
+  isTrash = false,
   tagColor,
   className,
   readOnly,
@@ -459,11 +584,11 @@ export const PostCard = memo(function PostCard({
   )
   const hasMedia = mediaList.length > 0
   const firstMedia = mediaList[0]
+  const annotationCount = post.annotation_count ?? 0
 
   const cleanedText = useMemo(() => cleanPreviewText(post.text), [post.text])
   const handle = post.author_handle?.replace(/^@/, '')
   const authorLabel = handle ? `@${handle}` : post.author_name || t('common.unknownAuthor')
-  const authorInitial = (post.author_name || handle || 'X').charAt(0).toUpperCase()
   const firstTag = post.tags[0]
   const firstTagLabel = firstTag ? formatTagName(firstTag) : undefined
   const extraTags = post.tags.length > 1 ? post.tags.length - 1 : 0
@@ -482,7 +607,7 @@ export const PostCard = memo(function PostCard({
     : t('post.authorKind', { author: authorLabel, kind: kindLabel })
 
   // ---------------------------------------------------------------------------
-  // Horizontal List Variant (Compact Archive Management Row)
+  // Horizontal List Variant
   // ---------------------------------------------------------------------------
   if (variant === 'list') {
     const firstIsVideo = isVideoMedia(firstMedia)
@@ -500,7 +625,7 @@ export const PostCard = memo(function PostCard({
         <button
           type="button"
           onClick={() => onOpen(post)}
-          className="relative h-[74px] w-[92px] shrink-0 overflow-hidden rounded-[10px] bg-secondary after:pointer-events-none after:absolute after:inset-0 after:z-10 after:rounded-[inherit] after:ring-1 after:ring-inset after:ring-black/[0.08] dark:after:bg-black/[0.03] dark:after:ring-white/[0.12] sm:h-[84px] sm:w-[104px]"
+          className="relative h-[74px] w-[92px] shrink-0 overflow-hidden rounded-[10px] bg-secondary after:pointer-events-none after:absolute after:inset-0 after:z-10 after:rounded-[inherit] after:ring-1 after:ring-inset after:ring-black/[0.08] dark:after:ring-white/[0.12] sm:h-[84px] sm:w-[104px]"
           aria-label={t('post.viewDetails')}
         >
           {thumbSrc ? (
@@ -570,6 +695,15 @@ export const PostCard = memo(function PostCard({
                 </span>
               </>
             ) : null}
+            {annotationCount > 0 ? (
+              <>
+                <span className="opacity-40">·</span>
+                <span className="inline-flex items-center gap-0.5 font-mono text-[11px] tabular-nums text-foreground">
+                  <MapPin className="size-3" />
+                  {annotationCount}
+                </span>
+              </>
+            ) : null}
           </div>
 
           <button
@@ -601,241 +735,175 @@ export const PostCard = memo(function PostCard({
           )}
         </div>
 
-        {/* Mobile visible compact actions */}
-        <div className="flex shrink-0 items-center gap-1 sm:hidden">
-          {!failed ? (
+        <div className="flex shrink-0 items-center gap-1.5">
+          {!isTrash && !failed ? (
             <button
               type="button"
               onClick={() =>
                 readOnly ? triggerPublicDownload(post.id) : triggerDownload(post.id)
               }
-              aria-label={t('post.downloadMedia')}
-              className="flex size-9 items-center justify-center rounded-lg border border-border bg-background text-muted-foreground hover:text-foreground"
+              className="hidden h-8 items-center gap-1 rounded-lg border border-border bg-background px-2.5 text-xs text-foreground transition-colors hover:border-border-strong hover:bg-secondary sm:inline-flex"
             >
-              <Download className="size-4" />
+              <Download className="size-3.5" />
+              <span>{t('common.download')}</span>
             </button>
           ) : null}
-          <CardActionsMenu
-            post={post}
-            onOpen={onOpen}
-            onDelete={onDelete}
-            readOnly={readOnly}
-            triggerClassName="flex size-9 items-center justify-center rounded-lg border border-border bg-background text-muted-foreground hover:text-foreground"
-          />
-        </div>
-
-        {/* Desktop actions */}
-        <div className="hidden shrink-0 items-center gap-4 sm:flex">
-          <span className="font-mono text-[12px] tabular-nums text-subtle">
-            {sizeText ? `${kindLabel} · ${sizeText}` : kindLabel}
-          </span>
-          <div className="flex items-center gap-1.5">
-            {!failed ? (
-              <button
-                type="button"
-                onClick={() =>
-                  readOnly ? triggerPublicDownload(post.id) : triggerDownload(post.id)
-                }
-                className="inline-flex h-8 items-center gap-1 rounded-lg border border-border bg-background px-2.5 text-xs text-foreground transition-colors hover:border-border-strong hover:bg-secondary"
-              >
-                <Download className="size-3.5" />
-                <span>{t('common.download')}</span>
-              </button>
-            ) : null}
+          {isTrash && onRestore ? (
+            <button
+              type="button"
+              onClick={() => onRestore(post)}
+              className="inline-flex h-8 items-center gap-1 rounded-lg border border-border bg-background px-2.5 text-xs text-foreground transition-colors hover:border-border-strong hover:bg-secondary"
+            >
+              <RotateCcw className="size-3.5" />
+              <span>{t('trash.restore')}</span>
+            </button>
+          ) : (
             <button
               type="button"
               onClick={() => onOpen(post)}
-              className="inline-flex h-8 items-center gap-1 rounded-lg border border-border bg-background px-2.5 text-xs text-foreground transition-colors hover:border-border-strong hover:bg-secondary"
+              className="hidden h-8 items-center gap-1 rounded-lg border border-border bg-background px-2.5 text-xs text-foreground transition-colors hover:border-border-strong hover:bg-secondary sm:inline-flex"
             >
               <Maximize2 className="size-3" />
               <span>{t('post.detailsShort')}</span>
             </button>
-            {!readOnly && onDelete ? (
-              <button
-                type="button"
-                onClick={() => onDelete(post)}
-                aria-label={t('common.delete')}
-                className="flex size-8 items-center justify-center rounded-lg border border-transparent text-muted-foreground transition-colors hover:border-destructive/30 hover:bg-destructive/10 hover:text-destructive"
-              >
-                <Trash2 className="size-3.5" />
-              </button>
-            ) : null}
-          </div>
+          )}
+          {!readOnly && onDelete ? (
+            <button
+              type="button"
+              onClick={() => onDelete(post)}
+              aria-label={isTrash ? t('trash.deletePermanently') : t('common.delete')}
+              className="flex size-8 items-center justify-center rounded-lg border border-transparent text-muted-foreground transition-colors hover:border-destructive/30 hover:bg-destructive/10 hover:text-destructive"
+            >
+              <Trash2 className="size-3.5" />
+            </button>
+          ) : null}
         </div>
       </article>
     )
   }
 
   // ---------------------------------------------------------------------------
-  // Frameless Mobbin × TopInspo Grid Tile
+  // Spatial Minimal Borderless Grid Card (rounded-[14px])
   // ---------------------------------------------------------------------------
   const isBareFailed = failed && !hasMedia && !cleanedText
+  const canDragToSidebar = !readOnly && !isTrash
 
   return (
-    <article className={cn('group flex w-full flex-col self-start', className)}>
+    <article
+      data-post-id={post.id}
+      draggable={canDragToSidebar}
+      onDragStart={
+        canDragToSidebar
+          ? (e) => {
+              e.dataTransfer.setData(KEPTRA_POST_DRAG_MIME, post.id)
+              e.dataTransfer.effectAllowed = 'copyMove'
+            }
+          : undefined
+      }
+      className={cn(
+        'group spatial-card flex w-full flex-col self-start rounded-[14px] hover:-translate-y-0.5',
+        className,
+      )}
+    >
       {hasMedia ? (
         <PostMedia
           post={post}
           onOpen={onOpen}
           readOnly={readOnly}
           onDelete={onDelete}
+          onRestore={onRestore}
+          isTrash={isTrash}
           altText={altText}
+          authorLabel={authorLabel}
+          firstTagLabel={firstTagLabel}
+          annotationCount={annotationCount}
         />
       ) : isBareFailed ? (
-        /* Integrated soft-destructive card for failed downloads without media/text */
-        <button
-          type="button"
-          onClick={() => onOpen(post)}
-          title={errInfo?.detail}
-          className="relative flex min-h-[168px] w-full flex-col justify-between rounded-[13px] border border-[#f4c7c9] bg-[#fdecec]/60 p-4 text-left transition-colors duration-100 hover:border-[#e6a4a7] dark:border-[#5c2b2b] dark:bg-[#2a1717] sm:min-h-[192px] sm:rounded-[16px] sm:p-5"
-        >
-          <div>
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#fdecec] px-2 py-0.5 text-[11px] font-medium text-[#a91d22] dark:bg-[#3b1c1c] dark:text-[#ff948e]">
-              <AlertTriangle className="size-3 shrink-0" />
-              {t('post.downloadFailedBadge')}
-            </span>
-            <p className="mt-3 line-clamp-2 text-[13.5px] font-medium leading-relaxed text-[#7f1d1d] dark:text-[#fca5a5]">
-              {errInfo?.summary || t('post.cannotParseLink')}
-            </p>
-          </div>
-          <span className="mt-4 font-mono text-[10.5px] tracking-[0.06em] text-[#a91d22]/80 dark:text-[#ff948e]/80">
-            {dateLabel ? `FAILED · ${dateLabel}` : t('post.clickToRetry')}
-          </span>
-        </button>
-      ) : (
-        /* Clean Pure-Text Card */
-        <button
-          type="button"
-          onClick={() => onOpen(post)}
-          className="relative flex min-h-[180px] w-full flex-col justify-between rounded-[13px] border border-border bg-[#f7f7f9] p-5 text-left transition-colors duration-100 hover:border-border-strong hover:bg-[#f2f2f5] dark:bg-[#161618] dark:hover:bg-[#1b1b1e] sm:min-h-[210px] sm:rounded-[16px] sm:p-6"
-        >
-          <p className="line-clamp-6 break-words whitespace-pre-wrap text-pretty text-[14.5px] leading-[1.68] text-foreground sm:text-[15px]">
-            {cleanedText || t('post.textPostPlaceholder')}
-          </p>
-          <div className="mt-4 flex items-center justify-between gap-2 text-[11px] text-subtle">
-            <span>{t('kind.pureText')}</span>
-            <span className="tabular-nums" title={dateTitle || undefined}>
-              {dateLabel}
-            </span>
-          </div>
-        </button>
-      )}
-
-      {failed && !isBareFailed && errInfo ? (
-        <div
-          className="mt-2 flex items-start gap-1.5 rounded-lg border border-[#f4c7c9] bg-[#fdecec] px-2.5 py-1.5 text-[11px] text-[#a91d22] dark:border-[#5c2b2b] dark:bg-[#3b1c1c] dark:text-[#ff948e]"
-          title={errInfo.detail}
-        >
-          <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
-          <span className="line-clamp-2 min-w-0">{errInfo.summary}</span>
-        </div>
-      ) : null}
-
-      {/* Clean Outside Micro-Caption Row (2-line airy layout on mobile, single row on sm+) */}
-      <div className="flex flex-col gap-1 px-0.5 pt-2 sm:flex-row sm:items-start sm:justify-between sm:gap-2 sm:px-1 sm:pt-2.5">
-        <div className="flex min-w-0 flex-1 items-center justify-between gap-1 sm:items-start sm:gap-2">
+        <div className="relative w-full">
+          <AnnotationBadge count={annotationCount} />
           <button
             type="button"
             onClick={() => onOpen(post)}
-            className="flex min-w-0 flex-1 items-start gap-2 text-left outline-none"
-          >
-            <AuthorAvatarBadge
-              src={post.author_avatar}
-              initial={authorInitial}
-              className="mt-0.5 hidden sm:flex"
-            />
-            <div className="min-w-0 flex-1">
-              {hasMedia && cleanedText ? (
-                <div className="truncate text-[12.5px] font-medium leading-snug text-foreground sm:text-[13px]">
-                  {cleanedText}
-                </div>
-              ) : (
-                <div className="truncate text-[12.5px] font-medium leading-snug text-foreground sm:text-[13px]">
-                  {authorLabel}
-                </div>
-              )}
-              <div className="mt-0.5 hidden items-center gap-1.5 truncate text-[11.5px] text-muted-foreground sm:flex">
-                {hasMedia && cleanedText ? (
-                  <span className="truncate">{authorLabel}</span>
-                ) : (
-                  <span className="shrink-0">{kindLabel}</span>
-                )}
-                {dateLabel ? (
-                  <>
-                    <span aria-hidden="true" className="text-subtle">·</span>
-                    <span
-                      className="shrink-0 font-mono text-[10.5px] tabular-nums"
-                      title={dateTitle}
-                    >
-                      {dateLabel}
-                    </span>
-                  </>
-                ) : null}
-              </div>
-              {post.note ? (
-                <p className="mt-1 hidden line-clamp-1 text-[11.5px] text-subtle sm:block">
-                  {post.note}
-                </p>
-              ) : null}
-            </div>
-          </button>
-
-          {/* Mobile-only card actions trigger on row 1 */}
-          <CardActionsMenu
-            post={post}
-            onOpen={onOpen}
-            onDelete={onDelete}
-            readOnly={readOnly}
-            triggerClassName="flex size-8 -mr-1.5 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground sm:hidden"
-          />
-        </div>
-
-        {/* Mobile row 2: @handle · date + compact tag pill */}
-        <div className="flex min-w-0 items-center justify-between gap-1.5 sm:hidden">
-          <div className="flex min-w-0 items-center gap-1 text-[11px] text-muted-foreground">
-            {hasMedia && cleanedText ? (
-              <span className="truncate">{authorLabel}</span>
-            ) : (
-              <span className="shrink-0">{kindLabel}</span>
+            title={errInfo?.detail}
+            className={cn(
+              'relative flex min-h-[164px] w-full flex-col justify-between border border-[#f4c7c9] bg-[#fdecec]/65 p-4 text-left transition-colors duration-150 hover:border-[#e6a4a7] dark:border-[#5c2b2b] dark:bg-[#2a1717]',
+              isTrash ? 'rounded-t-[14px] border-b-0' : 'rounded-[14px]',
             )}
-            {dateLabel ? (
-              <>
-                <span aria-hidden="true" className="text-subtle">·</span>
-                <span
-                  className="shrink-0 font-mono text-[10.5px] tabular-nums"
-                  title={dateTitle}
-                >
-                  {dateLabel}
-                </span>
-              </>
-            ) : null}
-          </div>
-          {firstTagLabel ? (
-            <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-secondary px-1.5 py-0.5 text-[10px] text-muted-foreground">
-              {tagDot ? (
-                <span
-                  className="size-1.5 shrink-0 rounded-full"
-                  style={{ backgroundColor: tagDot }}
-                />
-              ) : null}
-              <span className="max-w-[56px] truncate">{firstTagLabel}</span>
+          >
+            <div>
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#fdecec] px-2 py-0.5 text-[11px] font-medium text-[#a91d22] dark:bg-[#3b1c1c] dark:text-[#ff948e]">
+                <AlertTriangle className="size-3 shrink-0" />
+                {t('post.downloadFailedBadge')}
+              </span>
+              <p className="mt-3 line-clamp-3 text-[13px] font-medium leading-relaxed text-[#7f1d1d] dark:text-[#fca5a5]">
+                {errInfo?.summary || t('post.cannotParseLink')}
+              </p>
+            </div>
+            <span className="mt-4 font-mono text-[10.5px] tracking-[0.04em] text-[#a91d22]/80 dark:text-[#ff948e]/80">
+              {dateLabel ? `FAILED · ${dateLabel}` : t('post.clickToRetry')}
             </span>
+          </button>
+          {!isTrash && !readOnly && onDelete ? (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation()
+                onDelete(post)
+              }}
+              aria-label={t('common.delete')}
+              className="absolute right-2.5 bottom-2.5 z-20 flex size-7 items-center justify-center rounded-full bg-card/90 text-muted-foreground opacity-100 shadow-xs ring-1 ring-border transition-opacity hover:bg-destructive hover:text-destructive-foreground sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100"
+            >
+              <Trash2 className="size-3.5" />
+            </button>
           ) : null}
         </div>
+      ) : (
+        /* Minimal Pure-Text Card */
+        <div className="relative w-full">
+          <AnnotationBadge count={annotationCount} />
+          <button
+            type="button"
+            onClick={() => onOpen(post)}
+            className={cn(
+              'relative flex min-h-[172px] w-full flex-col justify-between border border-border/80 bg-card p-4 text-left transition-colors duration-150 hover:border-border-strong dark:bg-[#151518]',
+              isTrash ? 'rounded-t-[14px] border-b-0' : 'rounded-[14px]',
+            )}
+          >
+            <p className="line-clamp-6 break-words whitespace-pre-wrap text-pretty text-[13.5px] leading-[1.62] text-foreground sm:text-[14px]">
+              {cleanedText || t('post.textPostPlaceholder')}
+            </p>
+            <div className="mt-4 flex items-center justify-between gap-2 text-[11px] text-subtle">
+              <span className="truncate font-medium">{authorLabel}</span>
+              <span className="shrink-0 font-mono tabular-nums" title={dateTitle || undefined}>
+                {dateLabel}
+              </span>
+            </div>
+          </button>
+          {!isTrash && !readOnly && onDelete ? (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation()
+                onDelete(post)
+              }}
+              aria-label={t('common.delete')}
+              className="absolute right-2.5 bottom-2.5 z-20 flex size-7 items-center justify-center rounded-full bg-secondary/95 text-muted-foreground opacity-100 shadow-xs ring-1 ring-border transition-opacity hover:bg-destructive hover:text-destructive-foreground sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100"
+            >
+              <Trash2 className="size-3.5" />
+            </button>
+          ) : null}
+        </div>
+      )}
 
-        {/* Desktop tag pill */}
-        {firstTagLabel ? (
-          <span className="mt-0.5 hidden shrink-0 items-center gap-1 rounded-full bg-secondary px-2 py-0.5 text-[11px] text-muted-foreground sm:inline-flex">
-            {tagDot ? (
-              <span
-                className="size-1.5 shrink-0 rounded-full"
-                style={{ backgroundColor: tagDot }}
-              />
-            ) : null}
-            <span className="max-w-[76px] truncate">{firstTagLabel}</span>
-          </span>
-        ) : null}
-      </div>
+      {/* Trash Action Bar (Restore / Delete Permanently) */}
+      {isTrash && !readOnly ? (
+        <TrashActionFooter
+          post={post}
+          authorLabel={authorLabel}
+          onRestore={onRestore}
+          onDelete={onDelete}
+        />
+      ) : null}
     </article>
   )
 })

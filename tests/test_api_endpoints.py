@@ -547,16 +547,31 @@ class ApiEndpointsIntegrationTests(unittest.TestCase):
                 "POST",
                 "/api/posts/bulk",
                 headers=self.bearer,
-                json_body={"ids": ["1002"], "action": "delete"},
+                json_body={"ids": ["1002"], "action": "delete", "permanent": True},
             )
         )
         self.assertEqual(st, 200)
         self.assertIsNone(db.get_post("1002"))
 
-        st, _, _ = asyncio.run(
+        # Default DELETE is soft delete (preserves files); permanent=true removes row & files
+        st, _, body = asyncio.run(
             asgi_request(self.asgi, "DELETE", "/api/posts/1001", headers=self.bearer)
         )
         self.assertEqual(st, 200)
+        self.assertEqual(json.loads(body), {"deleted": True, "soft": True, "id": "1001"})
+        self.assertTrue((self.media_dir / "1001").exists())
+
+        st, _, body = asyncio.run(
+            asgi_request(
+                self.asgi,
+                "DELETE",
+                "/api/posts/1001",
+                query_string="permanent=true",
+                headers=self.bearer,
+            )
+        )
+        self.assertEqual(st, 200)
+        self.assertEqual(json.loads(body), {"deleted": True, "soft": False, "id": "1001"})
         self.assertFalse((self.media_dir / "1001").exists())
 
         # Tag validation edge cases

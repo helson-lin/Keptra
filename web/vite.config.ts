@@ -22,7 +22,7 @@ export default defineConfig({
       },
     },
   },
-  base: '/static/',
+  base: process.env.VITE_BASE ?? '/static/',
   server: {
     host: '127.0.0.1',
     port: 5173,

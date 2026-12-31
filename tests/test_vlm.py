@@ -314,7 +314,7 @@ class VlmEndToEndBddTests(unittest.TestCase):
         self.conn.commit()
 
         db.init_db()
-        self.assertEqual(int(self.conn.execute("PRAGMA user_version").fetchone()[0]), 4)
+        self.assertEqual(int(self.conn.execute("PRAGMA user_version").fetchone()[0]), db.SCHEMA_VERSION)
         self.assertTrue(db._has_column(self.conn, "posts", "visual_caption"))
         self.assertTrue(db._has_column(self.conn, "posts", "vlm_analyzed_at"))
 

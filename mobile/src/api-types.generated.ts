@@ -12,6 +12,9 @@ export type AspectKey = 'landscape' | 'portrait' | 'square' | 'tall'
 export type VlmTagMode = 'existing_only' | 'allow_new' | 'off'
 export type TunnelProvider = 'cloudflared' | 'frpc'
 export type TunnelRunStatus = 'stopped' | 'starting' | 'running' | 'error'
+export type AnnotationShape = 'pin' | 'rect' | 'wave'
+export type DeletedFilter = 'exclude' | 'only'
+export type SinceFilter = 'today' | '7d'
 
 export interface MediaItem {
   id?: number
@@ -54,6 +57,8 @@ export interface Post {
   source?: string | null
   tagged_at?: string | null
   added_at?: string | null
+  deleted_at?: string | null
+  annotation_count?: number
   total_size?: number | null
   size_bytes?: number | null
   has_video?: boolean | number | null
@@ -69,6 +74,110 @@ export interface PostsPage {
   limit: number
   offset: number
   color_applied?: string | null
+}
+
+export interface DeletePostResult {
+  deleted: boolean
+  soft: boolean
+  id: string
+}
+
+export interface TrashEmptyResult {
+  purged: number
+}
+
+export interface MediaAnnotation {
+  id: string
+  post_id: string
+  media_position: number
+  shape: AnnotationShape
+  x: number
+  y: number
+  w: number
+  h: number
+  text: string
+  color?: string | null
+  created_at: string
+  updated_at: string
+}
+
+export interface MediaAnnotationsResponse {
+  annotations: MediaAnnotation[]
+}
+
+export interface MediaAnnotationCreateRequest {
+  media_position?: number
+  shape?: AnnotationShape
+  x: number
+  y: number
+  w?: number
+  h?: number
+  text?: string
+  color?: string | null
+}
+
+export interface MediaAnnotationPatchRequest {
+  media_position?: number | null
+  shape?: AnnotationShape | null
+  x?: number | null
+  y?: number | null
+  w?: number | null
+  h?: number | null
+  text?: string | null
+  color?: string | null
+}
+
+export interface CanvasNode {
+  board_key: string
+  post_id: string
+  x: number
+  y: number
+  z_index: number
+  updated_at: string
+}
+
+export interface CanvasNodeInput {
+  post_id: string
+  x: number
+  y: number
+  z_index?: number
+}
+
+export interface CanvasNodesUpsertRequest {
+  board_key?: string
+  nodes?: CanvasNodeInput[]
+}
+
+export interface CanvasNote {
+  id: string
+  board_key: string
+  x: number
+  y: number
+  text: string
+  color?: string | null
+  created_at: string
+  updated_at: string
+}
+
+export interface CanvasNoteCreateRequest {
+  board_key?: string
+  x: number
+  y: number
+  text?: string
+  color?: string | null
+}
+
+export interface CanvasNotePatchRequest {
+  x?: number | null
+  y?: number | null
+  text?: string | null
+  color?: string | null
+}
+
+export interface CanvasStateResponse {
+  board_key: string
+  nodes: CanvasNode[]
+  notes: CanvasNote[]
 }
 
 export interface Tag {
@@ -240,6 +349,7 @@ export interface BulkPostsRequest {
   ids?: string[]
   action?: string | null
   tags?: string[]
+  permanent?: boolean
 }
 
 export interface TagCreateRequest {

@@ -12,7 +12,7 @@ from .config import DB_PATH
 _local = threading.local()
 _write_lock = threading.Lock()
 
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS posts (
@@ -39,7 +39,8 @@ CREATE TABLE IF NOT EXISTS posts (
     error            TEXT,
     source           TEXT,
     tagged_at        TEXT,
-    added_at         TEXT
+    added_at         TEXT,
+    deleted_at       TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_posts_status_created ON posts(status, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_posts_status_added ON posts(status, added_at DESC);
@@ -96,6 +97,46 @@ CREATE TABLE IF NOT EXISTS jobs (
 CREATE INDEX IF NOT EXISTS idx_jobs_status ON jobs(status);
 CREATE INDEX IF NOT EXISTS idx_jobs_created ON jobs(created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_jobs_post_status ON jobs(post_id, status);
+
+CREATE TABLE IF NOT EXISTS media_annotations (
+    id             TEXT PRIMARY KEY,
+    post_id        TEXT NOT NULL,
+    media_position INTEGER NOT NULL DEFAULT 0,
+    shape          TEXT NOT NULL DEFAULT 'pin',
+    x              REAL NOT NULL,
+    y              REAL NOT NULL,
+    w              REAL NOT NULL DEFAULT 0.0,
+    h              REAL NOT NULL DEFAULT 0.0,
+    text           TEXT NOT NULL DEFAULT '',
+    color          TEXT DEFAULT '#ffffff',
+    created_at     TEXT NOT NULL,
+    updated_at     TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_media_annotations_post
+    ON media_annotations(post_id, media_position, created_at);
+
+CREATE TABLE IF NOT EXISTS canvas_nodes (
+    board_key   TEXT NOT NULL DEFAULT 'all',
+    post_id     TEXT NOT NULL,
+    x           REAL NOT NULL,
+    y           REAL NOT NULL,
+    z_index     INTEGER NOT NULL DEFAULT 0,
+    updated_at  TEXT NOT NULL,
+    PRIMARY KEY (board_key, post_id)
+);
+
+CREATE TABLE IF NOT EXISTS canvas_notes (
+    id          TEXT PRIMARY KEY,
+    board_key   TEXT NOT NULL DEFAULT 'all',
+    x           REAL NOT NULL,
+    y           REAL NOT NULL,
+    text        TEXT NOT NULL DEFAULT '',
+    color       TEXT DEFAULT '#ffffff',
+    created_at  TEXT NOT NULL,
+    updated_at  TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_canvas_notes_board
+    ON canvas_notes(board_key, created_at);
 """
 
 FTS_SCHEMA = """
@@ -247,6 +288,11 @@ def _run_migrations(conn: sqlite3.Connection) -> None:
             # Older SQLite builds without FTS5/trigram cleanly fall back to LIKE.
             pass
 
+    # Migration 5: soft-delete column + index (new v5 tables are created by SCHEMA above).
+    if not _has_column(conn, "posts", "deleted_at"):
+        conn.execute("ALTER TABLE posts ADD COLUMN deleted_at TEXT")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_posts_deleted ON posts(deleted_at)")
+
     if version < SCHEMA_VERSION:
         conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
 
@@ -292,12 +338,12 @@ def upsert_post(post: dict) -> None:
         "author_verified", "text", "lang", "created_at", "favorite_count",
         "reply_count", "media_kind", "duration", "width", "height",
         "poster_path", "note", "visual_caption", "vlm_analyzed_at",
-        "status", "error", "source", "tagged_at", "added_at",
+        "status", "error", "source", "tagged_at", "added_at", "deleted_at",
     ]
     values = {c: post.get(c) for c in cols}
     values["added_at"] = values["added_at"] or now()
     placeholders = ", ".join(f":{c}" for c in cols)
-    preserve_cols = {"visual_caption", "vlm_analyzed_at"}
+    preserve_cols = {"visual_caption", "vlm_analyzed_at", "deleted_at"}
     update_parts = []
     for c in cols:
         if c == "id":
@@ -334,6 +380,7 @@ def list_posts_for_visual_analysis(
 ) -> list[sqlite3.Row]:
     where = [
         "p.status = 'ready'",
+        "p.deleted_at IS NULL",
         "EXISTS (SELECT 1 FROM media m WHERE m.post_id = p.id AND (m.kind = 'image' OR p.poster_path IS NOT NULL OR m.kind = 'video'))",
     ]
     if not force:
@@ -354,6 +401,7 @@ def count_posts_missing_visual() -> int:
         """
         SELECT COUNT(*) AS c FROM posts p
         WHERE p.status = 'ready'
+          AND p.deleted_at IS NULL
           AND (p.vlm_analyzed_at IS NULL OR TRIM(p.vlm_analyzed_at) = '')
           AND EXISTS (
               SELECT 1 FROM media m
@@ -393,7 +441,7 @@ def get_media(post_id: str) -> list[sqlite3.Row]:
 def get_media_by_id(media_id: int) -> sqlite3.Row | None:
     return query_one(
         """
-        SELECT m.*, p.poster_path, p.status AS post_status
+        SELECT m.*, p.poster_path, p.status AS post_status, p.deleted_at AS post_deleted_at
         FROM media m
         JOIN posts p ON p.id = m.post_id
         WHERE m.id = ?
@@ -423,7 +471,7 @@ def get_media_by_ids(media_ids: list[int]) -> list[sqlite3.Row]:
                p.url AS post_url, p.author_handle, p.author_name, p.source AS post_source
         FROM media m
         JOIN posts p ON p.id = m.post_id
-        WHERE m.id IN ({placeholders})
+        WHERE m.id IN ({placeholders}) AND p.deleted_at IS NULL
         """,
         cleaned,
     )
@@ -441,7 +489,7 @@ def update_media_swatches(media_id: int, swatches: list[str] | str | None) -> No
 def list_media_for_palette_backfill(
     *, limit: int = 200, force: bool = False, before_id: int | None = None
 ) -> list[sqlite3.Row]:
-    where = ["p.status = 'ready'"]
+    where = ["p.status = 'ready'", "p.deleted_at IS NULL"]
     params: list[Any] = []
     if not force:
         where.append("(m.swatches IS NULL OR TRIM(m.swatches) = '')")
@@ -481,7 +529,7 @@ def get_palette_stats() -> dict[str, int]:
                 THEN 1 ELSE 0 END), 0) AS missing_swatches
         FROM media m
         JOIN posts p ON p.id = m.post_id
-        WHERE p.status = 'ready'
+        WHERE p.status = 'ready' AND p.deleted_at IS NULL
         """
     )
     if not row:
@@ -529,9 +577,35 @@ def _aspect_ratio_sql(alias: str, aspect: str) -> str | None:
     return None
 
 
+def soft_delete_post(post_id: str) -> str | None:
+    """Mark a post as soft-deleted, preserving media, annotations, and canvas coordinates."""
+    row = get_post(post_id)
+    if not row:
+        return None
+    ts = now()
+    execute("UPDATE posts SET deleted_at=? WHERE id=?", (ts, post_id))
+    return ts
+
+
+def restore_post(post_id: str) -> sqlite3.Row | None:
+    """Clear deleted_at on a soft-deleted post and return the restored row."""
+    row = get_post(post_id)
+    if not row:
+        return None
+    execute("UPDATE posts SET deleted_at=NULL WHERE id=?", (post_id,))
+    return get_post(post_id)
+
+
+def list_trashed_posts() -> list[sqlite3.Row]:
+    """Return all soft-deleted posts ordered by deletion time descending."""
+    return query("SELECT * FROM posts WHERE deleted_at IS NOT NULL ORDER BY deleted_at DESC")
+
+
 def delete_post_records(post_id: str) -> None:
-    """Atomically remove post_tags, media and post rows in one transaction."""
+    """Atomically remove annotations, canvas nodes, post_tags, media and post rows."""
     with transaction() as conn:
+        conn.execute("DELETE FROM media_annotations WHERE post_id=?", (post_id,))
+        conn.execute("DELETE FROM canvas_nodes WHERE post_id=?", (post_id,))
         conn.execute("DELETE FROM post_tags WHERE post_id=?", (post_id,))
         conn.execute("DELETE FROM media WHERE post_id=?", (post_id,))
         conn.execute("DELETE FROM posts WHERE id=?", (post_id,))
@@ -554,6 +628,7 @@ def query_posts_rows(
     has_note: bool = False,
     search_note: bool = False,
     added_after: str | None = None,
+    deleted: str = "exclude",
 ) -> tuple[int, list[sqlite3.Row], dict[str, list[str]], dict[str, list[sqlite3.Row]]]:
     """Query filtered/sorted posts with batch-loaded tags and media."""
     from .palette import min_color_distance, normalize_hex_color, parse_swatches
@@ -563,6 +638,11 @@ def query_posts_rows(
     params: list[Any] = []
     if only_ready:
         where.append("p.status = 'ready'")
+        where.append("p.deleted_at IS NULL")
+    elif deleted == "only":
+        where.append("p.deleted_at IS NOT NULL")
+    else:
+        where.append("p.deleted_at IS NULL")
     if has_note:
         where.append("TRIM(COALESCE(p.note, '')) != ''")
     if added_after:
@@ -743,7 +823,7 @@ def list_authors(limit: int = 40) -> list[dict]:
     rows = query(
         """
         SELECT author_handle, author_name, author_avatar, COUNT(*) AS count
-        FROM posts WHERE author_handle IS NOT NULL
+        FROM posts WHERE author_handle IS NOT NULL AND deleted_at IS NULL
         GROUP BY author_handle ORDER BY count DESC LIMIT ?
         """,
         (limit,),
@@ -760,15 +840,18 @@ def get_stats_summary() -> dict[str, Any]:
             COALESCE(SUM(CASE WHEN status='failed' THEN 1 ELSE 0 END), 0) AS failed,
             MAX(added_at) AS last_added
         FROM posts
+        WHERE deleted_at IS NULL
         """
     )
     media_stats = query_one(
         """
         SELECT
-            COALESCE(SUM(filesize), 0) AS size,
-            COUNT(DISTINCT CASE WHEN kind='video' THEN post_id END) AS videos,
-            COALESCE(SUM(CASE WHEN kind='image' THEN 1 ELSE 0 END), 0) AS images
-        FROM media
+            COALESCE(SUM(m.filesize), 0) AS size,
+            COUNT(DISTINCT CASE WHEN m.kind='video' THEN m.post_id END) AS videos,
+            COALESCE(SUM(CASE WHEN m.kind='image' THEN 1 ELSE 0 END), 0) AS images
+        FROM media m
+        JOIN posts p ON p.id = m.post_id
+        WHERE p.deleted_at IS NULL
         """
     )
     queued = query_one(
@@ -872,7 +955,7 @@ def tag_counts(*, only_ready: bool = False) -> list[dict]:
         rows = query(
             """
             SELECT t.id, t.name, t.color, t.kind,
-                   COUNT(CASE WHEN p.status = 'ready' THEN 1 END) AS count
+                   COUNT(CASE WHEN p.status = 'ready' AND p.deleted_at IS NULL THEN 1 END) AS count
             FROM tags t
             LEFT JOIN post_tags pt ON pt.tag_id = t.id
             LEFT JOIN posts p ON p.id = pt.post_id
@@ -883,9 +966,11 @@ def tag_counts(*, only_ready: bool = False) -> list[dict]:
         return [dict(r) for r in rows]
     rows = query(
         """
-        SELECT t.id, t.name, t.color, t.kind, COUNT(pt.post_id) AS count
+        SELECT t.id, t.name, t.color, t.kind,
+               COUNT(CASE WHEN pt.post_id IS NOT NULL AND p.deleted_at IS NULL THEN 1 END) AS count
         FROM tags t
         LEFT JOIN post_tags pt ON pt.tag_id = t.id
+        LEFT JOIN posts p ON p.id = pt.post_id
         GROUP BY t.id
         ORDER BY count DESC, t.name
         """
@@ -912,7 +997,7 @@ def get_mcp_library_breakdown() -> dict[str, Any]:
             COALESCE(SUM(CASE WHEN {th_sql} THEN 1 ELSE 0 END), 0) AS plat_threads,
             COALESCE(SUM(CASE WHEN {xhs_sql} THEN 1 ELSE 0 END), 0) AS plat_xhs
         FROM posts p
-        WHERE p.status = 'ready'
+        WHERE p.status = 'ready' AND p.deleted_at IS NULL
         """
     )
     ready_posts = int(p_row["ready_posts"]) if p_row else 0
@@ -928,7 +1013,7 @@ def get_mcp_library_breakdown() -> dict[str, Any]:
         a_row = query_one(
             f"""
             SELECT COUNT(*) AS c FROM posts p
-            WHERE p.status = 'ready' AND (
+            WHERE p.status = 'ready' AND p.deleted_at IS NULL AND (
                 EXISTS (SELECT 1 FROM media m WHERE m.post_id = p.id
                         AND m.width > 0 AND m.height > 0 AND {m_cond})
                 OR (COALESCE(p.media_kind, '') != 'text'
@@ -945,7 +1030,7 @@ def get_mcp_library_breakdown() -> dict[str, Any]:
         """
         SELECT author_handle, author_name, COUNT(*) AS count
         FROM posts
-        WHERE status = 'ready' AND TRIM(COALESCE(author_handle, '')) != ''
+        WHERE status = 'ready' AND deleted_at IS NULL AND TRIM(COALESCE(author_handle, '')) != ''
         GROUP BY LOWER(LTRIM(author_handle, '@'))
         ORDER BY count DESC, author_handle ASC
         LIMIT 10
@@ -1048,3 +1133,208 @@ def list_queued_jobs() -> list[sqlite3.Row]:
     if _has_column(get_conn(), "jobs", "auto_tag"):
         return query("SELECT id, url, auto_tag FROM jobs WHERE status='queued'")
     return query("SELECT id, url, NULL AS auto_tag FROM jobs WHERE status='queued'")
+
+
+# ---------------------------------------------------------------- media annotations
+
+def list_media_annotations(post_id: str) -> list[dict]:
+    rows = query(
+        """
+        SELECT * FROM media_annotations
+        WHERE post_id=?
+        ORDER BY media_position ASC, created_at ASC, id ASC
+        """,
+        (post_id,),
+    )
+    return [dict(r) for r in rows]
+
+
+def get_media_annotation(post_id: str, ann_id: str) -> sqlite3.Row | None:
+    return query_one(
+        "SELECT * FROM media_annotations WHERE id=? AND post_id=?",
+        (ann_id, post_id),
+    )
+
+
+def create_media_annotation(ann: dict) -> dict:
+    ts = ann.get("created_at") or now()
+    updated = ann.get("updated_at") or ts
+    execute(
+        """
+        INSERT INTO media_annotations
+            (id, post_id, media_position, shape, x, y, w, h, text, color, created_at, updated_at)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?)
+        """,
+        (
+            ann["id"],
+            ann["post_id"],
+            int(ann.get("media_position", 0)),
+            ann.get("shape", "pin"),
+            float(ann["x"]),
+            float(ann["y"]),
+            float(ann.get("w", 0.0)),
+            float(ann.get("h", 0.0)),
+            ann.get("text", ""),
+            ann.get("color", "#ffffff"),
+            ts,
+            updated,
+        ),
+    )
+    row = get_media_annotation(ann["post_id"], ann["id"])
+    return dict(row) if row is not None else {**ann, "created_at": ts, "updated_at": updated}
+
+
+def update_media_annotation(post_id: str, ann_id: str, fields: dict[str, Any]) -> dict | None:
+    allowed = {"media_position", "shape", "x", "y", "w", "h", "text", "color"}
+    updates = {k: v for k, v in fields.items() if k in allowed}
+    updates["updated_at"] = now()
+    sets = ", ".join(f"{k}=?" for k in updates)
+    cur = execute(
+        f"UPDATE media_annotations SET {sets} WHERE id=? AND post_id=?",
+        (*updates.values(), ann_id, post_id),
+    )
+    if cur.rowcount == 0:
+        return None
+    row = get_media_annotation(post_id, ann_id)
+    return dict(row) if row is not None else None
+
+
+def delete_media_annotation(post_id: str, ann_id: str) -> bool:
+    cur = execute(
+        "DELETE FROM media_annotations WHERE id=? AND post_id=?",
+        (ann_id, post_id),
+    )
+    return cur.rowcount > 0
+
+
+def annotation_count_for_post(post_id: str) -> int:
+    try:
+        row = query_one(
+            "SELECT COUNT(*) AS c FROM media_annotations WHERE post_id=?",
+            (post_id,),
+        )
+    except sqlite3.OperationalError:
+        return 0
+    return int(row["c"]) if row else 0
+
+
+def annotation_counts_for_posts(post_ids: list[str]) -> dict[str, int]:
+    counts: dict[str, int] = {pid: 0 for pid in post_ids}
+    if not post_ids:
+        return counts
+    try:
+        for start in range(0, len(post_ids), 500):
+            chunk = post_ids[start : start + 500]
+            placeholders = ",".join("?" * len(chunk))
+            for r in query(
+                f"SELECT post_id, COUNT(*) AS c FROM media_annotations "
+                f"WHERE post_id IN ({placeholders}) GROUP BY post_id",
+                chunk,
+            ):
+                counts[r["post_id"]] = int(r["c"])
+    except sqlite3.OperationalError:
+        return counts
+    return counts
+
+
+# ---------------------------------------------------------------- infinite canvas
+
+def list_canvas_nodes(board_key: str = "all") -> list[dict]:
+    rows = query(
+        """
+        SELECT n.board_key, n.post_id, n.x, n.y, n.z_index, n.updated_at
+        FROM canvas_nodes n
+        LEFT JOIN posts p ON p.id = n.post_id
+        WHERE n.board_key = ? AND p.deleted_at IS NULL
+        ORDER BY n.z_index ASC, n.updated_at ASC, n.post_id ASC
+        """,
+        (board_key,),
+    )
+    return [dict(r) for r in rows]
+
+
+def upsert_canvas_nodes(board_key: str, nodes: list[dict[str, Any]]) -> int:
+    if not nodes:
+        return 0
+    ts = now()
+    with transaction() as conn:
+        for node in nodes:
+            conn.execute(
+                """
+                INSERT INTO canvas_nodes (board_key, post_id, x, y, z_index, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?)
+                ON CONFLICT(board_key, post_id) DO UPDATE SET
+                    x=excluded.x,
+                    y=excluded.y,
+                    z_index=excluded.z_index,
+                    updated_at=excluded.updated_at
+                """,
+                (
+                    board_key,
+                    str(node["post_id"]),
+                    float(node["x"]),
+                    float(node["y"]),
+                    int(node.get("z_index", 0)),
+                    ts,
+                ),
+            )
+    return len(nodes)
+
+
+def list_canvas_notes(board_key: str = "all") -> list[dict]:
+    rows = query(
+        """
+        SELECT * FROM canvas_notes
+        WHERE board_key = ?
+        ORDER BY created_at ASC, id ASC
+        """,
+        (board_key,),
+    )
+    return [dict(r) for r in rows]
+
+
+def get_canvas_note(note_id: str) -> sqlite3.Row | None:
+    return query_one("SELECT * FROM canvas_notes WHERE id=?", (note_id,))
+
+
+def create_canvas_note(note: dict[str, Any]) -> dict:
+    ts = note.get("created_at") or now()
+    updated = note.get("updated_at") or ts
+    execute(
+        """
+        INSERT INTO canvas_notes (id, board_key, x, y, text, color, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        (
+            note["id"],
+            note.get("board_key", "all"),
+            float(note["x"]),
+            float(note["y"]),
+            note.get("text", ""),
+            note.get("color", "#ffffff"),
+            ts,
+            updated,
+        ),
+    )
+    row = get_canvas_note(note["id"])
+    return dict(row) if row is not None else {**note, "created_at": ts, "updated_at": updated}
+
+
+def update_canvas_note(note_id: str, fields: dict[str, Any]) -> dict | None:
+    allowed = {"x", "y", "text", "color"}
+    updates = {k: v for k, v in fields.items() if k in allowed}
+    updates["updated_at"] = now()
+    sets = ", ".join(f"{k}=?" for k in updates)
+    cur = execute(
+        f"UPDATE canvas_notes SET {sets} WHERE id=?",
+        (*updates.values(), note_id),
+    )
+    if cur.rowcount == 0:
+        return None
+    row = get_canvas_note(note_id)
+    return dict(row) if row is not None else None
+
+
+def delete_canvas_note(note_id: str) -> bool:
+    cur = execute("DELETE FROM canvas_notes WHERE id=?", (note_id,))
+    return cur.rowcount > 0

@@ -67,12 +67,10 @@ def public_get_post(post_id: str):
     if cached is not None:
         return cached
     row = db.get_post(post_id)
-    if not row or row["status"] != "ready":
+    if not row or row["status"] != "ready" or row["deleted_at"] is not None:
         raise HTTPException(404, "推文不存在")
-    payload = posts_service.post_payload(row)
-    payload.pop("note", None)
-    payload.pop("visual_caption", None)
-    payload.pop("vlm_analyzed_at", None)
+    payload = posts_service.post_payload(row, annotation_count=0)
+    posts_service.strip_public_private_fields(payload)
     PUBLIC_CACHE.set(key, payload, 60.0)
     return payload
 

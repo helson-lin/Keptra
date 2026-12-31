@@ -2,7 +2,17 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import { api } from '@/lib/api'
 import { DEFAULT_SORT } from '@/lib/format'
-import type { Author, Filters, Job, Post, SortKey, Stats, Tag } from '@/lib/types'
+import { isDesktopRuntime } from '@/lib/runtime'
+import type {
+  Author,
+  BoardViewMode,
+  Filters,
+  Job,
+  Post,
+  SortKey,
+  Stats,
+  Tag,
+} from '@/lib/types'
 
 const PAGE_SIZE = 60
 
@@ -24,18 +34,31 @@ const EMPTY_FILTERS: Filters = {
   aspect: null,
   color: null,
   colorThreshold: null,
+  deleted: 'exclude',
+  since: null,
   sort: DEFAULT_SORT,
 }
 
+function extractThumbUrl(post: Post): string | null {
+  if (post.poster_url) return post.poster_url
+  const firstImg = (post.media ?? []).find(
+    (m) => m.kind === 'image' || m.kind === 'gif',
+  )
+  return firstImg?.url ?? null
+}
+
 /**
- * Owns all board state: the filtered post list, facet counts, download jobs and
- * server stats. Polls the backend while jobs are still in flight so cards
- * appear as soon as yt-dlp finishes.
+ * Owns all board state: the filtered post list, facet counts, download jobs,
+ * spatial view mode, trash counts, and server stats.
  */
 export function useBoard() {
   const [filters, setFilters] = useState<Filters>(EMPTY_FILTERS)
+  const [boardViewMode, setBoardViewMode] = useState<BoardViewMode>('grid')
   const [posts, setPosts] = useState<Post[]>([])
   const [total, setTotal] = useState(0)
+  const [todayCount, setTodayCount] = useState(0)
+  const [trashCount, setTrashCount] = useState(0)
+  const [todayThumbs, setTodayThumbs] = useState<string[]>([])
   const [tags, setTags] = useState<Tag[]>([])
   const [untagged, setUntagged] = useState(0)
   const [authors, setAuthors] = useState<Author[]>([])
@@ -60,24 +83,27 @@ export function useBoard() {
   const filterKey = JSON.stringify(activeFilters)
   const loading = loadedFilterKey !== filterKey
 
-  const loadPosts = useCallback(async (preserveLoaded = false) => {
-    try {
-      const limit = preserveLoaded
-        ? Math.min(300, Math.max(PAGE_SIZE, postsLengthRef.current))
-        : PAGE_SIZE
-      const page = await api.listPosts(activeFilters, limit, 0)
-      setPosts(page.items)
-      setTotal(page.total)
-      postsLengthRef.current = page.items.length
-      offsetRef.current = page.items.length
-      setHasMore(page.items.length < page.total)
-      setError(null)
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
-    } finally {
-      setLoadedFilterKey(filterKey)
-    }
-  }, [activeFilters, filterKey])
+  const loadPosts = useCallback(
+    async (preserveLoaded = false) => {
+      try {
+        const limit = preserveLoaded
+          ? Math.min(300, Math.max(PAGE_SIZE, postsLengthRef.current))
+          : PAGE_SIZE
+        const page = await api.listPosts(activeFilters, limit, 0)
+        setPosts(page.items)
+        setTotal(page.total)
+        postsLengthRef.current = page.items.length
+        offsetRef.current = page.items.length
+        setHasMore(page.items.length < page.total)
+        setError(null)
+      } catch (e) {
+        setError(e instanceof Error ? e.message : String(e))
+      } finally {
+        setLoadedFilterKey(filterKey)
+      }
+    },
+    [activeFilters, filterKey],
+  )
 
   const loadMore = useCallback(async () => {
     if (busyMoreRef.current || loading || !hasMore) return
@@ -103,14 +129,41 @@ export function useBoard() {
   }, [activeFilters, loading, hasMore])
 
   const loadFacets = useCallback(async () => {
-    const [t, a, s] = await Promise.allSettled([api.tags(), api.authors(), api.stats()])
+    const [t, a, s, todayRes, trashRes] = await Promise.allSettled([
+      api.tags(),
+      api.authors(),
+      api.stats(),
+      api.listPosts({ ...EMPTY_FILTERS, since: 'today', sort: 'added' }, 6, 0),
+      api.listPosts({ ...EMPTY_FILTERS, deleted: 'only', sort: 'added' }, 1, 0),
+    ])
     if (t.status === 'fulfilled') {
       setTags(t.value.items)
       setUntagged(t.value.untagged ?? 0)
     }
     if (a.status === 'fulfilled') setAuthors(a.value.items)
     if (s.status === 'fulfilled') setStats(s.value)
+    if (todayRes.status === 'fulfilled') {
+      setTodayCount(todayRes.value.total)
+      const thumbs = todayRes.value.items
+        .map(extractThumbUrl)
+        .filter((u): u is string => Boolean(u))
+        .slice(0, 3)
+      setTodayThumbs(thumbs)
+    }
+    if (trashRes.status === 'fulfilled') {
+      setTrashCount(trashRes.value.total)
+    }
   }, [])
+
+  // Derive topbar thumbnail stack: prefer today's media, fall back to active board media.
+  const recentThumbs = useMemo(() => {
+    if (todayThumbs.length > 0) return todayThumbs
+    if (filters.deleted === 'only') return []
+    return posts
+      .map(extractThumbUrl)
+      .filter((u): u is string => Boolean(u))
+      .slice(0, 3)
+  }, [todayThumbs, filters.deleted, posts])
 
   const loadJobs = useCallback(async () => {
     setJobsLoading(true)
@@ -152,25 +205,41 @@ export function useBoard() {
 
   useEffect(() => {
     let alive = true
-    void Promise.allSettled([api.tags(), api.authors(), api.stats(), api.listJobs(40)]).then(
-      ([tRes, aRes, sRes, jRes]) => {
-        if (!alive) return
-        if (tRes.status === 'fulfilled') {
-          setTags(tRes.value.items)
-          setUntagged(tRes.value.untagged ?? 0)
-        }
-        if (aRes.status === 'fulfilled') setAuthors(aRes.value.items)
-        if (sRes.status === 'fulfilled') setStats(sRes.value)
-        if (jRes.status === 'fulfilled') setJobs(jRes.value.items)
-      },
-    )
+    void Promise.allSettled([
+      api.tags(),
+      api.authors(),
+      api.stats(),
+      api.listJobs(40),
+      api.listPosts({ ...EMPTY_FILTERS, since: 'today', sort: 'added' }, 6, 0),
+      api.listPosts({ ...EMPTY_FILTERS, deleted: 'only', sort: 'added' }, 1, 0),
+    ]).then(([tRes, aRes, sRes, jRes, todayRes, trashRes]) => {
+      if (!alive) return
+      if (tRes.status === 'fulfilled') {
+        setTags(tRes.value.items)
+        setUntagged(tRes.value.untagged ?? 0)
+      }
+      if (aRes.status === 'fulfilled') setAuthors(aRes.value.items)
+      if (sRes.status === 'fulfilled') setStats(sRes.value)
+      if (jRes.status === 'fulfilled') setJobs(jRes.value.items)
+      if (todayRes.status === 'fulfilled') {
+        setTodayCount(todayRes.value.total)
+        const thumbs = todayRes.value.items
+          .map(extractThumbUrl)
+          .filter((u): u is string => Boolean(u))
+          .slice(0, 3)
+        setTodayThumbs(thumbs)
+      }
+      if (trashRes.status === 'fulfilled') {
+        setTrashCount(trashRes.value.total)
+      }
+    })
     return () => {
       alive = false
     }
   }, [])
 
   useEffect(() => {
-    if (typeof EventSource === 'undefined') return
+    if (typeof EventSource === 'undefined' || isDesktopRuntime()) return
     let postTimer: number | null = null
     let facetTimer: number | null = null
 
@@ -311,7 +380,12 @@ export function useBoard() {
   }, [])
 
   const toggleTag = useCallback((name: string) => {
-    setFilters((prev) => ({ ...prev, tag: prev.tag === name ? null : name }))
+    setFilters((prev) => ({
+      ...prev,
+      deleted: 'exclude',
+      since: null,
+      tag: prev.tag === name ? null : name,
+    }))
   }, [])
 
   const setSort = useCallback((sort: SortKey) => {
@@ -322,7 +396,11 @@ export function useBoard() {
   }, [])
 
   const resetFilters = useCallback(() => {
-    setFilters({ ...EMPTY_FILTERS, sort: prevSortRef.current === 'color' ? DEFAULT_SORT : prevSortRef.current })
+    setFilters((prev) => ({
+      ...EMPTY_FILTERS,
+      deleted: prev.deleted === 'only' ? 'only' : 'exclude',
+      sort: prevSortRef.current === 'color' ? DEFAULT_SORT : prevSortRef.current,
+    }))
   }, [])
 
   const addPosts = useCallback(
@@ -335,8 +413,9 @@ export function useBoard() {
   )
 
   const removePost = useCallback(
-    async (id: string) => {
-      await api.deletePost(id, true)
+    async (id: string, options?: { permanent?: boolean }) => {
+      const permanent = Boolean(options?.permanent)
+      await api.deletePost(id, { permanent, deleteFiles: true })
       setPosts((prev) => {
         const next = prev.filter((p) => p.id !== id)
         postsLengthRef.current = next.length
@@ -348,19 +427,59 @@ export function useBoard() {
     [loadFacets, loadJobs],
   )
 
-  const updatePost = useCallback(async (id: string, patch: { note?: string; tags?: string[] }) => {
-    const updated = await api.updatePost(id, patch)
-    setPosts((prev) => prev.map((p) => (p.id === id ? { ...p, ...updated } : p)))
-    if (patch.tags) await loadFacets()
-    return updated
-  }, [loadFacets])
+  const restorePost = useCallback(
+    async (id: string) => {
+      const restored = await api.restorePost(id)
+      setPosts((prev) => {
+        if (filters.deleted === 'only') {
+          const next = prev.filter((p) => p.id !== id)
+          postsLengthRef.current = next.length
+          return next
+        }
+        return prev
+      })
+      if (filters.deleted === 'only') {
+        setTotal((prev) => Math.max(0, prev - 1))
+      }
+      await loadFacets()
+      return restored
+    },
+    [filters.deleted, loadFacets],
+  )
 
-  const retagPost = useCallback(async (id: string) => {
-    const r = await api.retagPost(id)
-    setPosts((prev) => prev.map((p) => (p.id === id ? { ...p, tags: r.tags } : p)))
+  const emptyTrash = useCallback(async () => {
+    const res = await api.emptyTrash()
+    if (filters.deleted === 'only') {
+      setPosts([])
+      postsLengthRef.current = 0
+      offsetRef.current = 0
+      setTotal(0)
+      setHasMore(false)
+    }
+    setTrashCount(0)
     await loadFacets()
-    return r.tags
-  }, [loadFacets])
+    return res
+  }, [filters.deleted, loadFacets])
+
+  const updatePost = useCallback(
+    async (id: string, patch: { note?: string; tags?: string[] }) => {
+      const updated = await api.updatePost(id, patch)
+      setPosts((prev) => prev.map((p) => (p.id === id ? { ...p, ...updated } : p)))
+      if (patch.tags) await loadFacets()
+      return updated
+    },
+    [loadFacets],
+  )
+
+  const retagPost = useCallback(
+    async (id: string) => {
+      const r = await api.retagPost(id)
+      setPosts((prev) => prev.map((p) => (p.id === id ? { ...p, tags: r.tags } : p)))
+      await loadFacets()
+      return r.tags
+    },
+    [loadFacets],
+  )
 
   const retagAll = useCallback(async () => {
     const r = await api.retagAll()
@@ -396,8 +515,13 @@ export function useBoard() {
   return {
     filters,
     activeFilters,
+    boardViewMode,
+    setBoardViewMode,
     posts,
     total,
+    todayCount,
+    trashCount,
+    recentThumbs,
     tags,
     untagged,
     tagCounts,
@@ -423,6 +547,8 @@ export function useBoard() {
     loadJobs,
     addPosts,
     removePost,
+    restorePost,
+    emptyTrash,
     updatePost,
     retagPost,
     retagAll,

@@ -13,6 +13,7 @@ from fastapi.staticfiles import StaticFiles
 from core import config as core_config, db, jobs, tunnel, vlm
 from core.api import (
     auth as auth_router,
+    canvas as canvas_router,
     events as events_router,
     jobs as jobs_router,
     mcp as mcp_router,
@@ -209,6 +210,7 @@ def create_app(*, init_runtime: bool = True, mount_static: bool = True) -> FastA
 
     for router in (
         auth_router.router,
+        canvas_router.router,
         jobs_router.router,
         mcp_router.router,
         posts_router.router,

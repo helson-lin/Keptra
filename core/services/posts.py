@@ -20,10 +20,17 @@ def media_url(path: str | None) -> str | None:
     return storage.url(path)
 
 
-def post_payload(row, media_rows=None, tags=None) -> dict:
+def post_payload(
+    row,
+    media_rows=None,
+    tags=None,
+    annotation_count: int | None = None,
+) -> dict:
     post = dict(row)
     media_rows = media_rows if media_rows is not None else db.get_media(post["id"])
     tags = tags if tags is not None else db.post_tag_names(post["id"])
+    if annotation_count is None:
+        annotation_count = db.annotation_count_for_post(post["id"])
     items = []
     for m in media_rows:
         m = dict(m)
@@ -35,6 +42,8 @@ def post_payload(row, media_rows=None, tags=None) -> dict:
     size_bytes = sum(m.get("filesize") or 0 for m in items)
     return {
         **post,
+        "deleted_at": post.get("deleted_at"),
+        "annotation_count": int(annotation_count),
         "author_avatar": storage.url(post.get("author_avatar")),
         "poster_url": media_url(post.get("poster_path")),
         "tags": tags,
@@ -45,6 +54,20 @@ def post_payload(row, media_rows=None, tags=None) -> dict:
         "total_size": post.get("total_size") if post.get("total_size") is not None else size_bytes,
         "size_bytes": size_bytes,
     }
+
+
+def strip_public_private_fields(payload: dict) -> dict:
+    """Remove private fields that must never be exposed on /public/* endpoints."""
+    for field in (
+        "note",
+        "visual_caption",
+        "vlm_analyzed_at",
+        "deleted_at",
+        "annotation_count",
+        "annotations",
+    ):
+        payload.pop(field, None)
+    return payload
 
 
 def query_posts(
@@ -60,6 +83,8 @@ def query_posts(
     color_threshold: float = palette.DEFAULT_COLOR_THRESHOLD,
     platform: str | None = None,
     aspect: str | None = None,
+    deleted: str = "exclude",
+    added_after: str | None = None,
 ) -> dict:
     norm_color = palette.normalize_hex_color(color)
     total, rows, tag_map, media_map = db.query_posts_rows(
@@ -75,14 +100,24 @@ def query_posts(
         limit=limit,
         offset=offset,
         only_ready=only_ready,
+        added_after=added_after,
+        deleted=deleted,
+    )
+    ann_counts = (
+        {}
+        if only_ready
+        else db.annotation_counts_for_posts([r["id"] for r in rows])
     )
     items = []
     for r in rows:
-        payload = post_payload(r, media_map[r["id"]], tag_map[r["id"]])
+        payload = post_payload(
+            r,
+            media_map[r["id"]],
+            tag_map[r["id"]],
+            annotation_count=0 if only_ready else ann_counts.get(r["id"], 0),
+        )
         if only_ready:
-            payload.pop("note", None)
-            payload.pop("visual_caption", None)
-            payload.pop("vlm_analyzed_at", None)
+            strip_public_private_fields(payload)
         items.append(payload)
     result: dict = {"items": items, "total": total, "limit": limit, "offset": offset}
     if norm_color is not None:
@@ -106,6 +141,57 @@ def list_tags_with_rules() -> list[dict]:
                 "count": 0,
             })
     return rows
+
+
+def soft_delete_post(
+    post_id: str,
+    *,
+    on_change: Callable[[], None] | None = None,
+) -> dict:
+    ts = db.soft_delete_post(post_id)
+    if ts is None:
+        raise HTTPException(404, "推文不存在")
+    if on_change:
+        on_change()
+    events.bus.publish("post", {"action": "soft_deleted", "post_id": post_id})
+    return {"deleted": True, "soft": True, "id": post_id}
+
+
+def restore_post(
+    post_id: str,
+    *,
+    on_change: Callable[[], None] | None = None,
+) -> dict:
+    row = db.restore_post(post_id)
+    if row is None:
+        raise HTTPException(404, "推文不存在")
+    if on_change:
+        on_change()
+    events.bus.publish("post", {"action": "restored", "post_id": post_id})
+    return post_payload(row)
+
+
+def empty_trash(
+    *,
+    media_dir: Path | None = None,
+    rmtree_fn: Callable[..., None] = shutil.rmtree,
+    on_change: Callable[[], None] | None = None,
+) -> dict:
+    trashed = db.list_trashed_posts()
+    purged = 0
+    for row in trashed:
+        delete_post(
+            row["id"],
+            delete_files=True,
+            media_dir=media_dir,
+            rmtree_fn=rmtree_fn,
+            on_change=None,
+        )
+        purged += 1
+    if purged and on_change:
+        on_change()
+    events.bus.publish("post", {"action": "trash_emptied", "purged": purged})
+    return {"purged": purged}
 
 
 def delete_post(
@@ -142,7 +228,7 @@ def delete_post(
     if on_change:
         on_change()
     events.bus.publish("post", {"action": "deleted", "post_id": post_id})
-    return {"deleted": post_id}
+    return {"deleted": True, "soft": False, "id": post_id}
 
 
 def download_post(
@@ -175,7 +261,7 @@ def _download_post_bundle(
     row = db.get_post(post_id)
     if not row:
         raise HTTPException(404, "推文不存在")
-    if require_ready and row["status"] != "ready":
+    if require_ready and (row["status"] != "ready" or row["deleted_at"] is not None):
         raise HTTPException(404, "推文不存在")
 
     media_rows = db.get_media(post_id)
@@ -273,7 +359,7 @@ def ensure_media_swatches(
     row = db.get_media_by_id(media_id)
     if not row:
         raise HTTPException(404, "媒体不存在")
-    if require_ready and row["post_status"] != "ready":
+    if require_ready and (row["post_status"] != "ready" or row["post_deleted_at"] is not None):
         raise HTTPException(404, "媒体不存在")
 
     existing = palette.parse_swatches(row["swatches"])

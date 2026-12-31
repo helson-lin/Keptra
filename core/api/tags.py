@@ -15,7 +15,7 @@ router = APIRouter(tags=["tags"])
 def get_tags():
     rows = posts_service.list_tags_with_rules()
     untagged = db.query_one(
-        "SELECT COUNT(*) c FROM posts WHERE id NOT IN (SELECT post_id FROM post_tags)"
+        "SELECT COUNT(*) c FROM posts WHERE deleted_at IS NULL AND id NOT IN (SELECT post_id FROM post_tags)"
     )["c"]
     return {"items": rows, "untagged": untagged}
 
