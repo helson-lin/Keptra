@@ -337,6 +337,7 @@ export interface TunnelStatus {
 export interface DownloadRequest {
   urls?: string[] | string
   url?: string
+  text?: string
   auto_tag?: boolean
 }
 

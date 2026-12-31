@@ -93,6 +93,43 @@ class DownloaderCoreTests(unittest.TestCase):
         self.assertIsNone(downloader.parse_tweet_id("https://evilxiaohongshu.com/explore/6b138612000000000602463c"))
         self.assertIsNone(downloader.parse_tweet_id("http://www.xiaohongshu.com/explore/6b138612000000000602463c"))
 
+    def test_extract_supported_urls_from_share_text_and_rejects_ssrf(self):
+        raw = (
+            "Check https://fxtwitter.com/alice/status/123456789012?s=20 "
+            "and https://x.com/i/web/status/444555666777 "
+            "dup https://x.com/alice/status/123456789012 "
+            "Threads https://www.threads.net/@natgeo/post/C8H5FiCtESk "
+            "short https://www.threads.com/t/DhE9iJPDHcR "
+            "share https://www.threads.com/share/GurGhGZ33 "
+            "小红书笔记（https://www.xiaohongshu.com/explore/6b138612000000000602463c?xsec_token=abc） "
+            "75 标题超好看！http://xhslink.com/o/97LvNxmEgAw，复制本条信息\n"
+            "111222333444555"
+        )
+        self.assertEqual(
+            downloader.extract_supported_urls(raw),
+            [
+                "https://x.com/alice/status/123456789012",
+                "https://x.com/i/status/444555666777",
+                "https://www.threads.com/@natgeo/post/C8H5FiCtESk",
+                "https://www.threads.com/t/DhE9iJPDHcR",
+                "https://www.threads.com/share/GurGhGZ33",
+                "https://www.xiaohongshu.com/explore/6b138612000000000602463c?xsec_token=abc",
+                "https://xhslink.com/o/97LvNxmEgAw",
+                "https://x.com/i/status/111222333444555",
+            ],
+        )
+        self.assertEqual(downloader.extract_supported_urls(""), [])
+        self.assertEqual(downloader.extract_supported_urls("   "), [])
+        # SSRF guard: URLs embedded inside another URL path must not be extracted
+        self.assertEqual(
+            downloader.extract_supported_urls("https://127.0.0.1/https://x.com/u/status/1"),
+            [],
+        )
+        self.assertEqual(
+            downloader.extract_supported_urls("https://evil.example/https://xhslink.com/o/97LvNxmEgAw"),
+            [],
+        )
+
     def test_download_avatar_validates_host_caches_and_enforces_mime_and_size(self):
         with tempfile.TemporaryDirectory() as tmp:
             media_dir = Path(tmp) / "media"

@@ -305,6 +305,8 @@ const EN_MESSAGES = {
   'ingest.retryAll': 'Retry All',
   'ingest.jobOpenA11y': 'View post by {target}, long press to copy link',
   'ingest.jobStatusA11y': '{target} {status}, long press to copy link',
+  'ingest.shortcutEntryTitle': 'Shortcuts Auto-Import',
+  'ingest.shortcutEntryDesc': 'One-tap import from Share Sheet or clipboard via keptra://',
 
   // Jobs
   'jobs.filterAll': 'All',
@@ -358,6 +360,7 @@ const EN_MESSAGES = {
   'profile.themePrefix': 'Theme ',
   'profile.language': 'Language',
   'profile.languagePrefix': 'Language ',
+  'profile.shortcuts': 'Shortcuts Auto-Import',
   'profile.muteByDefault': 'Mute Videos by Default',
   'profile.muteByDefaultDesc': 'Tap the speaker button anytime to unmute',
   'profile.otaTitle': 'OTA Updates',
@@ -373,6 +376,8 @@ const EN_MESSAGES = {
   'onboarding.submit': 'Save & Continue',
   'onboarding.footnote':
     'Saved locally on this device. Leave API Token blank for read-only mode —\nmanage multiple servers anytime in Settings.',
+  'onboarding.shortcutWaiting':
+    'Shortcut link received — connect a server to auto-import it.',
 
   // ServerForm
   'serverForm.qrSuccess': 'QR code scanned',
@@ -472,6 +477,43 @@ const EN_MESSAGES = {
   'lightbox.nextA11y': 'Next image',
   'lightbox.saving': 'Saving…',
   'lightbox.saved': 'Saved',
+
+  // Shortcuts
+  'shortcut.missingToken': 'Add an API Token first to auto-import via Shortcuts',
+  'shortcut.clipEmpty': 'Clipboard is empty',
+  'shortcut.clipNoValidUrl': 'No valid X / Threads / RedNote link found in clipboard',
+  'shortcut.noValidUrl': 'No valid X / Threads / RedNote link detected in Shortcut input',
+  'shortcut.prefilled': 'Filled {count} link(s) — tap Submit to import',
+  'shortcut.importing': 'Auto-importing {count} link(s)…',
+  'shortcut.queuedAll': 'Shortcut queued {queued} task(s) — syncing automatically',
+  'shortcut.queuedPartial': 'Queued {queued}, skipped {rejected} invalid link(s)',
+  'shortcut.importFailed': 'Auto-import failed: {msg}',
+  'shortcut.guideTitle': 'Shortcuts Auto-Import',
+  'shortcut.guideSubtitle': 'Recognize X, Threads & RedNote links automatically',
+  'shortcut.tabScheme': 'App Scheme',
+  'shortcut.tabApi': 'Silent API',
+  'shortcut.shareCardTitle': 'Share Sheet Import',
+  'shortcut.shareCardDesc': 'Open Keptra with shared text or URL and start downloading immediately.',
+  'shortcut.sharePrefixLabel': 'Open URL prefix',
+  'shortcut.xcallbackLabel': 'With return callback (x-callback-url)',
+  'shortcut.shareStep1': 'Create a Shortcut and enable "Show in Share Sheet" (URLs & Text).',
+  'shortcut.shareStep2': 'Add "URL Encode" on Shortcut Input, then "Open URLs" with the prefix + encoded input.',
+  'shortcut.shareStep3': 'Optional flags: &autoTag=0, &tab=feed, &server=<name>, or &autoSubmit=0.',
+  'shortcut.clipCardTitle': 'Clipboard Quick-Import',
+  'shortcut.clipCardDesc': 'No Share Sheet needed — bind to Back Tap or Action Button to grab the copied link.',
+  'shortcut.clipStep1': 'Copy a post link, then run "Open URLs" with keptra://ingest (allow paste prompt once on iOS 16+).',
+  'shortcut.testNow': 'Test Now (Import from Clipboard)',
+  'shortcut.apiTokenMissingTitle': 'API Token Required',
+  'shortcut.apiTokenMissingDesc': 'Background HTTP requests require Bearer Token authentication.',
+  'shortcut.apiEndpointLabel': 'POST Endpoint',
+  'shortcut.apiAuthLabel': 'Authorization Header',
+  'shortcut.apiBodyLabel': 'JSON Body (Shortcut Input in text)',
+  'shortcut.apiStep1': 'Add "Get Contents of URL" with method POST and the endpoint above.',
+  'shortcut.apiStep2': 'Set header Authorization to the copied Bearer token (uses tunnel URL when configured).',
+  'shortcut.apiStep3': 'Send JSON body with Shortcut Input as "text" — links are extracted even from Chinese share captions.',
+  'shortcut.copy': 'Copy',
+  'shortcut.copied': 'Copied',
+  'shortcut.copiedNotice': 'Copied {label}',
 } as const;
 
 export type TranslationKey = keyof typeof EN_MESSAGES;
@@ -672,6 +714,8 @@ const ZH_MESSAGES: Record<TranslationKey, string> = {
   'ingest.retryAll': '全部重试',
   'ingest.jobOpenA11y': '查看 {target} 的作品，长按复制链接',
   'ingest.jobStatusA11y': '{target} {status}，长按复制链接',
+  'ingest.shortcutEntryTitle': '快捷指令自动导入',
+  'ingest.shortcutEntryDesc': '通过 keptra:// 从系统分享菜单或剪贴板一键入库',
 
   // Jobs
   'jobs.filterAll': '全部',
@@ -723,6 +767,7 @@ const ZH_MESSAGES: Record<TranslationKey, string> = {
   'profile.themePrefix': '主题',
   'profile.language': '语言',
   'profile.languagePrefix': '语言',
+  'profile.shortcuts': '快捷指令自动导入',
   'profile.muteByDefault': '刷视频默认静音',
   'profile.muteByDefaultDesc': '点击视频右下角可随时开启声音',
   'profile.otaTitle': '在线热更新',
@@ -738,6 +783,8 @@ const ZH_MESSAGES: Record<TranslationKey, string> = {
   'onboarding.submit': '保存并进入',
   'onboarding.footnote':
     '配置仅保存在本机。留空 API Token 将以只读模式进入，\n可随时在「设置」管理多台服务器。',
+  'onboarding.shortcutWaiting':
+    '已收到快捷指令链接，连接服务器后将自动导入任务。',
 
   // ServerForm
   'serverForm.qrSuccess': '扫码成功',
@@ -834,6 +881,43 @@ const ZH_MESSAGES: Record<TranslationKey, string> = {
   'lightbox.nextA11y': '下一张',
   'lightbox.saving': '保存中…',
   'lightbox.saved': '已保存',
+
+  // Shortcuts
+  'shortcut.missingToken': '请先配置 API Token 后再使用快捷指令自动导入',
+  'shortcut.clipEmpty': '剪贴板为空',
+  'shortcut.clipNoValidUrl': '剪贴板中未识别到有效的 X / Threads / 小红书链接',
+  'shortcut.noValidUrl': '快捷指令输入中未识别到有效的 X / Threads / 小红书链接',
+  'shortcut.prefilled': '已填入 {count} 条链接，点击提交即可入库',
+  'shortcut.importing': '正在自动识别并导入 {count} 条链接…',
+  'shortcut.queuedAll': '快捷指令已入队 {queued} 条任务，完成后自动同步',
+  'shortcut.queuedPartial': '已入队 {queued} 条，跳过 {rejected} 条无效内容',
+  'shortcut.importFailed': '自动导入失败：{msg}',
+  'shortcut.guideTitle': '快捷指令自动导入',
+  'shortcut.guideSubtitle': '自动识别 X、Threads 与小红书链接并加入下载队列',
+  'shortcut.tabScheme': 'App 协议',
+  'shortcut.tabApi': '后台静默',
+  'shortcut.shareCardTitle': '分享菜单一键导入',
+  'shortcut.shareCardDesc': '从系统分享菜单唤起 Keptra，自动提取链接并立即创建任务。',
+  'shortcut.sharePrefixLabel': '打开 URL 前缀',
+  'shortcut.xcallbackLabel': '带回调返回（x-callback-url）',
+  'shortcut.shareStep1': '新建快捷指令并开启「在共享表单中显示」，接收 URL 与文本。',
+  'shortcut.shareStep2': '对快捷指令输入执行「URL 编码」，再「打开 URL」拼接前缀与编码内容。',
+  'shortcut.shareStep3': '可选参数：&autoTag=0、&tab=feed、&server=服务器名、&autoSubmit=0。',
+  'shortcut.clipCardTitle': '剪贴板快速导入',
+  'shortcut.clipCardDesc': '无需分享菜单，可绑定轻点背面或操作按钮直接导入已复制的链接。',
+  'shortcut.clipStep1': '复制链接后运行「打开 URL」访问 keptra://ingest（iOS 16+ 首次请允许粘贴）。',
+  'shortcut.testNow': '立即测试（从剪贴板导入）',
+  'shortcut.apiTokenMissingTitle': '需先配置 API Token',
+  'shortcut.apiTokenMissingDesc': '后台静默 HTTP 接口需要使用 Bearer Token 鉴权。',
+  'shortcut.apiEndpointLabel': 'POST 接口地址',
+  'shortcut.apiAuthLabel': 'Authorization 请求头',
+  'shortcut.apiBodyLabel': 'JSON 请求体（text 填入快捷指令输入）',
+  'shortcut.apiStep1': '添加「获取 URL 内容」，方法选 POST，地址填入上方接口。',
+  'shortcut.apiStep2': '请求头添加 Authorization，值粘贴上方 Bearer Token（已优先使用穿透地址）。',
+  'shortcut.apiStep3': '请求体使用 JSON，将快捷指令输入放入 text，支持直接解析中文分享文案。',
+  'shortcut.copy': '复制',
+  'shortcut.copied': '已复制',
+  'shortcut.copiedNotice': '已复制{label}',
 };
 
 const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {

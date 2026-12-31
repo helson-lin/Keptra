@@ -1,4 +1,4 @@
-import { startTransition, useCallback, useEffect, useMemo, useState } from 'react';
+import { startTransition, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Linking,
   Platform,
@@ -13,6 +13,10 @@ import { extractHostLabel } from './src/api';
 import { BrandMark } from './src/components/BrandMark';
 import { I18nProvider } from './src/i18n';
 import { parsePairingPayload } from './src/pairing';
+import {
+  parseShortcutIngestUrl,
+  type ShortcutIngestRequest,
+} from './src/shortcut';
 import { FeedScreen } from './src/screens/FeedScreen';
 import { OnboardingScreen } from './src/screens/OnboardingScreen';
 import {
@@ -28,6 +32,11 @@ function MainApp() {
   const systemScheme = useColorScheme();
   const [config, setConfig] = useState<AppConfig>(DEFAULT_CONFIG);
   const [hydrated, setHydrated] = useState(false);
+  const [pendingShortcut, setPendingShortcut] =
+    useState<ShortcutIngestRequest | null>(null);
+  const shortcutSeqRef = useRef(0);
+  const handledInitialUrlRef = useRef(false);
+  const lastDeepLinkRef = useRef<{ url: string; at: number } | null>(null);
 
   useEffect(() => {
     if (Platform.OS !== 'web' || typeof document === 'undefined') return;
@@ -102,17 +111,55 @@ function MainApp() {
     [persist],
   );
 
-  // Handle keptra://connect?... deep links (e.g. scanned directly by iOS/Android system camera)
+  const handleIncomingUrl = useCallback(
+    (rawUrl: string | null | undefined) => {
+      const trimmed = (rawUrl ?? '').trim();
+      if (!trimmed) return;
+      const now = Date.now();
+      if (
+        lastDeepLinkRef.current &&
+        lastDeepLinkRef.current.url === trimmed &&
+        now - lastDeepLinkRef.current.at < 800
+      ) {
+        return;
+      }
+      lastDeepLinkRef.current = { url: trimmed, at: now };
+
+      if (parsePairingPayload(trimmed)) {
+        applyPairingUrl(trimmed);
+        return;
+      }
+      const shortcut = parseShortcutIngestUrl(trimmed);
+      if (shortcut) {
+        shortcutSeqRef.current += 1;
+        setPendingShortcut({
+          ...shortcut,
+          id: shortcutSeqRef.current,
+          rawDeepLink: trimmed,
+        });
+      }
+    },
+    [applyPairingUrl],
+  );
+
+  const handleConsumeShortcut = useCallback((id: number) => {
+    setPendingShortcut((prev) => (prev && prev.id === id ? null : prev));
+  }, []);
+
+  // Handle keptra://connect?... pairing links and keptra://ingest... Shortcut links
   useEffect(() => {
     if (!hydrated || Platform.OS === 'web') return;
-    void Linking.getInitialURL()
-      .then((u) => applyPairingUrl(u))
-      .catch(() => {});
+    if (!handledInitialUrlRef.current) {
+      handledInitialUrlRef.current = true;
+      void Linking.getInitialURL()
+        .then((u) => handleIncomingUrl(u))
+        .catch(() => {});
+    }
     const sub = Linking.addEventListener('url', (event) => {
-      applyPairingUrl(event.url);
+      handleIncomingUrl(event.url);
     });
     return () => sub.remove();
-  }, [hydrated, applyPairingUrl]);
+  }, [hydrated, handleIncomingUrl]);
 
   const palette = useMemo(
     () => resolvePalette(config.themeMode, systemScheme),
@@ -228,6 +275,8 @@ function MainApp() {
             server={activeServer}
             config={config}
             palette={palette}
+            pendingShortcut={pendingShortcut}
+            onConsumeShortcut={handleConsumeShortcut}
             onSelectServer={handleSelectServer}
             onAddServer={handleAddServer}
             onUpdateServer={handleUpdateServer}
@@ -239,6 +288,7 @@ function MainApp() {
           <OnboardingScreen
             palette={palette}
             themeMode={config.themeMode}
+            pendingShortcutNotice={pendingShortcut !== null}
             onChangeTheme={handleChangeTheme}
             onConnect={handleAddServer}
           />

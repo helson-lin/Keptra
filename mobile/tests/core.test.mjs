@@ -50,6 +50,14 @@ import {
   pickDefaultActiveSwatch,
   PRESET_COLORS,
 } from '../src/paletteExtract'
+import {
+  buildShortcutApiEndpoint,
+  buildShortcutCallbackUrl,
+  findMatchingServer,
+  isSafeShortcutCallbackUrl,
+  parseShortcutIngestUrl,
+  safeDecodeURIComponent,
+} from '../src/shortcut'
 
 const origFetch = globalThis.fetch
 
@@ -62,6 +70,7 @@ describe('mobile/src/format', () => {
   it('extracts and deduplicates tweet URLs from mixed share text and raw IDs', () => {
     const raw = `
       Check this out: https://fxtwitter.com/alice/status/123456789012?s=20
+      and web link https://x.com/i/web/status/444555666777
       and duplicate https://x.com/alice/status/123456789012
       plus https://vxtwitter.com/bob/statuses/987654321098
       and Threads https://www.threads.net/@natgeo/post/C8H5FiCtESk?xmt=1
@@ -69,11 +78,12 @@ describe('mobile/src/format', () => {
       short Threads https://www.threads.com/t/DhE9iJPDHcR
       share Threads https://www.threads.com/share/GurGhGZ33
       小红书文案 http://xhslink.com/o/97LvNxmEgAw，复制本条信息
-      xhs full https://www.xiaohongshu.com/explore/6b138612000000000602463c?xsec_token=abc
+      xhs full (https://www.xiaohongshu.com/explore/6b138612000000000602463c?xsec_token=abc)
       111222333444555
     `
     assert.deepEqual(extractTweetUrls(raw), [
       'https://x.com/alice/status/123456789012',
+      'https://x.com/i/status/444555666777',
       'https://x.com/bob/status/987654321098',
       'https://www.threads.com/@natgeo/post/C8H5FiCtESk',
       'https://www.threads.com/t/DhE9iJPDHcR',
@@ -84,6 +94,7 @@ describe('mobile/src/format', () => {
     ])
     assert.deepEqual(extractTweetUrls('   '), [])
     assert.equal(isValidTweetUrl('https://fixupx.com/u/status/1234567890'), true)
+    assert.equal(isValidTweetUrl('https://x.com/i/web/status/444555666777'), true)
     assert.equal(isValidTweetUrl('https://www.threads.com/@user.name/post/C8H5FiCtESk'), true)
     assert.equal(isValidTweetUrl('https://threads.net/t/C8H5FiCtESk'), true)
     assert.equal(isValidTweetUrl('https://www.threads.com/share/GurGhGZ33'), true)
@@ -588,5 +599,137 @@ describe('mobile/src/paletteExtract', () => {
     assert.ok(seenUrl.includes('color_threshold=125'))
     assert.ok(seenUrl.includes('sort=color'))
     assert.equal(colorPage.color_applied, '#2563EB')
+  })
+})
+
+describe('mobile/src/shortcut', () => {
+  it('parses clipboard triggers, aliases, encoded/unencoded payloads and flags', () => {
+    // Clipboard triggers & empty text fallback
+    assert.deepEqual(parseShortcutIngestUrl('keptra://ingest'), {
+      source: 'clipboard',
+      urls: [],
+      rawText: '',
+      autoTag: true,
+      autoSubmit: true,
+      tab: 'ingest',
+    })
+    assert.equal(parseShortcutIngestUrl('keptra://clipboard')?.source, 'clipboard')
+    assert.equal(parseShortcutIngestUrl('keptra://ingest?source=clipboard')?.source, 'clipboard')
+    assert.equal(parseShortcutIngestUrl('keptra://ingest?text=')?.source, 'clipboard')
+
+    // Action aliases
+    for (const alias of ['import', 'add', 'save', 'download', 'shortcut', 'share']) {
+      const parsed = parseShortcutIngestUrl(
+        `keptra://${alias}?url=${encodeURIComponent('https://x.com/alice/status/123456789012')}`,
+      )
+      assert.deepEqual(parsed?.urls, ['https://x.com/alice/status/123456789012'])
+    }
+
+    // Multiple url= params, bare query, path payload
+    const multi = parseShortcutIngestUrl(
+      'keptra://ingest?url=https://x.com/a/status/111222333444&url=https://www.threads.com/@natgeo/post/C8H5FiCtESk',
+    )
+    assert.deepEqual(multi?.urls, [
+      'https://x.com/a/status/111222333444',
+      'https://www.threads.com/@natgeo/post/C8H5FiCtESk',
+    ])
+    assert.deepEqual(
+      parseShortcutIngestUrl('keptra://ingest?https://x.com/a/status/111222333444')?.urls,
+      ['https://x.com/a/status/111222333444'],
+    )
+    assert.deepEqual(
+      parseShortcutIngestUrl('keptra://ingest/https://x.com/a/status/111222333444')?.urls,
+      ['https://x.com/a/status/111222333444'],
+    )
+
+    // Unencoded Xiaohongshu URL with foreign & parameters, literal 50%, and #hashtag
+    const xhsRaw =
+      'keptra://ingest?text=50%折扣 #设计灵感 https://www.xiaohongshu.com/explore/6b138612000000000602463c?xsec_token=ab+cd&source=webshare&xsec_source=pc_feed&autoTag=0&autoSubmit=0&tab=feed&server=Home'
+    const xhsParsed = parseShortcutIngestUrl(xhsRaw)
+    assert.ok(xhsParsed)
+    assert.equal(xhsParsed.source, 'url')
+    assert.equal(xhsParsed.autoTag, false)
+    assert.equal(xhsParsed.autoSubmit, false)
+    assert.equal(xhsParsed.tab, 'feed')
+    assert.equal(xhsParsed.serverHint, 'Home')
+    assert.deepEqual(xhsParsed.urls, [
+      'https://www.xiaohongshu.com/explore/6b138612000000000602463c?xsec_token=ab+cd&source=webshare&xsec_source=pc_feed',
+    ])
+
+    // Unencoded caption with #hashtag before link
+    const hashtagBefore = parseShortcutIngestUrl(
+      'keptra://ingest?text=超好看 #UI设计 http://xhslink.com/o/97LvNxmEgAw&auto_tag=false&auto=false&open=stay',
+    )
+    assert.ok(hashtagBefore)
+    assert.deepEqual(hashtagBefore.urls, ['https://xhslink.com/o/97LvNxmEgAw'])
+    assert.equal(hashtagBefore.autoTag, false)
+    assert.equal(hashtagBefore.autoSubmit, false)
+    assert.equal(hashtagBefore.tab, 'stay')
+
+    // safeDecodeURIComponent leaves invalid % and + intact
+    assert.equal(safeDecodeURIComponent('50%折扣+ab%20cd'), '50%折扣+ab cd')
+    assert.equal(safeDecodeURIComponent('%E0%A4%A'), '%E0%A4%A')
+
+    // x-callback-url & callback URL safety
+    const cb = parseShortcutIngestUrl(
+      `keptra://x-callback-url/ingest?text=${encodeURIComponent('https://x.com/i/web/status/444555666777')}&x-success=${encodeURIComponent('shortcuts://x-callback-url/run-shortcut?name=Done')}&x-error=${encodeURIComponent('https://evil.example/steal')}`,
+    )
+    assert.ok(cb)
+    assert.deepEqual(cb.urls, ['https://x.com/i/status/444555666777'])
+    assert.equal(cb.xSuccess, 'shortcuts://x-callback-url/run-shortcut?name=Done')
+    assert.equal(cb.xError, undefined)
+
+    assert.equal(isSafeShortcutCallbackUrl('shortcuts-production://open'), 'shortcuts-production://open')
+    assert.equal(isSafeShortcutCallbackUrl('tel:12345'), undefined)
+    assert.equal(isSafeShortcutCallbackUrl('javascript:alert(1)'), undefined)
+
+    assert.equal(
+      buildShortcutCallbackUrl('shortcuts://done', { queued: 2, skipped: undefined }),
+      'shortcuts://done?queued=2',
+    )
+    assert.equal(
+      buildShortcutCallbackUrl('shortcuts://done?name=A', { queued: 1 }),
+      'shortcuts://done?name=A&queued=1',
+    )
+    assert.equal(buildShortcutCallbackUrl('shortcuts://done', {}), 'shortcuts://done')
+
+    // Non-ingest URLs rejected
+    assert.equal(parseShortcutIngestUrl('keptra://connect?url=http://nas:8765'), null)
+    assert.equal(parseShortcutIngestUrl('https://example.com/ingest'), null)
+    assert.equal(parseShortcutIngestUrl(''), null)
+    assert.equal(parseShortcutIngestUrl(null), null)
+  })
+
+  it('matches servers by hint and builds preferred shortcut API endpoint', () => {
+    const servers = [
+      {
+        id: 'srv_1',
+        name: 'Home NAS',
+        baseUrl: 'http://192.168.1.10:8765',
+        remoteUrl: 'https://keptra.example.com',
+        apiToken: 'kt_1',
+      },
+      {
+        id: 'srv_2',
+        name: 'Office',
+        baseUrl: 'http://10.0.0.5:8765',
+      },
+    ]
+
+    assert.equal(findMatchingServer(servers, 'srv_2')?.id, 'srv_2')
+    assert.equal(findMatchingServer(servers, 'home nas')?.id, 'srv_1')
+    assert.equal(findMatchingServer(servers, '192.168.1.10:8765')?.id, 'srv_1')
+    assert.equal(findMatchingServer(servers, 'keptra.example.com')?.id, 'srv_1')
+    assert.equal(findMatchingServer(servers, 'missing'), null)
+    assert.equal(findMatchingServer(servers, ''), null)
+
+    assert.equal(
+      buildShortcutApiEndpoint(servers[0], 'http://192.168.1.10:8765'),
+      'https://keptra.example.com/api/download',
+    )
+    assert.equal(
+      buildShortcutApiEndpoint(servers[1]),
+      'http://10.0.0.5:8765/api/download',
+    )
   })
 })

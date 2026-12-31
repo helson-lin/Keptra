@@ -127,7 +127,7 @@ def _render_interface(name: str, definition: dict[str, Any]) -> str:
             "max_height", "concurrent_downloads",
             "concurrency", "auto_tag", "public_require_auth",
             "mcp_enabled", "mcp_env_override",
-            "has_cf_token", "has_frp_token", "color", "note", "urls", "url",
+            "has_cf_token", "has_frp_token", "color", "note", "urls", "url", "text",
         ) and name in ("MediaItem", "Post", "Settings", "TunnelConfig", "DownloadRequest", "PostPatchRequest", "TagCreateRequest", "TagRenameRequest"):
             if name == "Post" and prop_name in ("videos", "images"):
                 ts_type = ts_type[: -len(" | null")]

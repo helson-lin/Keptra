@@ -21,6 +21,12 @@ HTTPS / 隧道），采用纯白/深色跟随系统的极简画廊风格与竖�
   双击缩放（2.5× / 还原）和放大后单指拖动；长图同样支持缩放。在帖子页图片区域放上两指也会直接打开
   全屏查看器；1× 时保留左右滑切图、下滑关闭和翻页手势。
 - **快速入库（选填 API Token）**：配置 Token 后可一键识别剪贴板 / 多行文本中的 X、Threads、小红书链接（含 `threads.com/share`、`threads.net/t`、`xhslink.com` 分享链接与中文分享文案）提交下载、按状态筛选近期任务并重试失败任务；留空则为只读浏览模式。
+- **快捷指令自动导入**：支持 iOS 快捷指令与 Android URL Launcher 通过 `keptra://` 自动识别链接并创建下载任务，也提供后台静默 HTTP 接口；在「入库」页或「设置 → 快捷指令自动导入」可一键复制配置。
+  - `keptra://ingest` — 读取剪贴板链接并自动入队（可绑定轻点背面或操作按钮）。
+  - `keptra://ingest?text=<URL编码分享文本或链接>` — 从系统分享菜单直接唤起并识别入队（支持 `&autoTag=0`、`&tab=feed`、`&server=<名称>`、`&autoSubmit=0`）。
+  - `keptra://x-callback-url/ingest?text=<编码内容>` — 支持 `x-success` / `x-error` 回调至 `shortcuts://`。
+  - 后台静默调用：`POST /api/download`，请求头携带 `Authorization: Bearer <API_TOKEN>`，JSON Body 传
+    `{"text": "<快捷指令输入>", "auto_tag": true}`（服务端自动提取链接并忽略文案中的逗号）。
 - **保存素材**：原生端保存原图/视频到系统相册（权限不足时自动回退系统分享），Web 预览端直接触发下载；图片加载失败会自动探测并切换到可用线路。
 
 ## 快速开始

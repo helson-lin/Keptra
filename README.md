@@ -333,7 +333,10 @@ Add an API token to submit X, Threads, or Xiaohongshu links or access a protecte
 contain a token private.
 
 The mobile client supports pinch/double-tap image zoom, swipe-down to close, and automatic switching between
-LAN/Tailscale and tunnel routes when the network changes.
+LAN/Tailscale and tunnel routes when the network changes. It also supports Shortcuts auto-import for X, Threads,
+and Xiaohongshu links via `keptra://ingest` (clipboard), `keptra://ingest?text=<encoded>`,
+`keptra://x-callback-url/ingest?text=...`, or silent `POST /api/download` with Bearer auth and
+`{"text": "<share text>"}`. See [mobile/README.md](mobile/README.md).
 
 ### Mobile releases and OTA updates
 

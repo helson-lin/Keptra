@@ -34,6 +34,7 @@ import { FilterSheet } from '../components/FilterSheet';
 import { ImageLightbox } from '../components/ImageLightbox';
 import { IngestTab } from '../components/IngestTab';
 import { ProfileTab } from '../components/ProfileTab';
+import { ShortcutGuideSheet } from '../components/ShortcutGuideSheet';
 import {
   EmptyState,
   FeedStageSkeleton,
@@ -47,6 +48,10 @@ import { useClipboardAndJobs } from '../hooks/useClipboardAndJobs';
 import { useFeedPosts } from '../hooks/useFeedPosts';
 import { type TranslationKey, useI18n } from '../i18n';
 import { downloadPostBundle, saveMediaItem } from '../saveMedia';
+import {
+  SHORTCUT_CLIPBOARD_URL,
+  type ShortcutIngestRequest,
+} from '../shortcut';
 import type { Palette } from '../theme';
 import type {
   AppConfig,
@@ -61,6 +66,8 @@ export function FeedScreen({
   server,
   config,
   palette,
+  pendingShortcut = null,
+  onConsumeShortcut,
   onSelectServer,
   onAddServer,
   onUpdateServer,
@@ -71,6 +78,8 @@ export function FeedScreen({
   server: ServerProfile;
   config: AppConfig;
   palette: Palette;
+  pendingShortcut?: ShortcutIngestRequest | null;
+  onConsumeShortcut?: (id: number) => void;
   onSelectServer: (id: string) => void;
   onAddServer: (data: {
     name: string;
@@ -114,6 +123,13 @@ export function FeedScreen({
   const [barRecessed, setBarRecessed] = useState(false);
   const [filterOpen, setFilterOpen] = useState(false);
   const [editServerId, setEditServerId] = useState<string | null>(null);
+  const [shortcutGuideOpen, setShortcutGuideOpen] = useState(false);
+  const [ingestPrefill, setIngestPrefill] = useState<{
+    id: number;
+    text: string;
+    autoTag?: boolean;
+  } | null>(null);
+  const [ingestRefreshNonce, setIngestRefreshNonce] = useState(0);
   const [detailTarget, setDetailTarget] = useState<{
     post: Post;
     mediaIndex: number;
@@ -137,6 +153,8 @@ export function FeedScreen({
   const selfCopiedAtRef = useRef(0);
   const activeIndexRef = useRef(0);
   const lastOffsetYRef = useRef(0);
+  const processedShortcutIdRef = useRef<number | null>(null);
+  const prefillSeqRef = useRef(0);
 
   const scrollY = useRef(new Animated.Value(0)).current;
   const focusAnim = useRef(new Animated.Value(0)).current;
@@ -195,15 +213,6 @@ export function FeedScreen({
     server,
     activeIndex,
     onResetPosition: handleResetPosition,
-    showToast,
-  });
-
-  const { trackIngestJobs, clipboardPrompt } = useClipboardAndJobs({
-    server,
-    activeBaseUrlRef,
-    lastSyncAtRef,
-    selfCopiedAtRef,
-    silentSyncLatest,
     showToast,
   });
 
@@ -278,6 +287,68 @@ export function FeedScreen({
       setVisitedTabs((prev) => (prev[tab] ? prev : { ...prev, [tab]: true }));
     });
   }, []);
+
+  const handlePrefillIngest = useCallback(
+    (prefill: { text: string; autoTag?: boolean }) => {
+      prefillSeqRef.current += 1;
+      setIngestPrefill({ id: prefillSeqRef.current, ...prefill });
+    },
+    [],
+  );
+
+  const handleClearPrefill = useCallback((id: number) => {
+    setIngestPrefill((prev) => (prev && prev.id === id ? null : prev));
+  }, []);
+
+  const handleJobsRefreshNeeded = useCallback(() => {
+    setIngestRefreshNonce((n) => n + 1);
+  }, []);
+
+  const handleOpenShortcutGuide = useCallback(() => {
+    setShortcutGuideOpen(true);
+  }, []);
+
+  const handleMarkSelfCopied = useCallback(() => {
+    selfCopiedAtRef.current = Date.now();
+  }, []);
+
+  const { trackIngestJobs, clipboardPrompt, runShortcutIngest } =
+    useClipboardAndJobs({
+      server,
+      servers: config.servers,
+      activeBaseUrlRef,
+      lastSyncAtRef,
+      selfCopiedAtRef,
+      silentSyncLatest,
+      showToast,
+      onSelectServer,
+      onSwitchTab: switchTab,
+      onPrefillIngest: handlePrefillIngest,
+      onJobsRefreshNeeded: handleJobsRefreshNeeded,
+    });
+
+  useEffect(() => {
+    if (!pendingShortcut) return;
+    if (processedShortcutIdRef.current === pendingShortcut.id) return;
+    processedShortcutIdRef.current = pendingShortcut.id;
+    onConsumeShortcut?.(pendingShortcut.id);
+    void runShortcutIngest(pendingShortcut);
+  }, [pendingShortcut, onConsumeShortcut, runShortcutIngest]);
+
+  const handleTestClipboardShortcut = useCallback(() => {
+    setShortcutGuideOpen(false);
+    const req: ShortcutIngestRequest = {
+      id: -Date.now(),
+      rawDeepLink: SHORTCUT_CLIPBOARD_URL,
+      source: 'clipboard',
+      urls: [],
+      rawText: '',
+      autoTag: true,
+      autoSubmit: true,
+      tab: 'ingest',
+    };
+    void runShortcutIngest(req);
+  }, [runShortcutIngest]);
 
   const handleSelectTab = useCallback(
     (tab: TabKey) => {
@@ -814,6 +885,10 @@ export function FeedScreen({
               activeBaseUrl={activeBaseUrl}
               activeRoute={activeRoute}
               isFocused={activeTab === 'ingest'}
+              prefillRequest={ingestPrefill}
+              onClearPrefill={handleClearPrefill}
+              refreshNonce={ingestRefreshNonce}
+              onOpenShortcutGuide={handleOpenShortcutGuide}
               onOpenTokenSettings={handleOpenTokenSettings}
               onOpenProfile={handleOpenProfile}
               onOpenPost={handleOpenIngestPost}
@@ -851,6 +926,7 @@ export function FeedScreen({
               onDeleteServer={onDeleteServer}
               onChangeTheme={onChangeTheme}
               onChangeVideoMutedDefault={onChangeVideoMutedDefault}
+              onOpenShortcutGuide={handleOpenShortcutGuide}
               bottomClearance={bottomBarSpace}
             />
           </View>
@@ -937,6 +1013,21 @@ export function FeedScreen({
         onClose={() => setFilterOpen(false)}
         onApply={setFilters}
         onRandom={handleRandom}
+      />
+
+      <ShortcutGuideSheet
+        visible={shortcutGuideOpen}
+        palette={palette}
+        server={server}
+        activeBaseUrl={activeBaseUrl}
+        onClose={() => setShortcutGuideOpen(false)}
+        onOpenTokenSettings={() => {
+          setShortcutGuideOpen(false);
+          handleOpenTokenSettings();
+        }}
+        onMarkSelfCopied={handleMarkSelfCopied}
+        onTestClipboardShortcut={handleTestClipboardShortcut}
+        onToast={showToast}
       />
     </View>
   );

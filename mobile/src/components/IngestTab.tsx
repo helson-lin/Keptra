@@ -55,6 +55,10 @@ export const IngestTab = memo(function IngestTab({
   server,
   activeRoute = 'lan',
   isFocused,
+  prefillRequest = null,
+  onClearPrefill,
+  refreshNonce = 0,
+  onOpenShortcutGuide,
   onOpenTokenSettings,
   onOpenProfile,
   onOpenPost,
@@ -69,6 +73,10 @@ export const IngestTab = memo(function IngestTab({
   activeBaseUrl?: string;
   activeRoute?: ActiveRouteKind;
   isFocused: boolean;
+  prefillRequest?: { id: number; text: string; autoTag?: boolean } | null;
+  onClearPrefill?: (id: number) => void;
+  refreshNonce?: number;
+  onOpenShortcutGuide?: () => void;
   onOpenTokenSettings: () => void;
   onOpenProfile?: () => void;
   onOpenPost?: (postId: string | null, url: string) => void;
@@ -96,6 +104,7 @@ export const IngestTab = memo(function IngestTab({
   const hasToken = Boolean(server.apiToken?.trim());
   const seenDoneIdsRef = useRef<Set<string> | null>(null);
   const submitMsgTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastPrefillIdRef = useRef<number | null>(null);
 
   const parsedUrls = useMemo(() => extractTweetUrls(rawUrls), [rawUrls]);
 
@@ -167,6 +176,23 @@ export const IngestTab = memo(function IngestTab({
   useEffect(() => {
     seenDoneIdsRef.current = null;
   }, [server.id]);
+
+  useEffect(() => {
+    if (!prefillRequest) return;
+    if (lastPrefillIdRef.current === prefillRequest.id) return;
+    lastPrefillIdRef.current = prefillRequest.id;
+    setRawUrls(prefillRequest.text);
+    if (prefillRequest.autoTag !== undefined) {
+      setAutoTag(prefillRequest.autoTag);
+    }
+    setSubmitMsg(null);
+    onClearPrefill?.(prefillRequest.id);
+  }, [prefillRequest, onClearPrefill]);
+
+  useEffect(() => {
+    if (!refreshNonce || !hasToken) return;
+    void loadJobs(false, jobsCountRef.current > 0);
+  }, [refreshNonce, hasToken, loadJobs]);
 
   useEffect(() => {
     if (!isFocused || !hasToken) return;
@@ -493,6 +519,52 @@ export const IngestTab = memo(function IngestTab({
               onSubmit={() => void handleSubmit()}
             />
 
+            {onOpenShortcutGuide ? (
+              <ScalePressable
+                pressScale={0.985}
+                haptic="selection"
+                onPress={onOpenShortcutGuide}
+                accessibilityRole="button"
+                accessibilityLabel={t('ingest.shortcutEntryTitle')}
+                style={styles.shortcutEntryWrap}
+                contentStyle={[
+                  styles.shortcutEntryCard,
+                  { backgroundColor: palette.groupSurface },
+                ]}
+              >
+                <View
+                  style={[
+                    styles.shortcutIconWrap,
+                    { backgroundColor: palette.surface },
+                  ]}
+                >
+                  <Icon name="zap" size={16} color={palette.text} />
+                </View>
+                <View style={styles.shortcutTextWrap}>
+                  <Text
+                    style={[
+                      TYPE.subhead,
+                      styles.shortcutTitle,
+                      { color: palette.text },
+                    ]}
+                  >
+                    {t('ingest.shortcutEntryTitle')}
+                  </Text>
+                  <Text
+                    numberOfLines={1}
+                    style={[TYPE.micro, { color: palette.subtle }]}
+                  >
+                    {t('ingest.shortcutEntryDesc')}
+                  </Text>
+                </View>
+                <Icon
+                  name="chevron-right"
+                  size={16}
+                  color={palette.subtle}
+                />
+              </ScalePressable>
+            ) : null}
+
             <View style={styles.activitySection}>
               <View style={styles.sectionHeaderRow}>
                 <View style={styles.sectionTitleLeft}>
@@ -715,6 +787,34 @@ const styles = StyleSheet.create({
   bodyCentered: {
     flexGrow: 1,
     justifyContent: 'center',
+  },
+  shortcutEntryWrap: {
+    marginHorizontal: SPACE.lg,
+    marginTop: SPACE.md,
+  },
+  shortcutEntryCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACE.md,
+    borderRadius: RADIUS.xl,
+    paddingHorizontal: SPACE.md,
+    paddingVertical: 11,
+  },
+  shortcutIconWrap: {
+    width: 32,
+    height: 32,
+    borderRadius: RADIUS.md,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+  shortcutTextWrap: {
+    flex: 1,
+    gap: 1,
+    minWidth: 0,
+  },
+  shortcutTitle: {
+    fontWeight: '600',
   },
   activitySection: {
     paddingHorizontal: SPACE.lg,

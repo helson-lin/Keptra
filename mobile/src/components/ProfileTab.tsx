@@ -47,6 +47,7 @@ export const ProfileTab = memo(function ProfileTab({
   onDeleteServer,
   onChangeTheme,
   onChangeVideoMutedDefault,
+  onOpenShortcutGuide,
   bottomClearance = 84,
 }: {
   palette: Palette;
@@ -75,6 +76,7 @@ export const ProfileTab = memo(function ProfileTab({
   onDeleteServer: (id: string) => void;
   onChangeTheme: (mode: ThemeMode) => void;
   onChangeVideoMutedDefault: (muted: boolean) => void;
+  onOpenShortcutGuide?: () => void;
   bottomClearance?: number;
 }) {
   const { locale, t } = useI18n();
@@ -607,6 +609,41 @@ export const ProfileTab = memo(function ProfileTab({
                 </ScalePressable>
 
                 <Divider palette={palette} variant="subtle" inset="content" />
+
+                {onOpenShortcutGuide ? (
+                  <>
+                    <ScalePressable
+                      pressScale={0.985}
+                      haptic="selection"
+                      onPress={onOpenShortcutGuide}
+                      accessibilityRole="button"
+                      accessibilityLabel={t('profile.shortcuts')}
+                      contentStyle={styles.pickerRow}
+                    >
+                      <Text style={[TYPE.callout, { color: palette.text }]}>
+                        {t('profile.shortcuts')}
+                      </Text>
+                      <View style={styles.pickerValueWrap}>
+                        <Text
+                          style={[
+                            TYPE.caption,
+                            MONO_FONT,
+                            { color: palette.muted },
+                          ]}
+                        >
+                          keptra://
+                        </Text>
+                        <Icon
+                          name="chevron-right"
+                          size={16}
+                          color={palette.subtle}
+                        />
+                      </View>
+                    </ScalePressable>
+
+                    <Divider palette={palette} variant="subtle" inset="content" />
+                  </>
+                ) : null}
 
                 <View style={styles.toggleRow}>
                   <View style={styles.toggleInfo}>

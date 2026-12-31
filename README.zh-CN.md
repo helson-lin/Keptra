@@ -321,6 +321,9 @@ cd web && npm install && npm run dev   # http://127.0.0.1:5173，/api 自动代�
 X / Threads / 小红书链接或访问已开启鉴权的画廊需要 API Token。含 Token 的配对二维码请勿分享。
 
 移动端支持双指或双击缩放图片、放大后拖动、下滑关闭，以及网络切换时在局域网 / Tailscale 与隧道之间自动故障转移。
+也支持通过快捷指令自动识别并导入 X / Threads / 小红书链接：`keptra://ingest`（剪贴板）、
+`keptra://ingest?text=<编码分享内容>`、`keptra://x-callback-url/ingest?text=...`，或后台静默调用
+`POST /api/download`（携带 Bearer Token 与 `{"text": "..."}`）。详见 [mobile/README.md](mobile/README.md)。
 
 ### 移动端发布与 OTA 热更新
 

@@ -12,8 +12,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { BrandMark } from '../components/BrandMark';
 import { LanguagePickerSheet } from '../components/LanguagePickerSheet';
 import { ServerForm } from '../components/ServerForm';
-import { Button } from '../components/ui';
-import { SPACE, TYPE } from '../design/tokens';
+import { Button, Icon } from '../components/ui';
+import { RADIUS, SPACE, TYPE } from '../design/tokens';
 import { getLocaleOption, type TranslationKey, useI18n } from '../i18n';
 import type { Palette } from '../theme';
 import type { ThemeMode } from '../types';
@@ -33,11 +33,13 @@ const THEME_LABEL_KEY: Record<ThemeMode, TranslationKey> = {
 export function OnboardingScreen({
   palette,
   themeMode,
+  pendingShortcutNotice = false,
   onChangeTheme,
   onConnect,
 }: {
   palette: Palette;
   themeMode: ThemeMode;
+  pendingShortcutNotice?: boolean;
   onChangeTheme: (next: ThemeMode) => void;
   onConnect: (data: {
     name: string;
@@ -97,6 +99,28 @@ export function OnboardingScreen({
           </View>
 
           <View style={styles.formWrap}>
+            {pendingShortcutNotice ? (
+              <View
+                style={[
+                  styles.shortcutBanner,
+                  {
+                    backgroundColor: palette.surface,
+                    borderColor: palette.divider,
+                  },
+                ]}
+              >
+                <Icon name="zap" size={15} color={palette.info} />
+                <Text
+                  style={[
+                    TYPE.caption,
+                    styles.shortcutBannerText,
+                    { color: palette.text },
+                  ]}
+                >
+                  {t('onboarding.shortcutWaiting')}
+                </Text>
+              </View>
+            ) : null}
             <ServerForm
               palette={palette}
               submitLabel={t('onboarding.submit')}
@@ -149,6 +173,19 @@ const styles = StyleSheet.create({
   },
   formWrap: {
     paddingTop: SPACE.xs,
+    gap: SPACE.md,
+  },
+  shortcutBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACE.sm,
+    paddingHorizontal: SPACE.md,
+    paddingVertical: 10,
+    borderRadius: RADIUS.lg,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  shortcutBannerText: {
+    flex: 1,
   },
   footnote: {
     lineHeight: 18,

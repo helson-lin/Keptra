@@ -25,6 +25,23 @@ from .config import COOKIES_PATH, MEDIA_DIR, USER_AGENT
 TWEET_ID_RE = re.compile(
     r"https://(?:www\.)?(?:twitter\.com|x\.com)/[^/?#]+/status(?:es)?/(\d+)(?:[/?#].*)?$"
 )
+_EXTRACT_X_RE = re.compile(
+    r"(?<![A-Za-z0-9._~/-])https?://(?:(?:www|mobile)\.)?(?:twitter\.com|x\.com|fxtwitter\.com|vxtwitter\.com|fixupx\.com)/(?:i/web|([^/?#\s]+))/status(?:es)?/(\d+)(?:[/?#][^\s]*)?",
+    re.IGNORECASE,
+)
+_EXTRACT_THREADS_RE = re.compile(
+    r"(?<![A-Za-z0-9._~/-])https?://(?:www\.)?threads\.(?:net|com)/(?:@([A-Za-z0-9._]+)/post|(t|share))/([A-Za-z0-9_-]+)(?:/(?:media)?)?(?:[/?#][^\s]*)?",
+    re.IGNORECASE,
+)
+_EXTRACT_XHS_NOTE_RE = re.compile(
+    r"(?<![A-Za-z0-9._~/-])https?://(?:www\.)?xiaohongshu\.com/(?:explore|discovery/item|user/profile/[A-Za-z0-9]+)/([0-9a-f]{24})(?:\?[^\s,，。；;！!#\"'<>()（）【】\[\]]*)?",
+    re.IGNORECASE,
+)
+_EXTRACT_XHS_SHORT_RE = re.compile(
+    r"(?<![A-Za-z0-9._~/-])https?://(?:www\.)?xhslink\.com/((?:[A-Za-z0-9]+/)?([A-Za-z0-9_-]+))",
+    re.IGNORECASE,
+)
+_NUMERIC_TWEET_ID_RE = re.compile(r"^\d{10,25}$")
 THREADS_ID_PREFIX = "threads_"
 THREADS_SHARE_PREFIX = "threads_share_"
 THREADS_USER_POST_RE = re.compile(
@@ -303,6 +320,67 @@ def parse_tweet_id(url: str) -> str | None:
     if xhs_share:
         return f"{XHS_SHARE_PREFIX}{xhs_share[0]}"
     return None
+
+
+def extract_supported_urls(text: str) -> list[str]:
+    """Extract canonical HTTPS X, Threads, and Xiaohongshu URLs from raw share text.
+
+    Keeps SSRF protection strict: embedded URLs inside another URL path (e.g.
+    ``https://127.0.0.1/https://x.com/u/status/1``) are rejected by lookbehind
+    and every normalized candidate is re-validated via :func:`parse_tweet_id`.
+    """
+    if not text:
+        return []
+    raw = text.strip()
+    if not raw:
+        return []
+
+    candidates: list[tuple[int, str]] = []
+    for m in _EXTRACT_X_RE.finditer(raw):
+        handle = m.group(1) or "i"
+        tid = m.group(2)
+        candidates.append((m.start(), f"https://x.com/{handle}/status/{tid}"))
+    for m in _EXTRACT_THREADS_RE.finditer(raw):
+        handle = m.group(1)
+        short_kind = (m.group(2) or "").lower()
+        code = m.group(3)
+        if handle:
+            candidates.append((m.start(), f"https://www.threads.com/@{handle}/post/{code}"))
+        else:
+            candidates.append((m.start(), f"https://www.threads.com/{short_kind or 't'}/{code}"))
+    for m in _EXTRACT_XHS_NOTE_RE.finditer(raw):
+        normalized = re.sub(
+            r"^https?://(?:www\.)?xiaohongshu\.com/",
+            "https://www.xiaohongshu.com/",
+            m.group(0),
+            flags=re.IGNORECASE,
+        )
+        candidates.append((m.start(), normalized))
+    for m in _EXTRACT_XHS_SHORT_RE.finditer(raw):
+        candidates.append((m.start(), f"https://xhslink.com/{m.group(1)}"))
+
+    candidates.sort(key=lambda pair: pair[0])
+
+    seen: set[str] = set()
+    out: list[str] = []
+    for _, url in candidates:
+        pid = parse_tweet_id(url)
+        if not pid or pid in seen:
+            continue
+        seen.add(pid)
+        out.append(url)
+
+    for token in raw.replace(",", "\n").splitlines():
+        cleaned = token.strip()
+        if not _NUMERIC_TWEET_ID_RE.match(cleaned):
+            continue
+        candidate = f"https://x.com/i/status/{cleaned}"
+        pid = parse_tweet_id(candidate)
+        if pid and pid not in seen:
+            seen.add(pid)
+            out.append(candidate)
+
+    return out
 
 
 def _http_get(url: str, timeout: int = 30, user_agent: str = USER_AGENT) -> bytes:

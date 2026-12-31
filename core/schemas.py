@@ -21,6 +21,7 @@ class LoginRequest(BaseModel):
 class DownloadRequest(BaseModel):
     urls: list[str] | str | None = None
     url: str | None = None
+    text: str | None = None
     auto_tag: bool | None = None
 
 

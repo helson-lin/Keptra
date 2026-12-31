@@ -89,10 +89,10 @@ export function sortMedia(post: Post): MediaItem[] {
 }
 
 const TWEET_URL_RE =
-  /^https?:\/\/(?:(?:www|mobile)\.)?(?:twitter\.com|x\.com|fxtwitter\.com|vxtwitter\.com|fixupx\.com)\/[^/?#\s]+\/status(?:es)?\/\d+(?:[/?#][^\s]*)?$/i;
+  /^https?:\/\/(?:(?:www|mobile)\.)?(?:twitter\.com|x\.com|fxtwitter\.com|vxtwitter\.com|fixupx\.com)\/(?:i\/web|[^/?#\s]+)\/status(?:es)?\/\d+(?:[/?#][^\s]*)?$/i;
 
 const TWEET_URL_GLOBAL_RE =
-  /https?:\/\/(?:(?:www|mobile)\.)?(?:twitter\.com|x\.com|fxtwitter\.com|vxtwitter\.com|fixupx\.com)\/([^/?#\s]+)\/status(?:es)?\/(\d+)(?:[/?#][^\s]*)?/gi;
+  /https?:\/\/(?:(?:www|mobile)\.)?(?:twitter\.com|x\.com|fxtwitter\.com|vxtwitter\.com|fixupx\.com)\/(?:i\/web|([^/?#\s]+))\/status(?:es)?\/(\d+)(?:[/?#][^\s]*)?/gi;
 
 const THREADS_URL_RE =
   /^https?:\/\/(?:www\.)?threads\.(?:net|com)\/(?:@[A-Za-z0-9._]+\/post|t|share)\/[A-Za-z0-9_-]+(?:\/(?:media)?)?(?:[/?#][^\s]*)?$/i;
@@ -104,7 +104,7 @@ const XHS_NOTE_RE =
   /^https?:\/\/(?:www\.)?xiaohongshu\.com\/(?:explore|discovery\/item|user\/profile\/[A-Za-z0-9]+)\/[0-9a-f]{24}(?:[/?#][^\s]*)?$/i;
 
 const XHS_NOTE_GLOBAL_RE =
-  /https?:\/\/(?:www\.)?xiaohongshu\.com\/(?:explore|discovery\/item|user\/profile\/[A-Za-z0-9]+)\/([0-9a-f]{24})(?:\?[^\s,，。；;！!#]*)?/gi;
+  /https?:\/\/(?:www\.)?xiaohongshu\.com\/(?:explore|discovery\/item|user\/profile\/[A-Za-z0-9]+)\/([0-9a-f]{24})(?:\?[^\s,，。；;！!#"'<>()（）【】\[\]]*)?/gi;
 
 const XHS_SHORT_RE =
   /^https?:\/\/(?:www\.)?xhslink\.com\/(?:[A-Za-z0-9]+\/)?[A-Za-z0-9_-]+(?:[/?#][^\s]*)?$/i;

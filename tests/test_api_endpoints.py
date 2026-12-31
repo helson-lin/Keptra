@@ -401,6 +401,66 @@ class ApiEndpointsIntegrationTests(unittest.TestCase):
         )
         self.assertEqual(st, 404)
 
+        # Shortcut raw share text submission (payload.text) & extraction fallback (payload.url)
+        with patch.object(jobs.runner, "submit", return_value="job-xhs") as mock_text:
+            st, _, body = asyncio.run(
+                asgi_request(
+                    self.asgi,
+                    "POST",
+                    "/api/download",
+                    headers=self.bearer,
+                    json_body={
+                        "text": "75 标题，超好看！http://xhslink.com/o/97LvNxmEgAw，复制本条信息",
+                        "auto_tag": True,
+                    },
+                )
+            )
+            self.assertEqual(st, 200)
+            data = json.loads(body)
+            self.assertEqual(data["queued"], 1)
+            self.assertEqual(data["job_ids"], ["job-xhs"])
+            self.assertEqual(data["rejected"], [])
+            mock_text.assert_called_once_with("https://xhslink.com/o/97LvNxmEgAw", auto_tag=True)
+
+        st, _, body = asyncio.run(
+            asgi_request(
+                self.asgi,
+                "POST",
+                "/api/download",
+                headers=self.bearer,
+                json_body={"text": "no links here"},
+            )
+        )
+        self.assertEqual(st, 200)
+        self.assertEqual(json.loads(body)["queued"], 0)
+        self.assertEqual(json.loads(body)["rejected"], ["no links here"])
+
+        with patch.object(jobs.runner, "submit", return_value="job-url-extract") as mock_url:
+            st, _, body = asyncio.run(
+                asgi_request(
+                    self.asgi,
+                    "POST",
+                    "/api/download",
+                    headers=self.bearer,
+                    json_body={"url": "分享 http://xhslink.com/o/97LvNxmEgAw"},
+                )
+            )
+            self.assertEqual(st, 200)
+            self.assertEqual(json.loads(body)["queued"], 1)
+            mock_url.assert_called_once_with("https://xhslink.com/o/97LvNxmEgAw", auto_tag=None)
+
+        st, _, body = asyncio.run(
+            asgi_request(
+                self.asgi,
+                "POST",
+                "/api/download",
+                headers=self.bearer,
+                json_body={"text": "https://127.0.0.1/https://x.com/u/status/1"},
+            )
+        )
+        self.assertEqual(st, 200)
+        self.assertEqual(json.loads(body)["queued"], 0)
+
     # ------------------------------------------------------------ posts, public & tags
 
     def test_posts_crud_bulk_authors_export_and_public_surface(self):

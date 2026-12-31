@@ -9,24 +9,48 @@ from core.schemas import DownloadRequest
 router = APIRouter(tags=["jobs"])
 
 
+def _submit_or_extract(item: str, auto_tag_override: bool | None, accepted: list[str], rejected: list[str]) -> None:
+    if downloader.parse_tweet_id(item):
+        accepted.append(jobs.runner.submit(item, auto_tag=auto_tag_override))
+        return
+    extracted = downloader.extract_supported_urls(item)
+    if extracted:
+        for url in extracted:
+            accepted.append(jobs.runner.submit(url, auto_tag=auto_tag_override))
+    else:
+        rejected.append(item)
+
+
 @router.post("/api/download")
 def create_download(payload: DownloadRequest):
-    raw = payload.urls if payload.urls is not None else (payload.url or "")
-    if isinstance(raw, list):
-        urls = raw
+    auto_tag_override = payload.auto_tag
+    accepted: list[str] = []
+    rejected: list[str] = []
+
+    if payload.urls is not None:
+        raw = payload.urls
+        lines = raw if isinstance(raw, list) else str(raw).replace(",", "\n").splitlines()
+        urls = [str(u).strip() for u in lines if u and str(u).strip()]
+        if not urls:
+            raise HTTPException(400, "请提供至少一个推文链接")
+        for url in urls:
+            _submit_or_extract(url, auto_tag_override, accepted, rejected)
+    elif payload.url and payload.url.strip():
+        lines = str(payload.url).replace(",", "\n").splitlines()
+        urls = [str(u).strip() for u in lines if u and str(u).strip()]
+        for url in urls:
+            _submit_or_extract(url, auto_tag_override, accepted, rejected)
+    elif payload.text and payload.text.strip():
+        raw_text = payload.text.strip()
+        extracted = downloader.extract_supported_urls(raw_text)
+        if extracted:
+            for url in extracted:
+                accepted.append(jobs.runner.submit(url, auto_tag=auto_tag_override))
+        else:
+            rejected.append(raw_text)
     else:
-        urls = [line for line in str(raw).replace(",", "\n").splitlines()]
-    urls = [str(u).strip() for u in urls if u and str(u).strip()]
-    if not urls:
         raise HTTPException(400, "请提供至少一个推文链接")
 
-    auto_tag_override = payload.auto_tag
-    accepted, rejected = [], []
-    for url in urls:
-        if downloader.parse_tweet_id(url):
-            accepted.append(jobs.runner.submit(url, auto_tag=auto_tag_override))
-        else:
-            rejected.append(url)
     return {"queued": len(accepted), "job_ids": accepted, "rejected": rejected}
 
 

@@ -39,6 +39,7 @@ import Trash2 from 'lucide-react-native/icons/trash-2';
 import Volume2 from 'lucide-react-native/icons/volume-2';
 import VolumeX from 'lucide-react-native/icons/volume-x';
 import X from 'lucide-react-native/icons/x';
+import Zap from 'lucide-react-native/icons/zap';
 
 export type IconName =
   | 'plus'
@@ -80,7 +81,8 @@ export type IconName =
   | 'contrast'
   | 'globe'
   | 'wifi-off'
-  | 'gallery';
+  | 'gallery'
+  | 'zap';
 
 export interface IconProps {
   name: IconName;
@@ -139,6 +141,7 @@ const LUCIDE_MAP: Record<
   globe: Globe,
   'wifi-off': CloudOff,
   gallery: Images,
+  zap: Zap,
 };
 
 /**
